@@ -41,7 +41,7 @@ fn http(
     if let Some(t) = who {
         req += &format!("Authorization: Bearer {t}\r\n");
     }
-    if path.starts_with("/v0/sprints?") {
+    if key.is_none() && path.starts_with("/v0/sprints?") {
         req += "Idempotency-Key: e2e-reg-0001\r\n";
     }
     if let Some(k) = key {
@@ -246,14 +246,19 @@ fn sid(name: &str) -> String {
 
 #[test]
 fn the_chain_links_delivery_takeover_and_first_action() {
-    e2e("http");
+    e2e("http", false);
 }
 
 /// The supervisor reaches the coordinator over gRPC (takeover, first action, own assignment);
 /// deliveries and the chain are HTTP only.
 #[test]
 fn the_chain_links_delivery_takeover_and_first_action_over_grpc() {
-    e2e("grpc");
+    e2e("grpc", false);
+}
+
+#[test]
+fn p02_supervisor_applies_the_approved_document_before_completion() {
+    e2e("http", true);
 }
 
 const TABLES: [&str; 7] = [
@@ -266,7 +271,7 @@ const TABLES: [&str; 7] = [
     "history",
 ];
 
-fn e2e(transport: &str) {
+fn e2e(transport: &str, p02: bool) {
     let Ok(base) = std::env::var("IEO_TEST_DB_URL") else {
         assert!(
             std::env::var("CI").is_err(),
@@ -276,14 +281,14 @@ fn e2e(transport: &str) {
         return;
     };
     let cfg: postgres::Config = base.parse().expect("IEO_TEST_DB_URL");
-    let dbname = format!("ieo_t_chain_{transport}_{}", std::process::id());
+    let label = if p02 { "p02" } else { transport };
+    let dbname = format!("ieo_t_chain_{label}_{}", std::process::id());
     let mut admin = cfg.connect(NoTls).expect("connect");
     let _ = admin.batch_execute(&format!("DROP DATABASE IF EXISTS {dbname} WITH (FORCE)"));
     admin
         .batch_execute(&format!("CREATE DATABASE {dbname}"))
         .expect("create db");
-    let dir =
-        std::env::temp_dir().join(format!("ieo-chain-e2e-{transport}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("ieo-chain-e2e-{label}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("dir");
     let tok = |n: &str| format!("chn-{n}-{}", std::process::id());
@@ -294,6 +299,8 @@ fn e2e(transport: &str) {
         {"name": "operator", "token_sha256": digest(&tok("operator")), "kind": "service", "scopes": ["roles:control"], "repo_ids": ["repo-a"]},
         {"name": "operator-b", "token_sha256": digest(&tok("operator-b")), "kind": "service", "scopes": ["roles:control"], "repo_ids": ["repo-b"]},
         {"name": "sup-dev", "token_sha256": digest(&tok("sup")), "kind": "agent", "scopes": ["checkpoint:report"], "repo_ids": ["repo-a"], "role": "development"},
+        {"name": "dev", "token_sha256": digest(&tok("dev")), "kind": "agent", "scopes": ["agent:report"], "repo_ids": ["repo-a"], "role": "development"},
+        {"name": "judge", "token_sha256": digest(&tok("judge")), "kind": "service", "scopes": ["judge:verify"], "repo_ids": ["repo-a"]},
         {"name": "ingest", "token_sha256": digest(&tok("ingest")), "kind": "service", "scopes": ["evidence:ingest"], "repo_ids": ["repo-a"]}]});
     std::fs::write(dir.join("tokens.json"), principals.to_string()).expect("tokens");
     let root = dir.join("dev");
@@ -509,6 +516,13 @@ fn e2e(transport: &str) {
             .unwrap_or_else(|| panic!("no link {d}: {ch}"))
     };
 
+    if p02 {
+        p02_application(port, &tok, &role, &db, &deliver, &dbody, &dir);
+        coord.stop();
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = admin.batch_execute(&format!("DROP DATABASE IF EXISTS {dbname} WITH (FORCE)"));
+        return;
+    }
     // the sprint revision and assignment generation 0 of (repo-a, development)
     let s = spec();
     let sd = s["digest"].as_str().expect("digest").to_string();
@@ -1041,4 +1055,250 @@ fn e2e(transport: &str) {
     coord.stop();
     let _ = std::fs::remove_dir_all(&dir);
     let _ = admin.batch_execute(&format!("DROP DATABASE IF EXISTS {dbname} WITH (FORCE)"));
+}
+
+fn p02_application(
+    port: u16,
+    tok: &impl Fn(&str) -> String,
+    role: &Role,
+    db: &impl Fn() -> postgres::Client,
+    deliver: &impl Fn(&str, &Value) -> (u16, Value),
+    dbody: &impl Fn(&str, u64, &str, Value) -> Value,
+    dir: &std::path::Path,
+) {
+    let post = |actor: &str, path: &str, body: &Value| {
+        http(port, Some(&tok(actor)), None, "POST", path, Some(body)).expect("response")
+    };
+    let register = |candidate: &Value, key: &str| {
+        let reply = http(
+            port,
+            Some(&tok("alice")),
+            Some(key),
+            "POST",
+            "/v0/sprints?mode=executable",
+            Some(candidate),
+        )
+        .expect("registered");
+        assert_eq!(reply.0, 201, "{reply:?}");
+    };
+    let approve = |candidate: &Value| {
+        let reply = post(
+            "bob",
+            &format!(
+                "/v0/sprints/POC-01/revisions/{}/semantic-review",
+                candidate["revision"]
+            ),
+            &json!({"decision":"passed","reason":"P02","digest":candidate["digest"]}),
+        );
+        assert_eq!(reply.0, 201, "{reply:?}");
+    };
+    let assign = |revision: u64, generation: u64, sha: &str, previous: Value| {
+        let reply = post(
+            "assigner",
+            "/v0/coordinator/assignments",
+            &json!({
+                "repo_id":"repo-a","role":"development","assignment_id":"A1",
+                "generation":generation,"sprint_id":"POC-01","sprint_revision":revision,
+                "task_id":"01-01","target_sha":sha,"expected_current":previous
+            }),
+        );
+        assert_eq!(reply.0, 201, "{reply:?}");
+    };
+    let ingest = |id: &str, kind: &str, mut fields: Value| {
+        fields["repo_id"] = json!("repo-a");
+        fields["evidence_id"] = json!(id);
+        fields["kind"] = json!(kind);
+        let reply = post("ingest", "/v0/coordinator/evidence", &fields);
+        assert_eq!(reply.0, 201, "{reply:?}");
+    };
+    let judge = |id: &str| {
+        let reply = post(
+            "judge",
+            "/v0/coordinator/judgments",
+            &json!({
+                "repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","judgment_id":id
+            }),
+        );
+        assert_eq!(reply.0, 201, "{reply:?}");
+        println!("P02 {id}: {}", reply.1);
+        reply.1
+    };
+    let mut v1 = spec();
+    v1["sources"] = json!([{"kind":"provided_document","ref":"p02-source", "revision":"r1",
+        "digest":digest("contract-1"),"observed_at":null}]);
+    v1["digest"] = json!(ieo_spec::spec_digest(&v1));
+    register(&v1, "p02-register-v1");
+    approve(&v1);
+    assign(5, 0, SHA1, Value::Null);
+    let v1_delivery = deliver(
+        "p02-deliver-v1",
+        &dbody("p02-v1", 0, "p02-first", json!({})),
+    );
+    assert_eq!(
+        v1_delivery.1["result"]["outcome"], "accepted",
+        "{v1_delivery:?}"
+    );
+    role.wait("p02-v1");
+    let mut v2 = v1.clone();
+    v2["revision"] = json!(6);
+    v2["sources"][0]["revision"] = json!("r2");
+    v2["sources"][0]["digest"] = json!(digest("contract-2"));
+    v2["tasks"][0]["verification"] = json!("contract-v2");
+    v2["digest"] = json!(ieo_spec::spec_digest(&v2));
+    ingest(
+        "p02-change",
+        "document_change",
+        json!({
+            "sprint_id":"POC-01","task_id":"01-01","revision":6,"digest":v2["digest"],
+            "source_ref":"p02-source","previous_source_digest":v1["sources"][0]["digest"],
+            "source_digest":v2["sources"][0]["digest"],"required_check":"contract-v2"
+        }),
+    );
+    let old = deliver("p02-held-v1", &dbody("p02-held", 0, "p02-first", json!({})));
+    assert_eq!(old.0, 409, "{old:?}");
+    assert_eq!(old.1["code"], "DOCUMENT_CHANGE_PENDING");
+    register(&v2, "p02-register-v2");
+    approve(&v2);
+    let sha2 = "2".repeat(40);
+    let merge = "4".repeat(40);
+    assign(6, 1, &sha2, json!({"assignment_id":"A1","generation":0}));
+    let mut late: Value = serde_json::from_str(include_str!(
+        "../../../docs/poc/reports/contract_examples/development_progress.json"
+    ))
+    .expect("report fixture");
+    for (field, value) in [
+        ("event_id", json!("p02-real-late")),
+        ("sprint_id", json!("POC-01")),
+        ("sprint_revision", json!(5)),
+        ("task_id", json!("01-01")),
+        ("repo_id", json!("repo-a")),
+        ("assignment_id", json!("A1")),
+        ("generation", json!(0)),
+    ] {
+        late[field] = value;
+    }
+    late["body"]["target_sha"] = json!(SHA1);
+    let (status, late) = post("dev", "/v0/agent/reports", &late);
+    assert_eq!(status, 202, "{late}");
+    assert_eq!(late["disposition"], "preserved_late");
+    assert_eq!(late["counts_for_current_judgment"], false);
+    println!("P02 late v1: {late}");
+    for (id, kind, fields) in [
+        (
+            "ci",
+            "ci_run",
+            json!({"sha":sha2,"conclusion":"success","source_ref":"p02-ci"}),
+        ),
+        (
+            "review",
+            "review",
+            json!({"sha":sha2,"reviewer":"r","author":"a","state":"approved","source_ref":"p02-pr"}),
+        ),
+        (
+            "merge",
+            "merge",
+            json!({"head_sha":sha2,"merged_sha":merge,"source_ref":"p02-pr"}),
+        ),
+        (
+            "main",
+            "main_ci",
+            json!({"sha":merge,"conclusion":"success","source_ref":"p02-main"}),
+        ),
+        (
+            "output",
+            "output",
+            json!({"sha":sha2,"task_id":"01-01","artifact_id":"01-01-output","ref":"p02-output"}),
+        ),
+        (
+            "followups",
+            "followups",
+            json!({"sha":merge,"task_id":"01-01","accepted":true,"ref":"p02-ledger"}),
+        ),
+    ] {
+        ingest(id, kind, fields);
+    }
+    let result = judge("p02-no-delivery");
+    assert_eq!(result["outcome"], "not_accepted");
+    assert_eq!(result["facts"]["document_applied"], false);
+    let completed = || -> i64 {
+        db().query_one("SELECT count(*) FROM events WHERE report_type='coordinator_verdict' AND report->>'operational_state'='완료'", &[])
+            .expect("completion events").get(0)
+    };
+    assert_eq!(completed(), 0);
+    let (_, delivery) = deliver(
+        "p02-deliver-v2",
+        &dbody("p02-v2", 1, "p02-second", json!({"new_session":true})),
+    );
+    assert_eq!(delivery["result"]["outcome"], "accepted", "{delivery}");
+    role.wait("p02-v2");
+    let applied: Value = db().query_one(
+        "SELECT c.checkpoint->'applied_document' FROM role_takeovers t JOIN role_checkpoints c
+         ON (c.repo_id,c.role,c.seq)=(t.repo_id,t.role,t.seq) WHERE t.delivery_id=$1 AND t.generation=1",
+        &[&delivery["delivery_id"].as_str().expect("delivery ID")],
+    ).expect("durable authenticated application").get(0);
+    assert_eq!(applied, v2);
+    println!(
+        "P02 published/received/applied revision {} digest {}",
+        v2["revision"], v2["digest"]
+    );
+    let result = judge("p02-applied-no-check");
+    assert_eq!(result["facts"]["document_applied"], true);
+    assert_eq!(result["outcome"], "not_accepted");
+    let check = |id: &str, delivery: &Value, document: &Value, expected: bool| {
+        use ieo_evidence::record::{Expected, SessionMode};
+        use ieo_evidence::run::{RunSpec, execute};
+        let input = dir.join(format!("{id}.json"));
+        std::fs::write(&input, document.to_string())
+            .expect("export applied document for collector");
+        let run = execute(&RunSpec {
+            task_id: "01-01".into(), attempt_id: id.into(), command_id: "contract-v2".into(),
+            role: "coordinator".into(), retry_of: None, cwd: dir.to_path_buf(),
+            argv: vec!["/bin/sh".into(), "-c".into(),
+                r#"if /usr/bin/grep -Fq '"verification":"contract-v2"' "$1"; then printf 'P02-CONTRACT-PASS\n'; else exit 1; fi"#.into(),
+                "contract-v2".into(), input.display().to_string()],
+            env_allow: vec![], timeout: Some(Duration::from_secs(5)), grace: Duration::from_secs(1),
+            model_request: false, session_mode: SessionMode::Unknown, resume_base: None,
+            required_artifacts: vec![], required_markers: vec!["P02-CONTRACT-PASS".into()],
+            expected: Expected::Success, out_root: dir.join("checks"), secrets: vec![],
+            child_transcripts: Default::default(),
+        }).expect("collector run");
+        let record = serde_json::to_value(run).expect("record");
+        assert_eq!(
+            record["judgment"]["counts_as_success"], expected,
+            "{record}"
+        );
+        println!("P02 collector {id}: {}", record["judgment"]);
+        ingest(
+            id,
+            "run_record",
+            json!({"sha":sha2,"source_ref":"contract-v2",
+            "application_delivery_id":delivery,"record":record}),
+        );
+    };
+    check(
+        "wrong-generation-check",
+        &v1_delivery.1["delivery_id"],
+        &applied,
+        true,
+    );
+    assert_eq!(
+        judge("p02-wrong-generation-check")["outcome"],
+        "not_accepted"
+    );
+    check(
+        "failed-required-check",
+        &delivery["delivery_id"],
+        &v1,
+        false,
+    );
+    assert_eq!(judge("p02-check-failed")["outcome"], "not_accepted");
+    assert_eq!(completed(), 0);
+    check(
+        "passed-required-check",
+        &delivery["delivery_id"],
+        &applied,
+        true,
+    );
+    assert_eq!(judge("p02-accepted")["outcome"], "accepted");
+    assert_eq!(completed(), 1);
 }

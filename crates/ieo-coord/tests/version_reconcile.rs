@@ -276,6 +276,20 @@ fn p02_coordinator_blocks_completion_without_document_application() {
         json!({"revision":6,"digest":s2["digest"]}),
     );
     clock.advance(Duration::from_secs(5));
+    assert_eq!(
+        evidence(
+            &env,
+            "p02-source-change",
+            "document_change",
+            json!({
+                "sprint_id":"POC-01","task_id":"01-01","revision":6,"digest":s2["digest"],
+                "source_ref":"p02-fixture","previous_source_digest":s1["sources"][0]["digest"],
+                "source_digest":s2["sources"][0]["digest"],"required_check":"contract-v2"
+            })
+        )
+        .0,
+        201
+    );
     approve(&env, &clock, &s2);
     let (status, _) = assign_version(
         &env,
@@ -298,8 +312,112 @@ fn p02_coordinator_blocks_completion_without_document_application() {
         "published":{"revision":6,"digest":s2["digest"]},
         "applied":{"revision":5,"digest":s1["digest"]},"result":result}),
     );
-    assert_ne!(
-        result["outcome"], "accepted",
+    assert_eq!(
+        result["outcome"], "not_accepted",
         "P02: v2 completed without v2 application"
+    );
+    let mut db = env.db();
+    let n: i64 = db.query_one(
+        "SELECT count(*) FROM events WHERE report_type='coordinator_verdict' AND report->>'operational_state'='완료'",
+        &[],
+    ).expect("completion events").get(0);
+    assert_eq!(n, 0);
+    // Reserve a delivery as a fixture to probe the authenticated checkpoint boundary
+    // before any valid supervisor proof. The separate chain test uses real delivery.
+    db.execute(
+        "INSERT INTO role_deliveries (delivery_id, repo_id, role, request_id, body,
+             assignment_id, generation, attempt_id, session_id, logical_name,
+             coordinator_record, target_sha, requested_by)
+         VALUES ('P02-BOUND','repo-a','development','p02-bound','{}','P02-B',0,
+                 'p02-probe','s1','p02',$1,$2,'fixture')",
+        &[&json!({"application_document":s2}), &SHA2],
+    )
+    .expect("reserved delivery fixture");
+    let mut corrupted = s2.clone();
+    corrupted["title"] = json!("changed despite the same declared digest");
+    let cp = checkpoint(
+        1,
+        0,
+        s2["digest"].as_str().unwrap(),
+        json!({
+            "assignment_id":"P02-B","sprint_revision":6,"target_sha":SHA2,"phase":"takeover",
+            "delivery_id":"P02-BOUND","attempt_id":"p02-probe","applied_document":corrupted
+        }),
+    );
+    let (status, refusal) = env.post(
+        "sup-dev-a",
+        "/v0/repos/repo-a/roles/development/checkpoints",
+        &json!({"seq":1,"checkpoint_json":cp}),
+    );
+    assert_eq!(
+        (status, code(&refusal).as_str()),
+        (409, "DOCUMENT_NOT_APPLIED"),
+        "{refusal}"
+    );
+    let takeovers: i64 = db
+        .query_one("SELECT count(*) FROM role_takeovers", &[])
+        .unwrap()
+        .get(0);
+    assert_eq!(takeovers, 0);
+    event(&clock, "altered_document_refused", refusal);
+    let (status, assigned) = env.post(
+        "assigner",
+        "/v0/coordinator/assignments",
+        &json!({
+            "repo_id":"repo-a","role":"development","assignment_id":"P02-U",
+            "generation":0,"sprint_id":"POC-01","sprint_revision":6,"task_id":"01-02",
+            "target_sha":SHA3,"expected_current":{"assignment_id":"P02-B","generation":0}
+        }),
+    );
+    assert_eq!(status, 201, "{assigned}");
+    for (id, kind, fields) in [
+        (
+            "u-ci",
+            "ci_run",
+            json!({"sha":SHA3,"conclusion":"success","source_ref":"p02-u-ci"}),
+        ),
+        (
+            "u-review",
+            "review",
+            json!({"sha":SHA3,"reviewer":"r","author":"a","state":"approved","source_ref":"p02-u-pr"}),
+        ),
+        (
+            "u-merge",
+            "merge",
+            json!({"head_sha":SHA3,"merged_sha":MERGE,"source_ref":"p02-u-pr"}),
+        ),
+        (
+            "u-main",
+            "main_ci",
+            json!({"sha":MERGE,"conclusion":"success","source_ref":"p02-u-main"}),
+        ),
+        (
+            "u-output",
+            "output",
+            json!({"sha":SHA3,"task_id":"01-02","artifact_id":"01-02-output","ref":"p02-u-output"}),
+        ),
+        (
+            "u-followups",
+            "followups",
+            json!({"sha":MERGE,"task_id":"01-02","accepted":true,"ref":"p02-u-ledger"}),
+        ),
+    ] {
+        assert_eq!(evidence(&env, id, kind, fields).0, 201);
+    }
+    let (status, unrelated) = judge(&env, "p02-unaffected-no-report", "01-02");
+    assert_eq!(
+        (status, unrelated["outcome"].as_str()),
+        (201, Some("accepted")),
+        "{unrelated}"
+    );
+    assert!(unrelated["facts"].get("document_applied").is_none());
+    let reports: i64 = db.query_one(
+        "SELECT count(*) FROM events WHERE report_type IN ('development_progress','guardrail_review')", &[],
+    ).expect("agent reports").get(0);
+    assert_eq!(reports, 0);
+    event(
+        &clock,
+        "unrelated_completed_without_agent_reports",
+        unrelated,
     );
 }

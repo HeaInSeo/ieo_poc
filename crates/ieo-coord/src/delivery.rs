@@ -428,6 +428,9 @@ fn record_request(
     ledger: &LedgerView,
 ) -> R {
     let t = ledger.target;
+    if role == "development" {
+        lock(tx, &format!("scope:{repo}:development"))?;
+    }
     lock(tx, &format!("delivery:{repo}:{role}"))?;
     if let Some(row) = tx.query_opt(
         "SELECT delivery_id, body FROM role_deliveries
@@ -447,7 +450,7 @@ fn record_request(
     }
     let head = tx.query_opt(
         "SELECT a.assignment_id, a.generation, a.task_id, a.target_sha, a.sprint_id,
-                a.sprint_revision, s.digest, s.spec, a.request->>'branch_ref'
+                a.sprint_revision, s.digest, s.spec, a.request->>'branch_ref', s.review_state
          FROM assignment_heads h
          JOIN assignments a ON (a.assignment_id, a.generation) = (h.assignment_id, h.generation)
          JOIN sprint_revisions s ON (s.sprint_id, s.revision) = (a.sprint_id, a.sprint_revision)
@@ -518,7 +521,7 @@ fn record_request(
     // refusal rolls this transaction back (nothing recorded)
     let st = crate::limits::state(tx, &aid, generation, ledger.id)?;
     crate::limits::room(&st)?;
-    let record = json!({"generation": generation, "assignment_id": aid,
+    let mut record = json!({"generation": generation, "assignment_id": aid,
         "sprint_id": h.get::<_, String>(4), "sprint_revision": h.get::<_, i64>(5),
         "spec_digest": h.get::<_, String>(6), "image_digest": t["image_digest"],
         "profile_id": t["profile_id"], "profile_revision": t["profile_revision"],
@@ -528,6 +531,22 @@ fn record_request(
         // the assignment's own limits (review 97ff0bc I-1)
         "limits": {"elapsed_seconds": st["limits"]["elapsed_seconds"],
                    "total_tokens": st["limits"]["total_tokens"]}});
+    if role == "development"
+        && let Some(change) =
+            crate::document::change(tx, repo, &h.get::<_, String>(4), &h.get::<_, String>(2))?
+    {
+        let document: Value = h.get(7);
+        if h.get::<_, &str>(9) != "semantic_review_passed"
+            || !crate::document::approved(&document, &h.get::<_, String>(2), &change)
+        {
+            return Err(problem(
+                409,
+                "DOCUMENT_CHANGE_PENDING",
+                "deliver the approved replacement document",
+            ));
+        }
+        record["application_document"] = document;
+    }
     let id = delivery_id(repo, role, key);
     let logical = body["logical_name"]
         .as_str()
@@ -827,7 +846,7 @@ pub fn deliver(
     };
     // the shared budget check (the 02-04 caller's code), outside the role containers
     let rec = &d["coordinator_record"];
-    let call = Call {
+    let mut call = Call {
         task_id: rec["task_id"].as_str().unwrap_or_default().into(),
         role: role.into(),
         op: op.into(),
@@ -839,6 +858,9 @@ pub fn deliver(
             "spec_digest": rec["spec_digest"], "image_digest": rec["image_digest"],
             "profile_id": rec["profile_id"], "profile_revision": rec["profile_revision"]}),
     };
+    if let Some(document) = rec.get("application_document") {
+        call.coordinator["application_document"] = document.clone();
+    }
     let admitted = budget_plan(ctx, repo).and_then(|plan| {
         let adm = caller::admit_with(
             &plan,

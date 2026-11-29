@@ -834,6 +834,7 @@ dependencies = [
  "hex",
  "ieo-evidence",
  "ieo-proto",
+ "ieo-spec",
  "nix",
  "serde_json",
  "sha2",

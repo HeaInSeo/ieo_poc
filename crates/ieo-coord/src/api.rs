@@ -3388,7 +3388,19 @@ fn validate_evidence(v: &Value) -> Result<(String, String), Resp> {
             sha_of("sha")?
         }
         "run_record" => {
-            only_keys(v, &keys(&["sha", "source_ref", "record", "pull_request"]))?;
+            only_keys(
+                v,
+                &keys(&[
+                    "sha",
+                    "source_ref",
+                    "record",
+                    "pull_request",
+                    "application_delivery_id",
+                ]),
+            )?;
+            if v.get("application_delivery_id").is_some() {
+                str_field(v, "application_delivery_id", 256)?;
+            }
             str_field(v, "source_ref", 512)?;
             if !v["record"]["judgment"]["counts_as_success"].is_boolean()
                 || v["record"]["format"].as_str().is_none()
@@ -3473,6 +3485,7 @@ fn validate_evidence(v: &Value) -> Result<(String, String), Resp> {
         }
         // 02-05 step 7: the head of one GitHub branch as the evidence service read it (trusted
         // service input; no live GitHub read in this PoC)
+        "document_change" => crate::document::validate_change(v)?,
         "branch_head" => {
             only_keys(v, &keys(&["sha", "ref", "source_ref"]))?;
             str_field(v, "source_ref", 512)?;
@@ -3533,6 +3546,16 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
     ) {
         lock(tx, &format!("delivery-evidence:{repo}"))?;
     }
+    if kind == "document_change" {
+        if who.kind != Kind::Service {
+            return Err(problem(
+                403,
+                "SCOPE_DENIED",
+                "source observation requires a service credential",
+            ));
+        }
+        lock(tx, &format!("scope:{repo}:development"))?;
+    }
     lock(tx, &format!("evidence:{repo}:{id}"))?;
     if let Some(row) = tx.query_opt(
         "SELECT body FROM evidence WHERE repo_id = $1 AND evidence_id = $2",
@@ -3553,6 +3576,9 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
                 "use a new evidence_id",
             ))
         };
+    }
+    if kind == "document_change" {
+        crate::document::check_change(tx, &repo, &body)?;
     }
     tx.execute(
         "INSERT INTO evidence (repo_id, evidence_id, kind, sha, body, ingested_by) VALUES ($1,$2,$3,$4,$5,$6)",
@@ -3587,6 +3613,7 @@ pub(crate) fn ci_ok(
     let rows = tx.query(
         "SELECT DISTINCT ON (body->>'source_ref') evidence_id, kind, body FROM evidence
          WHERE repo_id = $1 AND kind = ANY($2) AND sha = $3
+           AND NOT (body ? 'application_delivery_id')
            AND ($4::bigint IS NULL OR body->>'pull_request' = $4::bigint::text)
          ORDER BY body->>'source_ref', seq DESC",
         &[&repo, &kinds, &sha, &pull_request],
@@ -3899,7 +3926,66 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
         used.push(format!("evidence:{}", observation.get::<_, String>(0)));
         summary.push_str(" · 외부 상태 불일치(PR 수준 변경 요청 미해결)");
     }
-    let accepted = ci
+    let change = crate::document::change(tx, &repo, &sprint_id, &task_id)?;
+    let mut document_applied = true;
+    let mut document_check_passed = true;
+    if let Some(change) = &change {
+        let applied = if crate::document::approved(&spec, &task_id, change) {
+            tx.query_opt(
+                "SELECT t.delivery_id FROM role_takeovers t JOIN role_checkpoints c
+                    ON (c.repo_id,c.role,c.seq)=(t.repo_id,t.role,t.seq)
+                 WHERE t.repo_id=$1 AND t.role='development' AND t.assignment_id=$2
+                   AND t.generation=$3 AND t.sprint_id=$4 AND t.sprint_revision=$5
+                   AND t.spec_digest=$6 AND c.checkpoint->'applied_document'=$7
+                 ORDER BY t.seq DESC LIMIT 1",
+                &[
+                    &repo,
+                    &dev_aid,
+                    &i64_of(dev_gen),
+                    &sprint_id,
+                    &rev,
+                    &spec["digest"].as_str().unwrap_or_default(),
+                    &spec,
+                ],
+            )?
+        } else {
+            None
+        };
+        let check = if let Some(ref row) = applied {
+            let delivery: String = row.get(0);
+            tx.query_opt(
+                "SELECT e.evidence_id, e.body->'record'->'judgment'->>'counts_as_success'
+                 FROM evidence e JOIN role_takeovers t ON t.delivery_id=$4
+                 WHERE e.repo_id=$1 AND e.kind='run_record' AND e.sha=$2
+                    AND e.body->>'source_ref'=$3 AND e.body->>'application_delivery_id'=$4
+                    AND e.stored_at>=t.received_at ORDER BY e.seq DESC LIMIT 1",
+                &[
+                    &repo,
+                    &head_sha,
+                    &change["required_check"].as_str().unwrap_or_default(),
+                    &delivery,
+                ],
+            )?
+        } else {
+            None
+        };
+        document_applied = applied.is_some();
+        document_check_passed = check
+            .as_ref()
+            .is_some_and(|row| row.get::<_, Option<String>>(1).as_deref() == Some("true"));
+        if let Some(row) = applied {
+            used.push(format!("document_takeover:{}", row.get::<_, String>(0)));
+        }
+        if let Some(row) = check {
+            used.push(format!("evidence:{}", row.get::<_, String>(0)));
+        }
+        if !document_applied || !document_check_passed {
+            summary.push_str(" · 적용 증거 또는 변경된 필수 검사 대기");
+        }
+    }
+    let accepted = document_applied
+        && document_check_passed
+        && ci
         && matches!(review, ReviewCurrency::ApprovedAtCurrentSha)
         && merged.is_some()
         && main_ci
@@ -3910,6 +3996,11 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
                             "merged_sha": merged, "main_ci_passed": main_ci,
                             "required_outputs_present": outputs_ok, "followups_accepted": followups,
                             "excluded_not_judged": excluded, "inputs": used});
+    let mut facts_json = facts_json;
+    if change.is_some() {
+        facts_json["document_applied"] = json!(document_applied);
+        facts_json["document_check_passed"] = json!(document_check_passed);
+    }
     let at = now(tx)?;
     let mut r = base_report(&spec, &sprint_id, rev, &task_id, &repo, &at);
     r["event_id"] = json!(format!("verdict-{repo}-{jid}"));
@@ -4248,6 +4339,9 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
     let first_action = checkpoint_first_action(&cp["first_action"])
         .map_err(|m| bad("checkpoint_json.first_action", m))?;
     let sha = hex::encode(Sha256::digest(raw.as_bytes()));
+    if role == "development" && phase == "takeover" {
+        lock(tx, &format!("scope:{repo}:development"))?;
+    }
     lock(tx, &format!("checkpoint:{repo}:{role}"))?;
     let latest = latest_row(tx, repo, role)?;
     let last_seq = latest.as_ref().and_then(|l| l["seq"].as_u64()).unwrap_or(0);
@@ -4346,7 +4440,7 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
     // what the named assignment binds: issued for this repo and role, its sprint revision,
     // spec digest and target SHA
     let named = tx.query_opt(
-        "SELECT a.sprint_id, a.sprint_revision, a.target_sha, s.digest
+        "SELECT a.sprint_id, a.sprint_revision, a.target_sha, s.digest, a.task_id
          FROM assignments a JOIN sprint_revisions s ON (s.sprint_id, s.revision) = (a.sprint_id, a.sprint_revision)
          WHERE a.assignment_id = $1 AND a.generation = $2 AND a.repo_id = $3 AND a.role = $4",
         &[&aid, &i64_of(generation), &repo, &role],
@@ -4404,6 +4498,7 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
             delivery_id.as_deref(),
             attempt_id.as_deref(),
         )?;
+        crate::document::check_takeover(tx, repo, role, &h.get::<_, String>(4), &cp)?;
         // a new session over an unfinished run (the latest checkpoint at `takeover`/`error`)
         // is a recovery: it names the approval its delivery used (02-05 step 7b, review
         // 185d12b L-1)

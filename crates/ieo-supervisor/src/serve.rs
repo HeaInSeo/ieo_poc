@@ -963,6 +963,26 @@ impl Service {
         else {
             return err(400, "SCHEMA_VIOLATION", "coordinator record incomplete");
         };
+        let loaded_document = c.get("application_document");
+        let prompt = if let Some(document) = loaded_document {
+            if document["sprint_id"] != sprint_id
+                || document["revision"] != sprint_revision
+                || document["digest"] != spec_digest
+                || ieo_spec::spec_digest(document) != spec_digest
+            {
+                return err(
+                    409,
+                    "DOCUMENT_NOT_APPLIED",
+                    "loaded document differs from the assigned revision or digest",
+                );
+            }
+            format!(
+                "Approved sprint document:\n{}\n\n{prompt}",
+                ieo_spec::canonical_json(document)
+            )
+        } else {
+            prompt
+        };
         // the delivery this start belongs to (02-05 step 4): carried on the run's checkpoints;
         // the coordinator links the takeover to it (and refuses a takeover without one)
         let delivery_id = match &req["delivery_id"] {
@@ -1447,7 +1467,7 @@ impl Service {
                 "profile_id": profile_id, "profile_revision": profile_revision,
                 "target_sha": req["target_sha"].as_str().unwrap_or("unknown"),
                 "delivery_id": delivery_id, "branch_ref": branch_ref,
-                "recovery_id": recovery_id}),
+                "application_document": loaded_document, "recovery_id": recovery_id}),
             tamper,
             stop,
             probe,
@@ -1780,6 +1800,9 @@ impl Service {
         // 02-05 step 4 (runtime contract revision 12): the delivery this run belongs to, and
         // the run's first action — `none` after a run that showed none; not known at takeover
         // or after an error without one
+        if phase == "takeover" && !c["application_document"].is_null() {
+            cp["applied_document"] = c["application_document"].clone();
+        }
         cp["delivery_id"] = c["delivery_id"].clone();
         if phase == "takeover"
             && let Some(pin) = &job.expected_checkpoint
