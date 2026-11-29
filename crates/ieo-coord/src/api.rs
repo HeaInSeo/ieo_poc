@@ -3049,6 +3049,7 @@ pub(crate) fn issue_assignment(
         // the verdict must have judged the prerequisite as it is defined *now*: the fields a verdict
         // depends on (outputs, acceptance, exit_condition, verification, requirement_ids) must be
         // equal in the verdict's revision and the sprint's latest revision (review 0fa839d N3).
+        // A P02 change bars older verdicts even if the task definition itself is unchanged.
         // Labels and bookkeeping (status, evidence, estimate, references) never void a verdict
         // (review 4bc8081 R1). A task missing from either revision compares as NULL: unmet.
         let met: bool = tx
@@ -3059,6 +3060,15 @@ pub(crate) fn issue_assignment(
                    JOIN LATERAL (SELECT spec FROM sprint_revisions l WHERE l.sprint_id = j.sprint_id
                                  ORDER BY l.revision DESC LIMIT 1) lr ON true
                    WHERE j.task_id = $1 AND j.policy_digest = $2 AND ($3 = false OR j.outcome = 'accepted')
+                     AND NOT EXISTS (
+                         SELECT 1 FROM evidence change
+                         WHERE change.repo_id=j.repo_id AND change.kind='document_change'
+                           AND change.body->>'sprint_id'=j.sprint_id AND change.body->>'task_id'=j.task_id
+                           AND ((change.body->>'revision')::bigint > j.sprint_revision
+                             OR ((change.body->>'revision')::bigint = j.sprint_revision
+                               AND (j.facts->>'document_applied' IS DISTINCT FROM 'true'
+                                 OR j.facts->>'document_check_passed' IS DISTINCT FROM 'true')))
+                     )
                      AND (SELECT jsonb_build_object('outputs', t->'outputs', 'acceptance', t->'acceptance', 'exit_condition', t->'exit_condition', 'verification', t->'verification', 'requirement_ids', t->'requirement_ids')
                             FROM jsonb_array_elements(jr.spec->'tasks') t WHERE t->>'task_id' = $1)
                        = (SELECT jsonb_build_object('outputs', t->'outputs', 'acceptance', t->'acceptance', 'exit_condition', t->'exit_condition', 'verification', t->'verification', 'requirement_ids', t->'requirement_ids')
@@ -3555,6 +3565,7 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
             ));
         }
         lock(tx, &format!("scope:{repo}:development"))?;
+        lock(tx, "registry")?;
     }
     lock(tx, &format!("evidence:{repo}:{id}"))?;
     if let Some(row) = tx.query_opt(

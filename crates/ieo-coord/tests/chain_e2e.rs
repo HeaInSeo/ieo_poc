@@ -1123,6 +1123,54 @@ fn p02_application(
         println!("P02 {id}: {}", reply.1);
         reply.1
     };
+    let completion_evidence = |tag: &str, sha2: &str, merge: &str| {
+        for (id, kind, fields) in [
+            (
+                "ci",
+                "ci_run",
+                json!({"sha":sha2,"conclusion":"success","source_ref":"p02-ci"}),
+            ),
+            (
+                "review",
+                "review",
+                json!({"sha":sha2,"reviewer":"r","author":"a","state":"approved","source_ref":"p02-pr"}),
+            ),
+            (
+                "merge",
+                "merge",
+                json!({"head_sha":sha2,"merged_sha":merge,"source_ref":"p02-pr"}),
+            ),
+            (
+                "main",
+                "main_ci",
+                json!({"sha":merge,"conclusion":"success","source_ref":"p02-main"}),
+            ),
+            (
+                "output",
+                "output",
+                json!({"sha":sha2,"task_id":"01-01","artifact_id":"01-01-output","ref":"p02-output"}),
+            ),
+            (
+                "followups",
+                "followups",
+                json!({"sha":merge,"task_id":"01-01","accepted":true,"ref":"p02-ledger"}),
+            ),
+        ] {
+            ingest(&format!("{tag}-{id}"), kind, fields);
+        }
+    };
+    let dependent = |revision: u64, generation: u64| {
+        post(
+            "assigner",
+            "/v0/coordinator/assignments",
+            &json!({
+                "repo_id":"repo-a","role":"development","assignment_id":"P02-DEPENDENT",
+                "generation":0,"sprint_id":"POC-01","sprint_revision":revision,
+                "task_id":"01-02","target_sha":"3".repeat(40),
+                "expected_current":{"assignment_id":"A1","generation":generation}
+            }),
+        )
+    };
     let mut v1 = spec();
     v1["sources"] = json!([{"kind":"provided_document","ref":"p02-source", "revision":"r1",
         "digest":digest("contract-1"),"observed_at":null}]);
@@ -1139,6 +1187,8 @@ fn p02_application(
         "{v1_delivery:?}"
     );
     role.wait("p02-v1");
+    completion_evidence("v1", SHA1, &"5".repeat(40));
+    assert_eq!(judge("p02-v1-previously-accepted")["outcome"], "accepted");
     let mut v2 = v1.clone();
     v2["revision"] = json!(6);
     v2["sources"][0]["revision"] = json!("r2");
@@ -1154,6 +1204,13 @@ fn p02_application(
             "source_digest":v2["sources"][0]["digest"],"required_check":"contract-v2"
         }),
     );
+    let blocked = dependent(5, 0);
+    assert_eq!(blocked.0, 409, "{blocked:?}");
+    assert_eq!(
+        blocked.1["rejections"][0]["code"], "PREREQUISITE_UNMET",
+        "{blocked:?}"
+    );
+    println!("P02 dependent while held: {}", blocked.1);
     let old = deliver("p02-held-v1", &dbody("p02-held", 0, "p02-first", json!({})));
     assert_eq!(old.0, 409, "{old:?}");
     assert_eq!(old.1["code"], "DOCUMENT_CHANGE_PENDING");
@@ -1183,45 +1240,12 @@ fn p02_application(
     assert_eq!(late["disposition"], "preserved_late");
     assert_eq!(late["counts_for_current_judgment"], false);
     println!("P02 late v1: {late}");
-    for (id, kind, fields) in [
-        (
-            "ci",
-            "ci_run",
-            json!({"sha":sha2,"conclusion":"success","source_ref":"p02-ci"}),
-        ),
-        (
-            "review",
-            "review",
-            json!({"sha":sha2,"reviewer":"r","author":"a","state":"approved","source_ref":"p02-pr"}),
-        ),
-        (
-            "merge",
-            "merge",
-            json!({"head_sha":sha2,"merged_sha":merge,"source_ref":"p02-pr"}),
-        ),
-        (
-            "main",
-            "main_ci",
-            json!({"sha":merge,"conclusion":"success","source_ref":"p02-main"}),
-        ),
-        (
-            "output",
-            "output",
-            json!({"sha":sha2,"task_id":"01-01","artifact_id":"01-01-output","ref":"p02-output"}),
-        ),
-        (
-            "followups",
-            "followups",
-            json!({"sha":merge,"task_id":"01-01","accepted":true,"ref":"p02-ledger"}),
-        ),
-    ] {
-        ingest(id, kind, fields);
-    }
+    completion_evidence("v2", &sha2, &merge);
     let result = judge("p02-no-delivery");
     assert_eq!(result["outcome"], "not_accepted");
     assert_eq!(result["facts"]["document_applied"], false);
     let completed = || -> i64 {
-        db().query_one("SELECT count(*) FROM events WHERE report_type='coordinator_verdict' AND report->>'operational_state'='완료'", &[])
+        db().query_one("SELECT count(*) FROM events WHERE report_type='coordinator_verdict' AND report->>'operational_state'='완료' AND report->>'sprint_revision'='6'", &[])
             .expect("completion events").get(0)
     };
     assert_eq!(completed(), 0);
@@ -1301,4 +1325,5 @@ fn p02_application(
     );
     assert_eq!(judge("p02-accepted")["outcome"], "accepted");
     assert_eq!(completed(), 1);
+    assert_eq!(dependent(6, 1).0, 201);
 }
