@@ -16,7 +16,9 @@
 //! §2.1: the supervisor runs as the model's UID). Every section says which it is. Claims are not
 //! required inputs of the completion judgment; the only claim it reads is the current
 //! guardrail's `guardrail_review` (G3, policy 0.6.0; step-4 REPORT §1.6). Supervisor claims
-//! (takeovers, first actions, checkpoints, session status) are never judgment inputs.
+//! (takeovers, first actions, checkpoints, session status) are not general judgment inputs.
+//! P02 uses the validated loaded document of a delivery-linked supervisor takeover only for
+//! tasks with an explicit source-change hold.
 
 use crate::api::{R, i64_of, ok, problem};
 use crate::auth::{Caller, Kind};

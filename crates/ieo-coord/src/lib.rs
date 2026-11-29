@@ -8,6 +8,7 @@ pub mod api;
 pub mod auth;
 pub mod chain;
 pub mod delivery;
+mod document;
 pub mod failover;
 mod followups;
 pub mod github_write;

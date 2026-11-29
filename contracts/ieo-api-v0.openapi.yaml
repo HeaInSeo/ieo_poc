@@ -1586,6 +1586,11 @@ paths:
         `record.judgment.counts_as_success` is true, never on exit status alone}, `review` {sha, reviewer, author,
         state, source_ref}, `merge` {head_sha, merged_sha, source_ref}, `output` {sha, task_id, artifact_id, ref},
         `pr_review_state` {sha, pull_request, decision, reviewers, source_ref} is trusted PR-level merge evidence.
+        `document_change` is a service observation scoped to one repository, sprint, and task.
+        It binds the prior cited source digest and replacement source digest to the intended
+        sprint revision and digest, with the required collector check in required_check.
+        A run_record can carry application_delivery_id to bind that check to the verified
+        application takeover. Such a record is separate from ordinary CI evidence.
         `followups` {sha, task_id, accepted, ref}, `branch_head` {sha, ref = `refs/heads/<name>`, source_ref} (0.15.0:
         the head of one GitHub branch, the input of the resume judgment's final basis). `(repo_id, evidence_id)` is the
         idempotency key: same body → 200,
@@ -1600,7 +1605,7 @@ paths:
               properties:
                 evidence_id: { type: string, minLength: 1 }
                 repo_id: { type: string, minLength: 1 }
-                kind: { type: string, enum: [ci_run, run_record, review, merge, main_ci, output, followups, branch_head, pr_review_state] }
+                kind: { type: string, enum: [ci_run, run_record, review, merge, main_ci, output, followups, branch_head, pr_review_state, document_change] }
                 decision: { type: string, enum: [APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED] }
       responses:
         '201': { $ref: '#/components/responses/CoordinatorResult' }
