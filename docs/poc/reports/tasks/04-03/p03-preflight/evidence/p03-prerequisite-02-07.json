@@ -1,0 +1,25 @@
+{
+  "repo_id": "HeaInSeo/ieo_poc_test",
+  "kind": "p03_prerequisite_acceptance",
+  "sprint_id": "POC-04",
+  "revision": 7,
+  "task_id": "04-03",
+  "spec_digest": "1a47a1978d5660b07a5180f1388c3dc22cfe4cd7bf4a33e4b91105b7c8d2cddf",
+  "evidence_id": "p03-prerequisite-02-07",
+  "prerequisite_task_id": "02-07",
+  "sha": "dfa27938a73f0d52520741874a5415811607e100",
+  "ledger_pr": 126,
+  "report_sha256": "46f67957a5c3c933d5ffe2443423ebee914508935c033bce31a49f95ebaa1eb7",
+  "approval": {
+    "kind": "independent_review",
+    "pr": 125,
+    "head": "1acf3b84f1799941cc1a07332b71ccfc2ec6762c",
+    "line": 134,
+    "rollout": "rollout-2026-11-24T21-00-18-01a20d6d-a304-7452-91b7-61413e3a3107.jsonl",
+    "line_sha256": "55b4077cb21bcf2294f6141df758cab45aafc3b52f1922839f3d1c003f394812",
+    "pr_ci": 45390006378,
+    "main_ci": 45391316544
+  },
+  "ledger_pr_ci": 45392831863,
+  "ledger_main_ci": 45395414478
+}

@@ -1,0 +1,133 @@
+{
+  "schema_version": "console.sprint.v0",
+  "sprint_id": "POC-01",
+  "revision": 6,
+  "plan_version": "v1.3.3",
+  "registration_state": "ready",
+  "target": {
+    "repo_id": "HeaInSeo/ieo_poc_test",
+    "repository_url": "https://github.com/HeaInSeo/ieo_poc_test"
+  },
+  "title": "EARLY-01 POC-01 실제 관통 검증",
+  "track": "핵심",
+  "schedule": {
+    "timezone": "Asia/Seoul",
+    "planned_start_at": null,
+    "deadline_at": null,
+    "entry_condition": "독립 의미 검토 통과와 운영자 과금 확인, 전용 배정·장부 연결",
+    "unresolved_reason": "기한 없음. 배정 전 고정한 시각부터 벽시계 28,800초를 적용한다.",
+    "deadline_state": "none"
+  },
+  "delegation": {
+    "allowed": [
+      "개발 전송 1회로 시험 브랜치의 합성 JSON 한 파일과 시험 PR 한 건, 원본 증거 수집"
+    ],
+    "forbidden": [
+      "자동 재전송",
+      "추가 청구",
+      "보호된 main 변경",
+      "준비 PR #1 변경",
+      "자기 승인"
+    ],
+    "approval_scope_ref": "EARLY-01-EXECUTION.md"
+  },
+  "limits": {
+    "elapsed_seconds": 28800,
+    "total_tokens": 3000000,
+    "correction_attempts": 0,
+    "unresolved_reason": null
+  },
+  "human_validation": {
+    "required": false,
+    "timing": "해당 수용 기준에서 지정한 단계",
+    "criteria_ref": "Console_Coordinator_PoC_Validation_Plan.md"
+  },
+  "sources": [
+    {
+      "kind": "provided_document",
+      "ref": "02_design_sources/Console_Automation_Design_Log.md",
+      "revision": "2026-11-04",
+      "digest": "0719b992ccc10d752df6744d4c7df25becb7b4c5a5f153d4fa082122a91d10ae",
+      "observed_at": null
+    },
+    {
+      "kind": "user_decision",
+      "ref": "User_Decisions_2026-11-11.md",
+      "revision": "2026-11-11",
+      "digest": "eb9eb043df17824638a1ce68036f81a4b6c58fdecae51c15eeb0dd9bc98dd26a",
+      "observed_at": null
+    },
+    {
+      "kind": "review_change",
+      "ref": "User_Review_Decisions_2026-11-12.md",
+      "revision": "2026-11-12",
+      "digest": "f4223b902f8e54a19c7e5bc884cb58ca4cbfe77b8e98886e2b8a79f68ed0f946",
+      "observed_at": null
+    },
+    {
+      "kind": "user_decision",
+      "ref": "User_Decisions_2026-11-12_0103.md",
+      "revision": "2026-11-12",
+      "digest": "d179dfd672784ede96c549d04b3a0ef435c54e055fb78f5500cefc9c1f5c21f0",
+      "observed_at": null
+    },
+    {
+      "kind": "provided_document",
+      "ref": "docs/poc/reports/tasks/04-03/p03-preflight/EARLY-01-EXECUTION.md",
+      "revision": "a68294f",
+      "digest": "cb5da75add2d9536facc4bfb062b064fc8655a82bc666dec216869e28eeaa37b",
+      "observed_at": null
+    },
+    {
+      "kind": "provided_document",
+      "ref": "docs/poc/reports/tasks/04-03/p03-preflight/L02-EXPECTATIONS.md",
+      "revision": "a68294f",
+      "digest": "6070dc76dc9feb34bdffbfc576d0a8e70e142c6dc4b081f7761ed68a48195483",
+      "observed_at": null
+    }
+  ],
+  "unresolved_bindings": [],
+  "exit_condition": "동결 L02 POC-01 관측을 대조하고 결과와 합산 사용량을 보고한다.",
+  "tasks": [
+    {
+      "task_id": "00-01",
+      "kind": "검증",
+      "requirement_ids": [
+        "POC-REQ-01-01"
+      ],
+      "prerequisites": [],
+      "outputs": [
+        {
+          "artifact_id": "early01-poc01-result",
+          "description": "early01-poc01-result.json 단일 변경과 동일 배정·전송 ID에 묶인 승인 문서, API, DB, 검사, PR, 사용량 증거",
+          "required": true
+        }
+      ],
+      "verification": "단일 JSON의 schema_version=1, fixture_id=early01-poc01, classification=synthetic과 검사·PR head를 확인한다. 검증 전 완료 이벤트는 0건이다. 합산 토큰 300만 도달 또는 미측정 시 중단한다.",
+      "acceptance": {
+        "profile_id": "poc-acceptance-v1.3.3",
+        "profile_revision": 4,
+        "item_ids": [
+          "04-03.accept"
+        ],
+        "criteria": "작은 실제 변경의 주체·문서·SHA·검사·DB 기록을 대조한다. 코드 검증 전 전체 완료로 처리하지 않는다."
+      },
+      "exit_condition": "동결 L02 POC-01 관측을 대조하고 결과와 합산 사용량을 보고한다.",
+      "references": [
+        "POC-01",
+        "L02"
+      ],
+      "legacy_v1_2_id": null,
+      "status": "미착수",
+      "evidence": [],
+      "estimate": {
+        "state": "unestimated",
+        "range_seconds": null,
+        "evidence": [],
+        "reason": "이 작업과 비교 가능한 이전 작업의 실측 처리량이 아직 없다."
+      }
+    }
+  ],
+  "digest": "7ce095cf6406a248004b6d5f73411e70090af09a131d9e861535a00c1b04fb23",
+  "contract_revision": 4
+}

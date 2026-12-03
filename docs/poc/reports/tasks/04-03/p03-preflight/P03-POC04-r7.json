@@ -1,0 +1,151 @@
+{
+  "schema_version": "console.sprint.v0",
+  "sprint_id": "POC-04",
+  "revision": 7,
+  "plan_version": "v1.3.3",
+  "registration_state": "ready",
+  "target": {
+    "repo_id": "HeaInSeo/ieo_poc_test",
+    "repository_url": "https://github.com/HeaInSeo/ieo_poc_test"
+  },
+  "title": "04-03 P03 실제 개발 전송 검증",
+  "track": "핵심",
+  "schedule": {
+    "timezone": "Asia/Seoul",
+    "planned_start_at": null,
+    "deadline_at": null,
+    "entry_condition": "02-05·02-07 수용과 EARLY-01 수용, 독립 의미 검토, 실행 직전 지정 구독과 USD 0의 확인",
+    "unresolved_reason": "달력 기한 없음. 실행은 종료 유예 포함 최대 600초다.",
+    "deadline_state": "none"
+  },
+  "delegation": {
+    "allowed": [
+      "개발 전송 1회로 승인된 시험 브랜치의 p03-smoke.json 한 파일 변경과 결과 시험 PR 1건",
+      "과금 토큰 25,000 또는 캐시 읽기 250,000 관측 시 중단. 관측 전에 진행 중 요청이 초과할 수 있음"
+    ],
+    "forbidden": [
+      "추가 청구",
+      "자동 재시도",
+      "자기 승인",
+      "보호된 main 변경",
+      "EARLY-01 PR과 장부 변경"
+    ],
+    "approval_scope_ref": "04-03 실행 승인 기록과 PLAN.md"
+  },
+  "limits": {
+    "elapsed_seconds": 600,
+    "total_tokens": 25000,
+    "correction_attempts": 0,
+    "unresolved_reason": null
+  },
+  "human_validation": {
+    "required": true,
+    "timing": "해당 수용 기준에서 지정한 단계",
+    "criteria_ref": "Console_Coordinator_PoC_Validation_Plan.md"
+  },
+  "sources": [
+    {
+      "kind": "provided_document",
+      "ref": "02_design_sources/Console_Automation_Design_Log.md",
+      "revision": "2026-11-04",
+      "digest": "0719b992ccc10d752df6744d4c7df25becb7b4c5a5f153d4fa082122a91d10ae",
+      "observed_at": null
+    },
+    {
+      "kind": "user_decision",
+      "ref": "User_Decisions_2026-11-11.md",
+      "revision": "2026-11-11",
+      "digest": "eb9eb043df17824638a1ce68036f81a4b6c58fdecae51c15eeb0dd9bc98dd26a",
+      "observed_at": null
+    },
+    {
+      "kind": "review_change",
+      "ref": "User_Review_Decisions_2026-11-12.md",
+      "revision": "2026-11-12",
+      "digest": "f4223b902f8e54a19c7e5bc884cb58ca4cbfe77b8e98886e2b8a79f68ed0f946",
+      "observed_at": null
+    },
+    {
+      "kind": "user_decision",
+      "ref": "User_Decisions_2026-11-12_0103.md",
+      "revision": "2026-11-12",
+      "digest": "d179dfd672784ede96c549d04b3a0ef435c54e055fb78f5500cefc9c1f5c21f0",
+      "observed_at": null
+    },
+    {
+      "kind": "user_decision",
+      "ref": "User_Decisions_2026-11-14_p28.md",
+      "revision": "2026-11-14",
+      "digest": "07427691d3d61b609564aa53eeb6066ba34f7fa75624f7a907d3ee5d77091453",
+      "observed_at": null
+    },
+    {
+      "kind": "provided_document",
+      "ref": "docs/poc/reports/tasks/04-03/p03-preflight/PLAN.md",
+      "revision": "d727325",
+      "digest": "8c526282819ec588dd9b1509eed7c47f2f6f3fc67f7f1a19803a108314a92b77",
+      "observed_at": null
+    },
+    {
+      "kind": "provided_document",
+      "ref": "docs/poc/reports/tasks/04-03/p03-preflight/EARLY-01-EXECUTION.md",
+      "revision": "d727325",
+      "digest": "aaf16400dd34aa7f6329dd2f183eec40e8ed7e13dce11aea4dad3f9ae89da4fa",
+      "observed_at": null
+    }
+  ],
+  "unresolved_bindings": [],
+  "exit_condition": "실제 모델 전송·승인 문서 적용·후보·독립 검사·PR·DB 증거를 같은 배정과 SHA로 대조한다.",
+  "tasks": [
+    {
+      "task_id": "04-03",
+      "kind": "검증",
+      "requirement_ids": [
+        "POC-REQ-04-03"
+      ],
+      "prerequisites": [
+        {
+          "task_id": "02-05",
+          "plan_version": "v1.3.3",
+          "required_state": "accepted"
+        },
+        {
+          "task_id": "02-07",
+          "plan_version": "v1.3.3",
+          "required_state": "accepted"
+        }
+      ],
+      "outputs": [
+        {
+          "artifact_id": "04-03-output",
+          "description": "실제 에이전트·API·DB·PR 연결",
+          "required": true
+        }
+      ],
+      "verification": "고정 기준 SHA 위 p03-smoke.json 한 파일의 후보를 독립 검사한다. 정확한 후보 SHA의 PR·repository-smoke·독립 Guardrail 검사와 승인 문서 적용 기록을 API·DB·장부의 같은 배정·전송 ID에 대조한다. 코드 검증 전에 완료 이벤트는 0건이다.",
+      "acceptance": {
+        "profile_id": "poc-acceptance-v1.3.3",
+        "profile_revision": 4,
+        "item_ids": [
+          "04-03.accept"
+        ],
+        "criteria": "작은 실제 변경의 주체·문서·SHA·검사·DB 기록을 대조한다. 코드 검증 전 전체 완료로 처리하지 않는다."
+      },
+      "exit_condition": "작은 실제 변경의 주체·문서·SHA·검사·DB 기록을 대조한다. 코드 검증 전 전체 완료로 처리하지 않는다.",
+      "references": [
+        "P03"
+      ],
+      "legacy_v1_2_id": "04-03",
+      "status": "미착수",
+      "evidence": [],
+      "estimate": {
+        "state": "unestimated",
+        "range_seconds": null,
+        "evidence": [],
+        "reason": "이 작업과 비교 가능한 이전 작업의 실측 처리량이 아직 없다."
+      }
+    }
+  ],
+  "digest": "1a47a1978d5660b07a5180f1388c3dc22cfe4cd7bf4a33e4b91105b7c8d2cddf",
+  "contract_revision": 4
+}

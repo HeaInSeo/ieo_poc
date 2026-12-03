@@ -1,0 +1,25 @@
+{
+  "repository": "HeaInSeo/ieo_poc_test",
+  "pr": 1,
+  "head": "93984e654d36117aece5bab778f7205be2fc5a9f",
+  "app_id": 5977548,
+  "installation_id": 187115960,
+  "permissions_requested": {
+    "contents": "write",
+    "pull_requests": "write"
+  },
+  "mint_http": 201,
+  "remaining_seconds": 3598,
+  "granted_permissions": {
+    "contents": "write",
+    "metadata": "read",
+    "pull_requests": "write"
+  },
+  "installation_repositories_http": 200,
+  "repository_id": 1455008847,
+  "contents_write_http": 200,
+  "pull_request_write_http": 200,
+  "independent_check_denied_http": 403,
+  "revoke_http": 204,
+  "revoked_reuse_http": 401
+}

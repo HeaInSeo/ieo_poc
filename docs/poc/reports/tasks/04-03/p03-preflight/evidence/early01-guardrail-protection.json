@@ -1,0 +1,20 @@
+{
+  "repo": "HeaInSeo/ieo_poc_test",
+  "repo_id": 1455008847,
+  "branch": "main",
+  "check_run_id": 141368724144,
+  "guardrail_app_id": 5977700,
+  "head_sha": "93984e654d36117aece5bab778f7205be2fc5a9f",
+  "review_id": 6103163483,
+  "strict": true,
+  "enforce_admins": true,
+  "verified_after_write": true,
+  "required_human_approvals": 0,
+  "required_checks": {
+    "ieo-independent-verdict": 5977700,
+    "repository-smoke": 15368
+  },
+  "actions_allowlist": [
+    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+  ]
+}

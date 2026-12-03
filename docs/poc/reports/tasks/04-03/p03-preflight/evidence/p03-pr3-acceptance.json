@@ -1,0 +1,44 @@
+{
+  "check": {
+    "app_id": 5977700,
+    "conclusion": "success",
+    "head_sha": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+    "id": 144088132991,
+    "name": "ieo-independent-verdict",
+    "status": "completed"
+  },
+  "receipt": {
+    "repository": "HeaInSeo/ieo_poc_test",
+    "pr": 3,
+    "head_sha": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+    "app_id": 5977700,
+    "review_id": 6162951902,
+    "reviewer_id": 126678443,
+    "author_id": 362672181,
+    "repository_smoke_id": 143963468557,
+    "publish_http": 201,
+    "reused": false,
+    "check_run_id": 144088132991,
+    "name": "ieo-independent-verdict",
+    "conclusion": "success",
+    "revoke_http": 204
+  },
+  "candidate_inspection": {
+    "check": "p03-contract-v1",
+    "candidate": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+    "base": "2ab9d8760012516f37674a9446ca2fb2699973c0",
+    "result": "PASS"
+  },
+  "assignment_id": "P03-0403-A",
+  "generation": 0,
+  "sprint_revision": 7,
+  "spec_digest": "1a47a1978d5660b07a5180f1388c3dc22cfe4cd7bf4a33e4b91105b7c8d2cddf",
+  "delivery_id": "D-fea8b6825bc50502554d304478e30c2a",
+  "duration_ms": 5267,
+  "usage": {
+    "cache_creation": 4070,
+    "cache_read": 12562,
+    "input": 4,
+    "output": 234
+  }
+}
