@@ -5157,3 +5157,56 @@ fn an_http_statement_waits_at_most_the_statement_timeout() {
     let (st, b) = e.post("sup-dev-a", CP, &json!({"seq": 1, "checkpoint_json": raw}));
     assert_eq!(st, 201, "{b}");
 }
+
+#[test]
+fn p04_repo_b_commits_while_repo_a_write_is_held() {
+    let Some(e) = start() else { return };
+    let mut connection = e.db();
+    let mut held = connection.transaction().expect("repo A transaction");
+    let id = "p04-same-evidence-id";
+    held.query_one(
+        "SELECT pg_advisory_xact_lock(hashtextextended('evidence:repo-a:p04-same-evidence-id', 0))",
+        &[],
+    )
+    .unwrap();
+    held.execute(
+        "INSERT INTO evidence(repo_id,evidence_id,kind,sha,body,ingested_by)
+         VALUES('repo-a',$1,'output',$2,$3,'p04-fixture')",
+        &[
+            &id,
+            &SHA1,
+            &json!({"repo_id":"repo-a","evidence_id":id,"kind":"output",
+                          "sha":SHA1,"task_id":"01-01","artifact_id":"a","ref":"a"}),
+        ],
+    )
+    .unwrap();
+    let result = e.post(
+        "ingest",
+        "/v0/coordinator/evidence",
+        &json!({
+            "repo_id":"repo-b","evidence_id":id,"kind":"output","sha":SHA2,
+            "task_id":"01-01","artifact_id":"b","ref":"b"
+        }),
+    );
+    assert_eq!(result.0, 201, "{result:?}");
+    let visible = || {
+        e.db()
+            .query(
+                "SELECT repo_id,sha FROM evidence WHERE evidence_id=$1 ORDER BY repo_id",
+                &[&id],
+            )
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.get::<_, String>(0), row.get::<_, String>(1)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(visible(), vec![("repo-b".into(), SHA2.into())]);
+    held.commit().unwrap();
+    assert_eq!(
+        visible(),
+        vec![
+            ("repo-a".into(), SHA1.into()),
+            ("repo-b".into(), SHA2.into())
+        ]
+    );
+}
