@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "repository": "HeaInSeo/ieo_poc",
+  "pull_request": 137,
+  "head_sha": "b16eee7fca340cde0745d2cf4d968dff2817f3e3",
+  "base_sha": "41dd34578f58aa06946234a804d2d7af28937112",
+  "reviewed_at": "2026-12-03T21:36:16+09:00",
+  "reviewer": {
+    "kind": "chatgpt_work_session",
+    "provenance": "Follow-up independent review in this ChatGPT conversation",
+    "scope": "04-05 P05-R model-free restart, drain and stale-generation verification"
+  },
+  "prior_review": {
+    "head_sha": "64abdb0191d67949e750ee9ef4752e512bf18585",
+    "decision": "REQUEST_CHANGES",
+    "sha256": "f18aceee55bf9ecd5f5b55fdc5c80bf17ca62023abcf659b2986eea22a1a34bb"
+  },
+  "decision": "APPROVE",
+  "blocking_findings": [],
+  "evidence": {
+    "head_ci": {
+      "run_id": 47103017692,
+      "required_success": 4,
+      "required_total": 4
+    },
+    "coordinator": {
+      "mode": "rootless Podman coordinator PID 1",
+      "post_commit_pre_response_gate": true,
+      "fixture_build_feature": "p05-response-barrier",
+      "exit_code": 137,
+      "runtime_restarted": true,
+      "role_assignment_verified": "P05-A/0",
+      "supervisor_reconnect_observed": "NOT_OBSERVED; no execution checkpoint and zero launches",
+      "duplicate_active_assignments": 0,
+      "retest_sha256": "e5bcb8d937d59e1d42396c5277dd7142d2e005cfeccdcef38b083132a14e8b9b"
+    },
+    "guardrail": {
+      "target_and_worktree_sha": "91a3dd50e1e9351005e53c64e2e7720891a732d3",
+      "profile_id": "guardrail",
+      "profile_revision": 1,
+      "identical_raw_and_published_before_after_evidence": true,
+      "evidence_sha256": "c4ebcde5af819fad83a18e9acd10245c9b9dbf2e6f23d5906f2dab47979af149"
+    },
+    "development": {
+      "simulated_stop_observed": "usage_limit",
+      "same_assignment_checkpoint_and_session": true,
+      "resume_invocations_after_idempotent_retry": 1,
+      "uncommitted_sha256": "7de08d083feaad2e72467fc5acac321ff2a745f37c4743737462344c5644cf1d",
+      "role_retest_sha256": "d0ed01109b150a3474492cdc7234949939ac55d192e431f76a3ad349b2f83fe9"
+    },
+    "sigterm_and_stale_generation_retest": "pass",
+    "model_calls": 0
+  }
+}
