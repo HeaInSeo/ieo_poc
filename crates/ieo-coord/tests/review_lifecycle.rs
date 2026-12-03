@@ -340,9 +340,85 @@ fn fixture_git(dir: &std::path::Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap().trim().to_owned()
 }
 
+fn p06_complete_independent_repo(e: &Env) -> String {
+    let mut isolated = spec("repo-b", 1, 3);
+    isolated["sprint_id"] = json!("P06-B");
+    isolated["tasks"] = json!([isolated["tasks"][0]]);
+    isolated["tasks"][0]["task_id"] = json!("00-02");
+    isolated["digest"] = json!(ieo_spec::spec_digest(&isolated));
+    let (status, response) = e.post_k(
+        "carol",
+        "/v0/sprints?mode=executable",
+        "p06-b-register",
+        &isolated,
+    );
+    assert_eq!(status, 201, "{response}");
+    let (status, response) = e.post("p06-reviewer-b", "/v0/sprints/P06-B/revisions/1/semantic-review",
+        &json!({"decision":"passed","reason":"independent repo fixture","digest":isolated["digest"]}));
+    assert_eq!(status, 201, "{response}");
+    let (status, response) = e.post(
+        "assigner",
+        "/v0/coordinator/assignments",
+        &json!({"repo_id":"repo-b","role":"development","assignment_id":"P06-B1","generation":0,
+                "sprint_id":"P06-B","sprint_revision":1,"task_id":"00-02","target_sha":SHA3,
+                "expected_current":null}),
+    );
+    assert_eq!(status, 201, "{response}");
+    for (id, kind, body) in [
+        (
+            "ci",
+            "ci_run",
+            json!({"sha":SHA3,"conclusion":"success","source_ref":"fixture/b-ci"}),
+        ),
+        (
+            "review",
+            "review",
+            json!({"sha":SHA3,"reviewer":"b-reviewer","author":"b-developer",
+             "state":"approved","source_ref":"fixture/b-review"}),
+        ),
+        (
+            "merge",
+            "merge",
+            json!({"head_sha":SHA3,"merged_sha":MERGE,"source_ref":"fixture/b-pr"}),
+        ),
+        (
+            "main",
+            "main_ci",
+            json!({"sha":MERGE,"conclusion":"success","source_ref":"fixture/b-main"}),
+        ),
+        (
+            "output",
+            "output",
+            json!({"sha":SHA3,"task_id":"00-02","artifact_id":"01-01-output","ref":"fixture/b-output"}),
+        ),
+        (
+            "followups",
+            "followups",
+            json!({"sha":MERGE,"task_id":"00-02","accepted":true,"ref":"fixture/b-followups"}),
+        ),
+    ] {
+        let mut body = body;
+        body["repo_id"] = json!("repo-b");
+        let (status, response) = evidence(e, &format!("p06-b-{id}"), kind, body);
+        assert_eq!(status, 201, "{response}");
+    }
+    let (status, verdict) = e.post(
+        "judge",
+        "/v0/coordinator/judgments",
+        &json!({
+        "repo_id":"repo-b","sprint_id":"P06-B","task_id":"00-02","judgment_id":"p06-b-done"}),
+    );
+    assert_eq!(status, 201, "{verdict}");
+    assert_eq!(verdict["outcome"], "accepted", "{verdict}");
+    verdict["event_id"].as_str().unwrap().to_owned()
+}
+
 #[test]
 fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     if base_config().is_none() {
         return;
@@ -374,6 +450,22 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
         .output()
         .unwrap();
     assert!(!absent.status.success());
+    for name in ["pre-receive", "post-receive"] {
+        let hook = remote.join("hooks").join(name);
+        std::fs::write(&hook, format!("#!/bin/sh\ncat >>p06-{name}\n")).unwrap();
+        std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let hook_rows = |name: &str| {
+        let path = remote.join(format!("p06-{name}"));
+        if !path.exists() {
+            return Vec::new();
+        }
+        std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
     let token = files.path().join("token");
     let bundle = files.path().join("candidate.bundle");
     std::fs::write(&token, "fixture-only").unwrap();
@@ -387,6 +479,10 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     let seen = Arc::new(Mutex::new(Vec::new()));
     let requests = Arc::clone(&seen);
     let fixture_repo = remote.clone();
+    let merge_journal = files.path().join("receiver-effects.jsonl");
+    let receiver_journal = merge_journal.clone();
+    let authority = files.path().join("authority");
+    let receiver_authority = authority.clone();
     let old_fixture_head = old.clone();
     let worker = std::thread::spawn(move || {
         let mut merge_calls = 0;
@@ -432,7 +528,7 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
                         _ => (
                             200,
                             json!({"sha":MERGE,"parents":[{"sha":"5555555555555555555555555555555555555555"},
-                                {"sha":if commit_reads == 2 { &old_fixture_head } else { &current }}]}),
+                                {"sha":if !receiver_authority.exists() { &old_fixture_head } else { &current }}]}),
                         ),
                     }
                 }
@@ -441,8 +537,21 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
                     if merge_calls == 1 {
                         (409, json!({"message":"Head branch was modified"}))
                     } else {
-                        // The write has landed, but the write response is unavailable.
-                        (502, json!({}))
+                        // Record the receiver effect durably, then close before writing HTTP.
+                        let mut journal = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(&receiver_journal)
+                            .unwrap();
+                        writeln!(
+                            journal,
+                            "{}",
+                            json!({"pr":7,"head_sha":current,"merged_sha":MERGE})
+                        )
+                        .unwrap();
+                        journal.sync_all().unwrap();
+                        drop(req.into_writer());
+                        continue;
                     }
                 }
                 _ => (500, json!({})),
@@ -502,6 +611,27 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     event["report_revision"] = json!(1);
     assert_eq!(e.post("assigner", transition, &event).0, 201);
 
+    // Round one: a removed credential is observed before an intent or a remote write.
+    std::fs::remove_file(&token).unwrap();
+    let (status, refusal) = e.post_k("dev-a", push, "correction", &write);
+    assert_eq!(status, 503, "{refusal}");
+    assert_eq!(refusal["code"], "GITHUB_WRITE_DISABLED");
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(hook_rows("pre-receive").is_empty());
+    assert!(hook_rows("post-receive").is_empty());
+    assert_eq!(
+        e.db()
+            .query_one(
+                "SELECT count(*) FROM github_write_intents WHERE request_id='correction'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+    println!("P06 request=correction credential_unavailable received=0 applied=0 intents=0");
+    std::fs::write(&token, "fixture-restored").unwrap();
+
     // Crash boundary: Git receives the new commit, but the durable result update fails.
     e.db()
         .batch_execute(
@@ -531,6 +661,10 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     assert_eq!(status, 200, "{confirmed}");
     assert_eq!(confirmed["outcome"], "pushed");
     assert_eq!(confirmed["reconciled"], true);
+    let effect = format!("{old} {sha} refs/heads/topic/test");
+    assert_eq!(hook_rows("pre-receive"), std::slice::from_ref(&effect));
+    assert_eq!(hook_rows("post-receive"), [effect.as_str()]);
+    println!("P06 request=correction credential_restored received=1 applied=1 receiver={effect}");
     assert_eq!(e.post("judge", reconcile, &push_intent).1, confirmed);
     assert_eq!(e.post_k("dev-a", push, "correction", &write).1, confirmed);
     assert_eq!(
@@ -705,50 +839,6 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     assert_eq!(refused["github_status"], 409, "{refused}");
     assert_eq!(e.post_k("judge", merge, "merge-raced", &write).1, refused);
 
-    let (status, lost) = e.post_k("judge", merge, "merge-lost", &write);
-    assert_eq!(status, 502, "{lost}");
-    assert_eq!(lost["outcome"], "unknown");
-    assert_eq!(e.post_k("judge", merge, "merge-another-key", &write).0, 409);
-    e.reopen_github_server(config);
-    let merge_intent = json!({"repo_id":"repo-a","request_id":"merge-lost"});
-    for _ in 0..2 {
-        let (status, pending) = e.post("judge", reconcile, &merge_intent);
-        assert_eq!(status, 202, "{pending}");
-        assert_eq!(pending["outcome"], "unknown");
-        assert_eq!(
-            e.post_k("judge", merge, "merge-still-blocked", &write).0,
-            409
-        );
-        assert_eq!(
-            e.post_k("judge", merge, "merge-lost", &write).1["outcome"],
-            "unknown"
-        );
-    }
-    let (status, reconciled) = e.post("judge", reconcile, &merge_intent);
-    assert_eq!(status, 200, "{reconciled}");
-    assert_eq!(reconciled["merged_sha"], MERGE);
-    assert_eq!(e.post("judge", reconcile, &merge_intent).1, reconciled);
-    assert_eq!(e.post_k("judge", merge, "merge-lost", &write).1, reconciled);
-    assert_eq!(
-        e.post_k("judge", merge, "merge-duplicate-new-key", &write)
-            .1,
-        reconciled
-    );
-    let (status, judgment) = judge(&e, "merge-reconciled", "01-01");
-    assert_eq!(status, 201, "{judgment}");
-    assert_eq!(judgment["merged_sha"], MERGE);
-    assert_eq!(judgment["outcome"], "not_accepted");
-    assert_eq!(
-        evidence(
-            &e,
-            "external-change",
-            "pr_review_state",
-            json!({"sha":old,"pull_request":7,"decision":"CHANGES_REQUESTED",
-               "reviewers":["reviewer"],"source_ref":"fixture/pr-review"})
-        )
-        .0,
-        201
-    );
     for (id, kind, body) in [
         (
             "n5-main",
@@ -768,6 +858,142 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     ] {
         assert_eq!(evidence(&e, id, kind, body).0, 201);
     }
+    let followup = json!({"plan_id":"p06-successor","trigger_task":"01-01","assignment":{
+        "repo_id":"repo-a","role":"development","assignment_id":"P06-A2","generation":0,
+        "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-02","target_sha":SHA2,
+        "expected_current":{"assignment_id":"D1","generation":1}}});
+    let successor_count = |e: &Env| {
+        e.db()
+            .query_one(
+                "SELECT count(*) FROM assignments WHERE assignment_id='P06-A2'",
+                &[],
+            )
+            .unwrap()
+            .get::<_, i64>(0)
+    };
+    let (status, result) = e.post("assigner", "/v0/coordinator/followups", &followup);
+    assert_eq!(status, 201, "{result}");
+    let (status, lost) = e.post_k("judge", merge, "merge-lost", &write);
+    assert_eq!(status, 502, "{lost}");
+    assert_eq!(lost["outcome"], "unknown");
+    assert_eq!(e.post_k("judge", merge, "merge-another-key", &write).0, 409);
+    e.reopen_github_server(config);
+    let merge_intent = json!({"repo_id":"repo-a","request_id":"merge-lost"});
+    for _ in 0..2 {
+        let (status, pending) = e.post("judge", reconcile, &merge_intent);
+        assert_eq!(status, 202, "{pending}");
+        assert_eq!(pending["outcome"], "unknown");
+        assert_eq!(
+            e.post_k("judge", merge, "merge-still-blocked", &write).0,
+            409
+        );
+        assert_eq!(
+            e.post_k("judge", merge, "merge-lost", &write).1["outcome"],
+            "unknown"
+        );
+    }
+    let receiver_effect = std::fs::read_to_string(&merge_journal).unwrap();
+    let receipt: serde_json::Value = serde_json::from_str(receiver_effect.trim_end()).unwrap();
+    assert_eq!(receipt, json!({"pr":7,"head_sha":sha,"merged_sha":MERGE}));
+    let b_event = p06_complete_independent_repo(&e);
+    assert_eq!(
+        judge(&e, "p06-a-awaiting-evidence", "01-01").1["outcome"],
+        "not_accepted"
+    );
+    assert_eq!(successor_count(&e), 0);
+    assert_eq!(
+        std::fs::read_to_string(&merge_journal).unwrap(),
+        receiver_effect
+    );
+    let before_puts = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry.0 == "PUT")
+        .count();
+    assert_eq!(
+        before_puts, 2,
+        "one earlier 409 and one lost response; no dependent writes"
+    );
+    println!(
+        "P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event={b_event} receiver={receipt}"
+    );
+
+    let opened = Instant::now();
+    std::fs::write(&authority, "reveal original merge commit").unwrap();
+    let (status, reconciled) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| e.post("judge", reconcile, &merge_intent));
+        let second = scope.spawn(|| e.post("judge", reconcile, &merge_intent));
+        let first = first.join().unwrap();
+        assert_eq!(second.join().unwrap(), first);
+        first
+    });
+    assert_eq!(status, 200, "{reconciled}");
+    assert_eq!(reconciled["merged_sha"], MERGE);
+    let confirmed_intents = e.db().query_one(
+        "SELECT count(*) FROM github_write_intents WHERE repo_id='repo-a' AND request_id='merge-lost' AND result->>'merged_sha'=$1",
+        &[&MERGE],
+    ).unwrap().get::<_, i64>(0);
+    assert_eq!(confirmed_intents, 1);
+    assert_eq!(e.post("judge", reconcile, &merge_intent).1, reconciled);
+    assert_eq!(e.post_k("judge", merge, "merge-lost", &write).1, reconciled);
+    assert_eq!(
+        e.post_k("judge", merge, "merge-duplicate-new-key", &write)
+            .1,
+        reconciled
+    );
+    let (status, judgment) = judge(&e, "merge-reconciled", "01-01");
+    assert_eq!(status, 201, "{judgment}");
+    assert_eq!(judgment["merged_sha"], MERGE);
+    assert_eq!(judgment["outcome"], "accepted", "{judgment}");
+    assert_eq!(successor_count(&e), 1);
+    let elapsed = opened.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(10),
+        "P06 observed {elapsed:?}"
+    );
+    let disposition: serde_json::Value = e
+        .db()
+        .query_one(
+            "SELECT disposition FROM followup_plans WHERE plan_id='p06-successor'",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(disposition["cause"], "event");
+    assert_eq!(disposition["event_id"], judgment["event_id"]);
+    assert_eq!(judge(&e, "merge-reconciled", "01-01").0, 200);
+    assert_eq!(
+        e.post(
+            "watcher",
+            "/v0/coordinator/followups/reconcile",
+            &json!({"repo_id":"repo-a"})
+        )
+        .0,
+        200
+    );
+    assert_eq!(successor_count(&e), 1);
+    assert_eq!(
+        std::fs::read_to_string(&merge_journal).unwrap(),
+        receiver_effect
+    );
+    println!(
+        "P06 request=merge-lost confirmed=true elapsed_ms={} additional_writes=0 successor=1 driver=review_lifecycle_test_pid:{} admission=coordinator_event event={} receipt={reconciled}",
+        elapsed.as_millis(),
+        std::process::id(),
+        judgment["event_id"]
+    );
+    assert_eq!(
+        evidence(
+            &e,
+            "external-change",
+            "pr_review_state",
+            json!({"sha":old,"pull_request":7,"decision":"CHANGES_REQUESTED",
+               "reviewers":["reviewer"],"source_ref":"fixture/pr-review"})
+        )
+        .0,
+        201
+    );
     let (status, verdict) = judge(&e, "n5-outside-merge", "01-01");
     assert_eq!(status, 201, "{verdict}");
     assert_eq!(verdict["outcome"], "accepted", "{verdict}");

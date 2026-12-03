@@ -55,7 +55,46 @@ impl Drop for Permit {
     }
 }
 
+const HTTP_WORKERS: usize = 3;
+
+pub struct TestHttpServer {
+    server: Arc<tiny_http::Server>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl TestHttpServer {
+    fn start(app: Arc<App>, cfg: Config) -> (String, Self) {
+        let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
+        let addr = server.server_addr().to_ip().expect("addr").to_string();
+        let serving = Arc::clone(&server);
+        let thread = std::thread::spawn(move || {
+            serve(serving, app, &cfg, HTTP_WORKERS).expect("serve test coordinator");
+        });
+        (
+            addr,
+            Self {
+                server,
+                thread: Some(thread),
+            },
+        )
+    }
+}
+
+impl Drop for TestHttpServer {
+    fn drop(&mut self) {
+        for _ in 0..HTTP_WORKERS {
+            self.server.unblock();
+        }
+        self.thread
+            .take()
+            .expect("server thread")
+            .join()
+            .expect("server shutdown");
+    }
+}
+
 pub struct Env {
+    pub http_server: Option<TestHttpServer>,
     pub _permit: Permit,
     pub addr: String,
     pub base: Option<Config>,
@@ -89,7 +128,7 @@ pub type PrincipalRow = (
     Option<&'static str>,
 );
 
-pub const PRINCIPALS: [PrincipalRow; 21] = [
+pub const PRINCIPALS: [PrincipalRow; 22] = [
     // role supervisors' checkpoint report credentials (02-04 decision item 9)
     (
         "sup-dev-a",
@@ -153,6 +192,13 @@ pub const PRINCIPALS: [PrincipalRow; 21] = [
         "carol",
         "user",
         &["sprints:register", "sprints:read", "review:semantic"],
+        &["repo-b"],
+        None,
+    ),
+    (
+        "p06-reviewer-b",
+        "user",
+        &["review:semantic"],
         &["repo-b"],
         None,
     ),
@@ -294,20 +340,10 @@ pub fn start_with_github(github: Option<ieo_coord::github_write::Config>) -> Opt
     migrate(&mut db).expect("migrate");
     let (mut app, tokens, _) = fixture(&cfg, &format!("{n}-{nanos}"));
     app.ctx.github_writes = github;
-    let server = tiny_http::Server::http("127.0.0.1:0").expect("bind");
-    let addr = server
-        .server_addr()
-        .to_ip()
-        .map(|a| a.to_string())
-        .expect("addr");
-    let server = Arc::new(server);
     let app = Arc::new(app);
-    let c2 = cfg.clone();
-    let served = Arc::clone(&app);
-    std::thread::spawn(move || {
-        let _ = serve(server, served, &c2, 3); // 3 workers: ~30 parallel tests stay under max_connections 100
-    });
+    let (addr, server) = TestHttpServer::start(Arc::clone(&app), cfg.clone());
     Some(Env {
+        http_server: Some(server),
         _permit: permit,
         addr,
         base: Some(base),
@@ -319,8 +355,9 @@ pub fn start_with_github(github: Option<ieo_coord::github_write::Config>) -> Opt
 }
 
 impl Drop for Env {
-    /// Each test drops its own database (the server's connections are closed by FORCE).
+    /// Each test shuts down its HTTP server before dropping its database.
     fn drop(&mut self) {
+        drop(self.http_server.take());
         if let Some(base) = &self.base
             && let Ok(mut admin) = base.connect(NoTls)
         {
@@ -430,15 +467,12 @@ impl Env {
     pub fn reopen_server(&mut self, config: Option<ieo_coord::github_write::Config>) {
         let (mut app, tokens, _) = fixture(&self.cfg, "reopened");
         app.ctx.github_writes = config;
-        let server = std::sync::Arc::new(tiny_http::Server::http("127.0.0.1:0").unwrap());
-        self.addr = server.server_addr().to_ip().unwrap().to_string();
-        self.app = std::sync::Arc::new(app);
+        drop(self.http_server.take());
+        self.app = Arc::new(app);
         self.tokens = tokens;
-        let app = std::sync::Arc::clone(&self.app);
-        let cfg = self.cfg.clone();
-        std::thread::spawn(move || {
-            let _ = serve(server, app, &cfg, 3);
-        });
+        let (addr, server) = TestHttpServer::start(Arc::clone(&self.app), self.cfg.clone());
+        self.addr = addr;
+        self.http_server = Some(server);
     }
 
     pub fn db(&self) -> Client {
