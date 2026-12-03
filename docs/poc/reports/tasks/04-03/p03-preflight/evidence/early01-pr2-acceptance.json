@@ -1,0 +1,33 @@
+{
+  "publication_receipt": {
+    "repository": "HeaInSeo/ieo_poc_test",
+    "pr": 2,
+    "head_sha": "5dfd988447e8e02081575bc0e9eea753bcc3024e",
+    "app_id": 5977700,
+    "review_id": 6125649110,
+    "reviewer_id": 126678443,
+    "author_id": 362672181,
+    "repository_smoke_id": 142362317237,
+    "publish_http": 201,
+    "reused": false,
+    "check_run_id": 142432319331,
+    "name": "ieo-independent-verdict",
+    "conclusion": "success",
+    "revoke_http": 204
+  },
+  "github_check": {
+    "app_id": 5977700,
+    "conclusion": "success",
+    "head_sha": "5dfd988447e8e02081575bc0e9eea753bcc3024e",
+    "id": 142432319331,
+    "name": "ieo-independent-verdict",
+    "status": "completed"
+  },
+  "candidate_sha": "5dfd988447e8e02081575bc0e9eea753bcc3024e",
+  "assignment_id": "EARLY01-POC01-A",
+  "generation": 0,
+  "delivery_id": "D-70fdfe5a79a0cac94529149ac8c5b4f7",
+  "original_intent": "early01-poc01-publication-1",
+  "recovery_intent": "early01-poc01-publication-recovery-1",
+  "original_outcome": "unknown"
+}
