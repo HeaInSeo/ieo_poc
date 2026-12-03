@@ -7,6 +7,10 @@ rust-version.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# Compiled only into the isolated P05-R fixture binary.
+p05-response-barrier = []
+
 [dependencies]
 ieo-spec = { path = "../ieo-spec" }
 ieo-report = { path = "../ieo-report" }
