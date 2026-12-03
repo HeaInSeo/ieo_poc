@@ -5157,3 +5157,212 @@ fn an_http_statement_waits_at_most_the_statement_timeout() {
     let (st, b) = e.post("sup-dev-a", CP, &json!({"seq": 1, "checkpoint_json": raw}));
     assert_eq!(st, 201, "{b}");
 }
+
+#[test]
+fn p04_repo_b_commits_while_repo_a_write_is_held() {
+    let Some(e) = start() else { return };
+    let mut connection = e.db();
+    let mut held = connection.transaction().expect("repo A transaction");
+    let id = "p04-same-evidence-id";
+    held.query_one(
+        "SELECT pg_advisory_xact_lock(hashtextextended('evidence:repo-a:p04-same-evidence-id', 0))",
+        &[],
+    )
+    .unwrap();
+    held.execute(
+        "INSERT INTO evidence(repo_id,evidence_id,kind,sha,body,ingested_by)
+         VALUES('repo-a',$1,'output',$2,$3,'p04-fixture')",
+        &[
+            &id,
+            &SHA1,
+            &json!({"repo_id":"repo-a","evidence_id":id,"kind":"output",
+                          "sha":SHA1,"task_id":"01-01","artifact_id":"a","ref":"a"}),
+        ],
+    )
+    .unwrap();
+    let result = e.post(
+        "ingest",
+        "/v0/coordinator/evidence",
+        &json!({
+            "repo_id":"repo-b","evidence_id":id,"kind":"output","sha":SHA2,
+            "task_id":"01-01","artifact_id":"b","ref":"b"
+        }),
+    );
+    assert_eq!(result.0, 201, "{result:?}");
+    let visible = || {
+        e.db()
+            .query(
+                "SELECT repo_id,sha FROM evidence WHERE evidence_id=$1 ORDER BY repo_id",
+                &[&id],
+            )
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.get::<_, String>(0), row.get::<_, String>(1)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(visible(), vec![("repo-b".into(), SHA2.into())]);
+    held.commit().unwrap();
+    assert_eq!(
+        visible(),
+        vec![
+            ("repo-a".into(), SHA1.into()),
+            ("repo-b".into(), SHA2.into())
+        ]
+    );
+}
+
+#[test]
+fn p04_registration_fences_stale_assignment_and_serializes_registry_across_repos() {
+    let Some(e) = start() else { return };
+    ready_sprint(&e, 3);
+    let revised = spec("repo-a", 6, 3);
+    let mut other = spec("repo-b", 1, 3);
+    other["sprint_id"] = json!("P04-B");
+    let mut task = other["tasks"][0].clone();
+    task["task_id"] = json!("00-02");
+    other["tasks"] = json!([task]);
+    other["digest"] = json!(ieo_spec::spec_digest(&other));
+    let mut watcher = e.db();
+    watcher
+        .batch_execute(
+            "CREATE FUNCTION p04_fence_registration() RETURNS trigger LANGUAGE plpgsql AS $$
+          BEGIN IF NEW.sprint_id='POC-01' AND NEW.revision=6 THEN
+            PERFORM pg_advisory_xact_lock(hashtextextended('p04-registration-fixture',0));
+          END IF; RETURN NEW; END $$;
+         CREATE TRIGGER p04_register_barrier BEFORE INSERT ON sprint_revisions
+         FOR EACH ROW EXECUTE FUNCTION p04_fence_registration();",
+        )
+        .unwrap();
+    let mut holder = e.db();
+    let mut hold = holder.transaction().unwrap();
+    hold.query_one(
+        "SELECT pg_advisory_xact_lock(hashtextextended('p04-registration-fixture',0))",
+        &[],
+    )
+    .unwrap();
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            e.post_k(
+                "alice",
+                "/v0/sprints?mode=executable",
+                "p04-register-a",
+                &revised,
+            )
+        });
+        let mut await_blocked = |minimum: i64| {
+            let start = std::time::Instant::now();
+            loop {
+                let n: i64 = watcher
+                    .query_one(
+                        "SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND NOT granted
+                     AND database=(SELECT oid FROM pg_database WHERE datname=current_database())",
+                        &[],
+                    )
+                    .unwrap()
+                    .get(0);
+                if n >= minimum {
+                    return true;
+                }
+                if start.elapsed() >= std::time::Duration::from_secs(3) {
+                    return false;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let registration_blocked = await_blocked(1);
+        let stale = scope.spawn(|| {
+            assign(
+                &e,
+                "development",
+                "p04-stale",
+                0,
+                "01-01",
+                SHA1,
+                Value::Null,
+            )
+        });
+        let other = scope.spawn(|| {
+            e.post_k(
+                "carol",
+                "/v0/sprints?mode=executable",
+                "p04-register-b",
+                &other,
+            )
+        });
+        let both_waited = await_blocked(3);
+        hold.commit().unwrap();
+        assert!(
+            registration_blocked && both_waited,
+            "both requests must wait on the registry"
+        );
+        let (status, response) = first.join().unwrap();
+        assert_eq!(status, 201, "{response}");
+        let (status, response) = stale.join().unwrap();
+        assert_eq!(
+            (status, code(&response).as_str()),
+            (409, "REVISION_SUPERSEDED"),
+            "{response}"
+        );
+        let (status, response) = other.join().unwrap();
+        assert_eq!(status, 201, "{response}");
+    });
+    assert_eq!(
+        watcher
+            .query_one("SELECT count(*) FROM assignments", &[])
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+}
+
+#[test]
+fn p04_judgment_revision_foreign_key_rejects_missing_revision() {
+    let Some(e) = start() else { return };
+    ready_sprint(&e, 3);
+    assert_eq!(
+        assign(&e, "development", "A1", 0, "01-01", SHA1, Value::Null).0,
+        201
+    );
+    full_evidence(&e, SHA1, "p04-fk");
+    assert_eq!(judge(&e, "p04-fk-original", "01-01").0, 201);
+    let mut db = e.db();
+    let insert = "INSERT INTO judgments (repo_id,judgment_id,request,sprint_id,sprint_revision,
+        task_id,outcome,head_sha,merged_sha,facts,policy_digest,event_sprint,event_seq,judged_by)
+        SELECT repo_id,'p04-fk-invalid',request,sprint_id,999,task_id,outcome,
+        head_sha,merged_sha,facts,policy_digest,event_sprint,event_seq,judged_by
+        FROM judgments WHERE judgment_id='p04-fk-original'";
+    {
+        let mut tx = db.transaction().unwrap();
+        let error = tx
+            .execute(insert, &[])
+            .expect_err("nonexistent revision must be refused");
+        assert_eq!(
+            error.code(),
+            Some(&postgres::error::SqlState::FOREIGN_KEY_VIOLATION)
+        );
+        assert_eq!(
+            error.as_db_error().unwrap().constraint(),
+            Some("judgments_sprint_id_sprint_revision_fkey")
+        );
+        tx.rollback().unwrap();
+    }
+    {
+        let mut tx = db.transaction().unwrap();
+        tx.batch_execute(
+            "ALTER TABLE judgments DROP CONSTRAINT judgments_sprint_id_sprint_revision_fkey",
+        )
+        .unwrap();
+        assert_eq!(
+            tx.execute(insert, &[]).unwrap(),
+            1,
+            "the probe detects removal of the revision constraint"
+        );
+        tx.rollback().unwrap();
+    }
+    assert_eq!(
+        db.query_one("SELECT count(*) FROM judgments", &[])
+            .unwrap()
+            .get::<_, i64>(0),
+        1
+    );
+}
