@@ -77,6 +77,19 @@ fn serve_one(db: &mut Client, app: &App, mut req: tiny_http::Request) {
             body: &body,
         },
     );
+    #[cfg(feature = "p05-response-barrier")]
+    if method == "POST"
+        && path == "/v0/coordinator/assignments"
+        && r.status == 201
+        && let Ok(marker) = std::env::var("IEO_P05_RESPONSE_BARRIER")
+        && std::path::Path::new(&marker).is_file()
+    {
+        // handle() has returned after commit, and the HTTP writer has not been called.
+        std::fs::write(marker, b"committed; response not written\n").expect("P05 barrier marker");
+        loop {
+            std::thread::park();
+        }
+    }
     respond(req, r.status, &r.body);
 }
 

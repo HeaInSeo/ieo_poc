@@ -67,7 +67,7 @@ pub fn finish_bound(window: Duration) -> Duration {
 }
 
 /// One delivery in progress or one run being finished; dropped (also on a panic) when it ends.
-struct Finishing;
+pub(crate) struct Finishing;
 
 impl Finishing {
     /// Counted from now; `within` is how long it may take.
@@ -80,6 +80,16 @@ impl Finishing {
         }
         Finishing
     }
+}
+
+/// Count a previously admitted assignment in the same drain as deliveries.
+pub(crate) fn admit_assignment() -> Option<Finishing> {
+    let pending = Finishing::start(Duration::ZERO);
+    (!stopping()).then_some(pending)
+}
+
+pub(crate) fn stopping() -> bool {
+    STOPPING.load(Ordering::SeqCst)
 }
 
 /// The shutdown wait: `IEO_COORD_SHUTDOWN_WAIT_SECS` when set, else the longer of

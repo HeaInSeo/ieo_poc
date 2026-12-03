@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "repository": "HeaInSeo/ieo_poc",
+  "pull_request": 137,
+  "head_sha": "64abdb0191d67949e750ee9ef4752e512bf18585",
+  "base_sha": "41dd34578f58aa06946234a804d2d7af28937112",
+  "reviewed_at": "2026-12-03T20:57:37+09:00",
+  "reviewer": {
+    "kind": "chatgpt_work_session",
+    "provenance": "Independent review in this ChatGPT conversation",
+    "scope": "04-05 P05-R acceptance evidence and changed code"
+  },
+  "decision": "REQUEST_CHANGES",
+  "blocking_findings": [
+    {
+      "title": "커밋 후 응답 쓰기 전 PID 1 강제 종료와 복구 미검증",
+      "requirement": "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:306 및 P05-R PLAN.md:7",
+      "evidence": "docs/poc/reports/tasks/04-05/p05-r/coordinator-recovery-probe.py:79,135,157",
+      "observed": "호스트 자식 프로세스를 종료했고 TCP 중계에서 클라이언트 전달을 차단했다. 코디네이터의 응답 쓰기 전 순서, 컨테이너 PID 1, 런타임 재기동 뒤 역할 재접속을 확인한 증거가 없다.",
+      "completion": "격리 코디네이터 컨테이너의 PID 1과 DB 커밋 후 응답 쓰기 직전 장벽을 관측한다. 그 상태에서 강제 종료하고 런타임 재기동과 역할 재접속 뒤 원래 배정 및 중복 활성 배정 0건을 기록한다."
+    },
+    {
+      "title": "Guardrail의 고정 검토 SHA와 적용 프로파일 복원 대조 누락",
+      "requirement": "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:307 및 P05-R PLAN.md:10",
+      "evidence": "docs/poc/reports/tasks/04-05/p05-r/role-restart-probe.sh:60,78,84",
+      "observed": "역할별 세션 ID와 개발 파일 해시를 비교했다. Guardrail 검토 대상 SHA와 적용 프로파일의 재기동 전후 일치 검사는 없다.",
+      "completion": "고정된 검토 대상 SHA와 실제 적용 프로파일의 원본을 확보하고 Guardrail 재생성 뒤 대조한다."
+    },
+    {
+      "title": "개발 역할의 모의 한도 소진 뒤 복원 미검증",
+      "requirement": "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:306 및 P05-R PLAN.md:9",
+      "evidence": "docs/poc/reports/tasks/04-05/p05-r/role-restart-probe.sh:25",
+      "observed": "모의 실행기는 allowed와 success를 반환한다. 한도 소진으로 중단된 개발 세션에서의 복원을 입증하지 않는다.",
+      "completion": "격리 모의 한도 소진을 주입하고 동일 배정, 체크포인트, 미커밋 파일 해시 및 후속 인수 1건을 확인한다."
+    }
+  ],
+  "verified_evidence": {
+    "ci": {
+      "run_id": 47072361217,
+      "passed": 4,
+      "required": 4
+    },
+    "sigterm_assignment_refusal_and_readback": "confirmed in existing probe",
+    "stale_generation_preserved_late_without_current_effect": "confirmed in existing probe",
+    "role_session_id_and_development_file_preservation": "confirmed in existing replay",
+    "coordinator_probe_log": "/tmp/ieo-0405-coord-probe.log",
+    "role_probe_log": "/tmp/ieo-0405-role-restart-probe.log"
+  }
+}

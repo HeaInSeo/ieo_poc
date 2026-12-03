@@ -734,7 +734,16 @@ pub fn dispatch(
         Operation::SubmitRepro => run(db, &|tx| submit_repro(tx, who, req)),
         Operation::GetRepro { id, receipt } => run(db, &|tx| get_repro(tx, who, id, receipt)),
         Operation::ReproLog { key, stream } => run(db, &|tx| repro_log(tx, who, key, stream)),
-        Operation::Assign => run(db, &|tx| assign(tx, ctx, who, req)),
+        Operation::Assign => {
+            let Some(_pending) = crate::delivery::admit_assignment() else {
+                return Ok(problem(
+                    503,
+                    "COORDINATOR_STOPPING",
+                    "coordinator is stopping",
+                ));
+            };
+            run(db, &|tx| assign(tx, ctx, who, req))
+        }
         Operation::ReportCheckpoint { repo, role } => {
             run(db, &|tx| report_checkpoint(tx, who, repo, role, req))
         }
@@ -3172,6 +3181,13 @@ pub(crate) fn issue_assignment(
     } else {
         None
     };
+    if crate::delivery::stopping() {
+        return Err(problem(
+            503,
+            "COORDINATOR_STOPPING",
+            "coordinator is stopping",
+        ));
+    }
     tx.execute(
         "INSERT INTO assignments (assignment_id, generation, repo_id, role, sprint_id, sprint_revision,
             task_id, target_sha, issued_by, policy_digest, request, limits)

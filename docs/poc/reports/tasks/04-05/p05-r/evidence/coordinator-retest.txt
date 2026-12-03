@@ -1,0 +1,4 @@
+SIGKILL 137 at pre-write barrier: container PID 1 (917783->918456); role reattached to P05-A/0; no checkpoint, no spawn; duplicate active assignments=0
+generation 0 result preserved; generation 1 and judgment/outbox unchanged
+SIGTERM: new assignments=0; pre-stop accepted result re-read without new state
+fixture_evidence=/tmp/ieo-p05-coordinator.2q893u5k; model_calls=0
