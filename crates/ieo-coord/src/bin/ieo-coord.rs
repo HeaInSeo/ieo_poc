@@ -132,7 +132,7 @@ fn run() -> Result<(), String> {
                     while !stop.load(std::sync::atomic::Ordering::SeqCst) {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     }
-                    eprintln!("ieo-coord: stopping (signal)");
+
                     // review 63fefc1 M-1 (a): an accepted run's record is written by a thread of
                     // this process, and the role reports its after_run checkpoint here. Refuse new
                     // deliveries and keep serving until the deliveries in progress and those runs
@@ -140,6 +140,7 @@ fn run() -> Result<(), String> {
                     // latest run's own bound, review 4531772 L-3), so a stop does not leave a run
                     // unmeasured or its checkpoint unrecorded
                     ieo_coord::delivery::begin_stop();
+                    eprintln!("ieo-coord: stopping (signal)");
                     let wait = ieo_coord::delivery::shutdown_wait();
                     let n = ieo_coord::delivery::finishing();
                     if n > 0 {
