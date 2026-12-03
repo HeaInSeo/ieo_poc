@@ -9,4 +9,11 @@
 | 다른 저장소의 독립 커밋 | repo A에서 같은 증거 ID의 잠금과 미커밋 행을 유지하는 동안 repo B의 HTTP 등록이 201로 커밋됐다. A 해제 전 B만 보였고 A 커밋 뒤 각 저장소의 의도한 SHA 행 한 건씩이 보였다. | `p04_repo_b_commits_while_repo_a_write_is_held` |
 | 범위 밖·구세대 | 범위 밖 요청을 403으로 거부하고 저장소 불변을 확인했다. 발급되지 않았거나 배정/SHA가 어긋난 요청은 거부했다. 늦은 유효 보고의 보존 이력은 현재 판단에서 제외됐고 이전 세대의 실행 인수는 현재 배정을 대체하지 못했다. | `authentication_and_scope_refusals_change_nothing`, `claims_late_duplicate_stale_and_mismatched`, `a_takeover_is_stored_only_for_a_delivery_of_its_assignment_generation` |
 
-격리 결과는 코디네이터 HTTP **84/84**, 응답 유실 gRPC 표적 **1/1**이다. PostgreSQL 주소만 일회용 환경의 `IEO_TEST_DB_URL`로 지정해 `cargo test -p ieo-coord --test coordinator` 및 `cargo test -p ieo-coord --test grpc an_answer_lost_after_commit_is_found_by_its_key_and_not_stored_twice`를 실행했다. 변경은 저장소 독립 커밋 회귀와 수용 보고에 한정된다. 원장 최종 반영은 #135 후속 통합 절차에서 확인한다.
+격리 결과는 코디네이터 HTTP·DB **86/86**(기존 84건과 이월 검증 2건), 응답 유실 gRPC 표적 **1/1**이다. PostgreSQL 주소만 일회용 환경의 `IEO_TEST_DB_URL`로 지정해 `cargo test -p ieo-coord --test coordinator` 및 `cargo test -p ieo-coord --test grpc an_answer_lost_after_commit_is_found_by_its_key_and_not_stored_twice`를 실행했다. 변경은 격리 회귀 시험과 수용 보고에 한정된다. 원장 최종 반영은 04-04 제출 PR의 병합 뒤 확인한다.
+
+
+## 02-03 이월 세 항목
+
+- **F5 등록·배정 경쟁.** repo A의 실제 rev 6 등록을 INSERT 트리거에서 정지시키고, rev 5 배정과 repo B 등록이 PostgreSQL advisory lock 대기열에 들어온 뒤 장벽을 해제했다. A rev 6 등록과 B 등록은 각각 201, A rev 5 배정은 409 `REVISION_SUPERSEDED`였고 배정 행은 0건이었다.
+- **S3 판정 revision 외래 키.** 정상 판정의 이벤트를 참조하며 존재하지 않는 revision을 쓰면 지정 FK가 23503을 반환했다. 격리 트랜잭션에서 FK를 제거하자 동일 입력이 1건 저장돼 검사가 제거를 검출함을 확인했다. 변이 트랜잭션을 롤백했고 DB에 정상 판정 1건만 남았다.
+- **전역 registry 경합.** 위 F5 대조에서 A의 잠금을 해제할 때까지 B 등록도 실제로 대기했고, 해제 뒤 정상 커밋됐다. 등록·의미 검토·배정이 공유하는 전역 잠금의 영향이다. 저장소별 증거 등록 대조에서는 B가 A 해제 전에 커밋됐다. 처리량이나 의미 검토 엔드포인트의 대기 시간은 측정 범위 밖이다.

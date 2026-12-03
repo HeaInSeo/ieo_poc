@@ -1,12 +1,12 @@
 # 중단·재개 기록
 
-계획 v1.3.3 · snapshot `p04-acceptance-20261203` · 원장 SHA-256 `5fa8757571536c8e9699459f6c8821686c35aed43985200f194bf5f5cbacae04`
+계획 v1.3.3 · snapshot `p04-acceptance-20261203` · 원장 SHA-256 `355a8188afdf5e510e0b278fef9a30cd00feb112b2c4148541e151997ae4ab07`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
 | 항목 | 기록 |
 | --- | --- |
-| last_verified_stage | 04-04 P04 수용. 격리 PostgreSQL HTTP 84/84와 gRPC 응답 유실 1/1 통과. 롤백·1회 반영·충돌·저장소 독립·범위 밖 및 구세대 차단 확인. |
+| last_verified_stage | 04-04 P04 수용. 격리 PostgreSQL HTTP·DB 86/86와 gRPC 응답 유실 1/1 통과. 롤백·1회 반영·충돌·저장소 독립·범위 밖 및 구세대 차단 확인. |
 | workspace | /tmp/ieo-0403 |
 | branch_sha | prepare/0403-p03 · base feec577 |
 | plan_and_spec | v1.3.3-A1·A2·A3·A4·A5·A6·A7 · 명세 9개 중 6개 rev 5 · POC-02 rev 7 · POC-04 rev 6 · POC-07 rev 6 · 프로파일 poc-acceptance-v1.3.3 rev 7(02-08·04-11·07-05)·rev 6(02-02)·rev 5 · contract_revision 4 · package sha256 122b031dd8ba5f7ff8b57545fb96f61acd4d79ad787057edf5780d92f7e494e9 · 런타임 계약 revision 18(단계 8 전 PR, 이 PR) · OpenAPI 0.17.1(이 PR) |

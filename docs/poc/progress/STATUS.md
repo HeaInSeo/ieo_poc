@@ -1,6 +1,6 @@
 # PoC 진행과 최근 결과
 
-계획 v1.3.3 · snapshot `p04-acceptance-20261203` · 원장 SHA-256 `5fa8757571536c8e9699459f6c8821686c35aed43985200f194bf5f5cbacae04`
+계획 v1.3.3 · snapshot `p04-acceptance-20261203` · 원장 SHA-256 `355a8188afdf5e510e0b278fef9a30cd00feb112b2c4148541e151997ae4ab07`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -42,8 +42,8 @@
 | --- | --- |
 | 현재 작업 | 현재 배정 없음 |
 | 다음 작업 | 04-05 |
-| 마지막 실제 작업 관측 | 2026-12-03T16:57:42+09:00 |
-| 화면 snapshot 작성 | 2026-12-03T16:57:42+09:00 |
+| 마지막 실제 작업 관측 | 2026-12-03T17:03:08+09:00 |
+| 화면 snapshot 작성 | 2026-12-03T17:03:08+09:00 |
 | 보고 owner | 개발 에이전트 (Codex) |
 | 열람 상태 | GITHUB_PUBLIC · 익명 HTTP 200 확인(main 병합 기준 화면) |
 | 고정 사용자 링크 | https://github.com/HeaInSeo/ieo_poc/blob/main/docs/poc/progress/STATUS.md |
@@ -53,7 +53,7 @@
 
 | 작업 | 상태·판정 | 최근 보고 |
 | --- | --- | --- |
-| 04-04 | 검수 완료 / 04-04 P04 수용. 격리 PostgreSQL HTTP 84/84와 gRPC 응답 유실 1/1 통과. 롤백·1회 반영·충돌·저장소 독립·범위 밖 및 구세대 차단 확인. | [보고](../reports/tasks/04-04/p04/REPORT.md) |
+| 04-04 | 검수 완료 / 04-04 P04 수용. 격리 PostgreSQL HTTP·DB 86/86와 gRPC 응답 유실 1/1 통과. 롤백·1회 반영·충돌·저장소 독립·범위 밖 및 구세대 차단 확인. | [보고](../reports/tasks/04-04/p04/REPORT.md) |
 | 04-03 | 검수 완료 / 04-03 최종 수용. Revision 7 실제 적용·전송·사용량과 결과 PR #3 동일 head 독립 승인·필수 검사 2건을 검증했다. | [보고](../reports/tasks/04-03/p03-preflight/P03-REGISTRATION.md) |
 | 04-02 | 검수 완료 / 04-02 검수 완료. P02 변경 감지·버전 적용·판정 대조 통과. #133 8c2f576 독립 승인·PR CI 4/4, 병합 1e6214a 동일 SHA main CI 4/4. | [보고](../reports/tasks/04-02/p02/ACCEPTANCE.md) |
 | 04-01 | 검수 완료 / 04-01 검수 완료. P01 블라인드 최초 결함 발견 3/3, 반려 버전 16건 배정 0, 교정본 착수 3/3. #131 b5c320f 독립 승인·PR CI 4/4, 병합 a065498 동일 SHA main CI 4/4. | [보고](../reports/tasks/04-01/p01/ACCEPTANCE.md) |
