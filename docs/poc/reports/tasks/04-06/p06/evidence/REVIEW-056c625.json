@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "repository": "HeaInSeo/ieo_poc",
+  "pull_request": 138,
+  "head_sha": "056c625feed97620b82bd98dc2b068515e9c484e",
+  "base_sha": "e11fc6b2daee83b9456bdb2d026ba27ec5420ad1",
+  "reviewed_at": "2026-12-04T14:43:11+09:00",
+  "reviewer": {
+    "kind": "chatgpt_work_session",
+    "provenance": "Follow-up independent review in this ChatGPT conversation",
+    "scope": "04-06 P06 model-free isolated reconciliation and successor takeover"
+  },
+  "prior_review": {
+    "head_sha": "39e921b891ee27f73bc86af7b5ae2806182b88ff",
+    "decision": "REQUEST_CHANGES",
+    "sha256": "6a5d045f3a8f125616447d2a4132daeeeb064ac184018f6e85ff0f962f11b89e"
+  },
+  "decision": "APPROVE",
+  "blocking_findings": [],
+  "evidence": {
+    "head_ci": {
+      "run_id": 47236017463,
+      "required_success": 4,
+      "required_total": 4
+    },
+    "isolated_retest": {
+      "passed": 6,
+      "failed": 0,
+      "log_sha256": "c028531b49e39c4fa93afaf4f2d4b9a7dada6932c3b8639e2a3439823e76dca4",
+      "original_log_preserved": true
+    },
+    "original_request_id": "merge-lost",
+    "reconciliation_result_count": 1,
+    "successor_assignment": "P06-A2/0",
+    "successor_delivery": "D-t-repo-a-development-P06-A2-0-1",
+    "takeover_checkpoint_sha256": "0fa55538b489010827ef7998231bbb74cef3b2a288105f18210cc29e016bb9b1",
+    "authenticated_role": "sup-dev-a",
+    "release_to_verified_takeover_ms": 104,
+    "ordering": "proof release barrier, persisted receipt readback, successor issued_at, role takeover received_at",
+    "takeover_response_status": 201,
+    "checkpoint_replay_status": 200,
+    "checkpoint_replay_duplicate": true,
+    "persisted_takeovers_after_replay": 1,
+    "additional_original_request_writes": 0,
+    "transport": "fixture delivery record",
+    "assignment_initiator": "coordinator acceptance event",
+    "reconciliation_and_takeover_request_initiator": "test driver",
+    "model_calls": 0
+  }
+}
