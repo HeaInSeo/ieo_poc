@@ -13,3 +13,16 @@
 초기 fixture는 B 작업 ID가 A와 충돌해 등록 단계에서 차단됐다. B의 고유 ID `00-02`를 사용해 재실행했다. 시험 기대값은 유지했다. [초기 fixture 로그](evidence/fixture-task-id-conflict.txt)
 
 재현은 격리 PostgreSQL을 띄우고 `IEO_TEST_DB_URL`을 설정한 다음 `cargo test --locked -p ieo-coord --test review_lifecycle -- --nocapture`를 실행한다.
+
+## 독립 검토 교정
+
+`39e921b`의 독립 검토는 `REQUEST_CHANGES`였다. 이전 로그의 69ms는 후속 **배정 생성**까지의 관측이었다. 이전 로그를 그대로 보존하고, 같은 격리 시험에서 후속 **역할 인수**까지 이어서 재실행했다. 전체 시험은 6/6 통과했다. [독립 검토 원본](evidence/REVIEW-39e921b.json) · [교정 시험 원본](evidence/takeover-retest.txt)
+
+| 관측 지점 | 식별자와 DB 시각(UTC) |
+| --- | --- |
+| 확정 증거 공개 직전 장벽 | 원 요청 `merge-lost`, PR 7, 00:23:58.394789 |
+| 영속 대조 영수증 조회 | 같은 요청의 성공 영수증 1건. 후보 `ce4afff7fe54c895185ac9b420d225baff0ef5ff`, 병합 `4444444444444444444444444444444444444444`, 00:23:58.415390 |
+| 후속 배정 | 수용 사건 `verdict-repo-a-merge-reconciled`이 `P06-A2/0`을 생성, 00:23:58.446922 |
+| 모의 역할 인수 | 역할 자격 `sup-dev-a`, 전달 ID `D-t-repo-a-development-P06-A2-0-1`, 세션 `p06-resumed-role`, 체크포인트 순번 1, 00:23:58.484978 |
+
+모의 역할은 현재 배정 조회에서 ID·세대·대상 SHA·문서 digest를 대조했다. 기존 fixture가 전달 행을 준비했고, 인수 자체는 인증된 체크포인트 HTTP 요청의 201 응답과 실제 `role_takeovers` 영속 행으로 확인했다. 공개 직전부터 인수 행 대조까지 104ms였다. 대조·원 병합·체크포인트를 다시 요청한 뒤 체크포인트는 200 `duplicate`였으며 인수 ID·해시·시각이 같은 행 1건, 원 요청 추가 쓰기 0건이었다. 최초 대조와 모의 인수 요청은 시험 드라이버가 시작했고, 후속 배정은 코디네이터의 수용 사건 처리기가 생성했다.

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "repository": "HeaInSeo/ieo_poc",
+  "pull_request": 138,
+  "head_sha": "39e921b891ee27f73bc86af7b5ae2806182b88ff",
+  "base_sha": "e11fc6b2daee83b9456bdb2d026ba27ec5420ad1",
+  "reviewed_at": "2026-12-04T09:22:17+09:00",
+  "reviewer": {
+    "kind": "chatgpt_work_session",
+    "provenance": "Independent review in this ChatGPT conversation",
+    "scope": "04-06 P06 isolated evidence and frozen acceptance criteria"
+  },
+  "decision": "REQUEST_CHANGES",
+  "blocking_findings": [
+    {
+      "title": "동결 계획의 후속 역할 인수 1건 증거 누락",
+      "requirement": "docs/poc/reports/tasks/04-06/p06/PLAN.md:13 (f4e042a와 동일)",
+      "observed": "첫 증거 공개 뒤 69ms에 원 요청이 확인되고 코디네이터 사건 처리기가 P06-A2 배정을 한 건 생성했다. successor_count는 assignments 행만 센다. 후속 전달 또는 역할 takeover를 실행하고 영속 기록을 조회한 증거는 없다. 보고서가 이를 후속 인수로 표현했다.",
+      "source": "crates/ieo-coord/tests/review_lifecycle.rs:865,945,949,975 및 docs/poc/reports/tasks/04-06/p06/REPORT.md:11",
+      "completion": "같은 격리 시험에서 P06-A2와 동일 generation의 후속 역할 인수 기록을 한 건 관측한다. 증거 공개, 확정 영수증, 배정과 인수 ID 및 시각을 연결한다. 대조 또는 요청을 반복한 뒤에도 역할 인수는 한 건이고 원 요청의 추가 쓰기는 0건이어야 한다. 보고서에 배정과 인수의 관측 값을 정확히 적는다."
+    }
+  ],
+  "verified_evidence": {
+    "head_ci": {
+      "run_id": 47121756154,
+      "required_success": 4,
+      "required_total": 4
+    },
+    "isolated_tests": {
+      "passed": 6,
+      "failed": 0,
+      "log_sha256": "c8997542a72062ef9ad9e2bed5b780092dd8aa4c880cda08daa63206730da549"
+    },
+    "unsent": {
+      "received": 0,
+      "applied": 0,
+      "allowed_effect_after_credentials_restored": 1
+    },
+    "pending": {
+      "applied": 1,
+      "dependent_writes": 0,
+      "successor_assignments": 0,
+      "independent_repo_b": "accepted"
+    },
+    "reconciled": {
+      "elapsed_ms_to_successor_assignment": 69,
+      "successor_assignments": 1,
+      "original_additional_writes": 0,
+      "reconciliation_initiator": "test driver",
+      "assignment_initiator": "coordinator acceptance event"
+    },
+    "prior_review_137_sha256": "a102be043d24de42f626a0f0fad448f94d4fa59779741b9a10df7803556c57ca"
+  }
+}

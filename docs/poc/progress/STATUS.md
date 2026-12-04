@@ -1,6 +1,6 @@
 # PoC 진행과 최근 결과
 
-계획 v1.3.3 · snapshot `p06-isolated-verification-20261203` · 원장 SHA-256 `2070fa5f7ab3c727b1ce179e7e625cf2998214ef25b7dbb1eccde40699ef609a`
+계획 v1.3.3 · snapshot `p06-takeover-verification-20261204` · 원장 SHA-256 `697ad8692c96ebedd61cd447fe61aed2e15b72ca9ea4ac12a2c1bcb586521ffc`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -42,8 +42,8 @@
 | --- | --- |
 | 현재 작업 | 04-06 |
 | 다음 작업 | 04-06 |
-| 마지막 실제 작업 관측 | 2026-12-03T22:59:34+09:00 |
-| 화면 snapshot 작성 | 2026-12-03T22:59:34+09:00 |
+| 마지막 실제 작업 관측 | 2026-12-04T09:24:33+09:00 |
+| 화면 snapshot 작성 | 2026-12-04T09:24:33+09:00 |
 | 보고 owner | 개발 에이전트 (Codex) |
 | 열람 상태 | GITHUB_PUBLIC · 익명 HTTP 200 확인(main 병합 기준 화면) |
 | 고정 사용자 링크 | https://github.com/HeaInSeo/ieo_poc/blob/main/docs/poc/progress/STATUS.md |
@@ -53,7 +53,7 @@
 
 | 작업 | 상태·판정 | 최근 보고 |
 | --- | --- | --- |
-| 04-06 | 검수 중 / 04-06 P06 격리 6/6. 자격 복구 뒤 반영 1건, 결과 미확인 중 원래 반영 1건·의존 쓰기 0건·독립 B 수용, 확정 증거 공개 뒤 69ms에 대조 및 후속 배정 1건. 최초 대조는 시험 드라이버가 시작했다. | [보고](../reports/tasks/04-06/p06/REPORT.md) |
+| 04-06 | 검수 중 / 04-06 교정 격리 6/6. 39e921b 독립 반려 보존. 원 요청 merge-lost의 영수증, 후속 배정 P06-A2/0 및 인증된 인수 행을 대조했다. 공개부터 104ms, 재요청 뒤 인수 1건·원 요청 추가 쓰기 0건. | [보고](../reports/tasks/04-06/p06/REPORT.md) |
 | 04-05 | 검수 완료 / 04-05 P05-R 격리 재시험 통과. PR #137 64abdb0의 독립 반려와 기존 통과 증거를 보존했다. PID 1 커밋 후 응답 쓰기 전 종료·역할 재접속, Guardrail SHA·프로파일 복원, 개발 모의 한도 소진 뒤 동일 체크포인트 인수 1건을 확인했다. 최종 SHA 독립 승인과 필수 CI를 확인한 뒤 수용안을 병합한다. | [보고](../reports/tasks/04-05/p05-r/REPORT.md) |
 | 04-04 | 검수 완료 / 04-04 P04 수용. 격리 PostgreSQL HTTP·DB 86/86와 gRPC 응답 유실 1/1 통과. 롤백·1회 반영·충돌·저장소 독립·범위 밖 및 구세대 차단 확인. | [보고](../reports/tasks/04-04/p04/REPORT.md) |
 | 04-03 | 검수 완료 / 04-03 최종 수용. Revision 7 실제 적용·전송·사용량과 결과 PR #3 동일 head 독립 승인·필수 검사 2건을 검증했다. | [보고](../reports/tasks/04-03/p03-preflight/P03-REGISTRATION.md) |

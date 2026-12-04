@@ -571,7 +571,7 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
         remote.clone(),
     );
     let mut e = start_with_github(Some(config.clone())).unwrap();
-    ready_sprint(&e, 3);
+    let spec = ready_sprint(&e, 3);
     let development = |e: &Env, generation, target: &str, expected| {
         e.post(
             "assigner",
@@ -919,6 +919,11 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
         "P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event={b_event} receiver={receipt}"
     );
 
+    let mut timeline = e.db();
+    let released_at: String = timeline
+        .query_one("SELECT clock_timestamp()::text", &[])
+        .unwrap()
+        .get(0);
     let opened = Instant::now();
     std::fs::write(&authority, "reveal original merge commit").unwrap();
     let (status, reconciled) = std::thread::scope(|scope| {
@@ -935,6 +940,10 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
         &[&MERGE],
     ).unwrap().get::<_, i64>(0);
     assert_eq!(confirmed_intents, 1);
+    let receipt_observed_at: String = timeline
+        .query_one("SELECT clock_timestamp()::text", &[])
+        .unwrap()
+        .get(0);
     assert_eq!(e.post("judge", reconcile, &merge_intent).1, reconciled);
     assert_eq!(e.post_k("judge", merge, "merge-lost", &write).1, reconciled);
     assert_eq!(
@@ -947,6 +956,56 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     assert_eq!(judgment["merged_sha"], MERGE);
     assert_eq!(judgment["outcome"], "accepted", "{judgment}");
     assert_eq!(successor_count(&e), 1);
+    let own = "/v0/repos/repo-a/roles/development/assignment";
+    let checkpoints = "/v0/repos/repo-a/roles/development/checkpoints";
+    let (status, assignment) = e.get("sup-dev-a", own);
+    assert_eq!(status, 200, "{assignment}");
+    assert_eq!(assignment["assignment_id"], "P06-A2");
+    assert_eq!(assignment["generation"], 0);
+    assert_eq!(assignment["target_sha"], SHA2);
+    assert_eq!(assignment["spec_digest"], spec["digest"]);
+
+    let raw = checkpoint(
+        1,
+        0,
+        spec["digest"].as_str().unwrap(),
+        json!({
+            "phase":"takeover", "session_id":"p06-resumed-role",
+            "assignment_id":assignment["assignment_id"], "target_sha":assignment["target_sha"]
+        }),
+    );
+    // Simulate only the transport admission. The mock role authenticates and
+    // reports its actual takeover through the production HTTP checkpoint route.
+    ensure_delivery(&e, raw.as_bytes());
+    let checkpoint_body = json!({"seq":1,"checkpoint_json":raw});
+    let (status, taken) = e.post("sup-dev-a", checkpoints, &checkpoint_body);
+    assert_eq!(status, 201, "{taken}");
+    let takeover_row = |db: &mut postgres::Client| {
+        db.query_one(
+            "SELECT jsonb_build_object('delivery_id',t.delivery_id,'assignment_id',t.assignment_id,
+                        'generation',t.generation,'session_id',t.session_id,'seq',t.seq,
+                        'checkpoint_sha256',t.checkpoint_sha256,'reported_by',t.reported_by,
+                        'assigned_at',a.issued_at::text,'taken_at',t.received_at::text),
+                    $1::text::timestamptz <= $2::text::timestamptz
+                        AND $2::text::timestamptz <= a.issued_at AND a.issued_at <= t.received_at
+             FROM role_takeovers t JOIN assignments a USING (assignment_id,generation)
+             JOIN role_deliveries d ON d.delivery_id=t.delivery_id
+                                  AND d.assignment_id=t.assignment_id AND d.generation=t.generation
+             WHERE t.repo_id='repo-a' AND t.role='development' AND t.assignment_id='P06-A2'",
+            &[&released_at, &receipt_observed_at],
+        )
+        .unwrap()
+    };
+    let row = takeover_row(&mut timeline);
+    assert!(
+        row.get::<_, bool>(1),
+        "release, reconciliation, assignment, takeover order"
+    );
+    let takeover: serde_json::Value = row.get(0);
+    assert_eq!(takeover["delivery_id"], "D-t-repo-a-development-P06-A2-0-1");
+    assert_eq!(takeover["generation"], assignment["generation"]);
+    assert_eq!(takeover["reported_by"], "sup-dev-a");
+    assert_eq!(takeover["checkpoint_sha256"], taken["checkpoint_sha256"]);
     let elapsed = opened.elapsed();
     assert!(
         elapsed < Duration::from_secs(10),
@@ -976,6 +1035,28 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
     assert_eq!(
         std::fs::read_to_string(&merge_journal).unwrap(),
         receiver_effect
+    );
+    assert_eq!(
+        e.post("judge", reconcile, &merge_intent),
+        (200, reconciled.clone())
+    );
+    assert_eq!(e.post_k("judge", merge, "merge-lost", &write).1, reconciled);
+    let (status, replay) = e.post("sup-dev-a", checkpoints, &checkpoint_body);
+    assert_eq!(status, 200, "{replay}");
+    assert_eq!(replay["duplicate"], true);
+    assert_eq!(replay["checkpoint_sha256"], takeover["checkpoint_sha256"]);
+    // query_one requires exactly one record; compare all persisted identity and time fields.
+    assert_eq!(
+        takeover_row(&mut timeline).get::<_, serde_json::Value>(0),
+        takeover
+    );
+    assert_eq!(
+        std::fs::read_to_string(&merge_journal).unwrap(),
+        receiver_effect
+    );
+    println!(
+        "P06 timeline request=merge-lost proof_release_barrier={released_at} receipt_observed={receipt_observed_at} elapsed_ms={} takeover_count=1 takeover={takeover}",
+        elapsed.as_millis()
     );
     println!(
         "P06 request=merge-lost confirmed=true elapsed_ms={} additional_writes=0 successor=1 driver=review_lifecycle_test_pid:{} admission=coordinator_event event={} receipt={reconciled}",
