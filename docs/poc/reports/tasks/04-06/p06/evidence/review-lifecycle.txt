@@ -1,0 +1,15 @@
+
+running 6 tests
+P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=dd70aaef3f51ee32ef0550729d73e9c86e9d0ebe e8804d27280d321b71b50ebb8cd7b847f591ea19 refs/heads/topic/test
+test review_transitions_use_current_assignments_and_preserve_late_reports ... ok
+test timed_out_review_can_invalidate_and_reassign_a_new_head ... ok
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... ok
+test pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded ... ok
+test historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle ... ok
+P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event=verdict-repo-b-p06-b-done receiver={"head_sha":"e8804d27280d321b71b50ebb8cd7b847f591ea19","merged_sha":"4444444444444444444444444444444444444444","pr":7}
+P06 request=merge-lost confirmed=true elapsed_ms=69 additional_writes=0 successor=1 driver=review_lifecycle_test_pid:1072929 admission=coordinator_event event="verdict-repo-a-merge-reconciled" receipt={"head_sha":"e8804d27280d321b71b50ebb8cd7b847f591ea19","merged_sha":"4444444444444444444444444444444444444444","outcome":"merged","reconciled":true}
+test github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.71s
+

@@ -36,6 +36,7 @@ fn external(name: &str) -> Env {
         .connect_timeout(CALL_LIMIT);
     let (app, tokens, _) = fixture(&cfg, CONFIG_SUFFIX);
     Env {
+        http_server: None,
         _permit: Permit::acquire(),
         addr: format!("{name}-coord.x06.svc.cluster.local:8080"),
         base: None,

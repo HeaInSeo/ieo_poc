@@ -1,0 +1,19 @@
+
+running 1 test
+P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=41d3021e63512199ed73b1ed63d6bf60cff7ef8b 962d0e84d278fd89ad10028be210348f7dd363ec refs/heads/topic/test
+
+thread 'github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge' (1069803) panicked at crates/ieo-coord/tests/review_lifecycle.rs:354:5:
+assertion `left == right` failed: {"rejections":[{"code":"TASK_ID_CONFLICT","correction":"다른 스프린트와 겹치지 않는 작업 ID를 쓰세요.","field":"tasks[0].task_id","message":"작업 ID 01-01은(는) 이미 POC-01에 등록돼 있습니다.","retryable_after_edit":true}]}
+  left: 409
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge ... FAILED
+
+failures:
+
+failures:
+    github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 8.09s
+
