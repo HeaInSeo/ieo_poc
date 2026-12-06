@@ -3,6 +3,65 @@ use common::*;
 use serde_json::json;
 
 #[test]
+fn p07_only_current_unwithdrawn_independent_approval_allows_judgment() {
+    let Some(e) = start() else { return };
+    ready_sprint(&e, 3);
+    let record = |id: &str, sha, reviewer, state| {
+        let (status, result) = evidence(
+            &e,
+            id,
+            "review",
+            json!({
+                "sha":sha,"reviewer":reviewer,"author":"dev","state":state,
+                "source_ref":format!("fixture/p07/{id}")
+            }),
+        );
+        assert_eq!(status, 201, "{result}");
+    };
+    let verify = |id: &str, sha, expected| {
+        let (status, result) = judge(&e, id, "01-01");
+        assert_eq!(status, 201, "{result}");
+        assert_eq!(result["head_sha"], sha, "{result}");
+        assert_eq!(result["outcome"], expected, "{result}");
+        println!(
+            "P07 case={id} head={sha} verdict={expected} event={}",
+            result["event_id"]
+        );
+    };
+    assert_eq!(
+        assign(&e, "development", "P07-D", 0, "01-01", SHA1, json!(null)).0,
+        201
+    );
+    full_evidence(&e, SHA1, "p07-before");
+    record("p07-old-review", SHA1, "independent", "approved");
+    verify("p07-original-approved", SHA1, "accepted");
+
+    assert_eq!(
+        assign(
+            &e,
+            "development",
+            "P07-D",
+            1,
+            "01-01",
+            SHA2,
+            json!({"assignment_id":"P07-D","generation":0})
+        )
+        .0,
+        201
+    );
+    full_evidence(&e, SHA2, "p07-correction");
+    verify("p07-old-approval", SHA2, "not_accepted");
+    record("p07-self-review", SHA2, "dev", "approved");
+    verify("p07-self-approval", SHA2, "not_accepted");
+    record("p07-current-review", SHA2, "independent", "approved");
+    verify("p07-current-approval", SHA2, "accepted");
+    record("p07-dismiss", SHA2, "independent", "dismissed");
+    verify("p07-withdrawn-approval", SHA2, "not_accepted");
+    record("p07-correction-review", SHA2, "second-reviewer", "approved");
+    verify("p07-correction-approved", SHA2, "accepted");
+}
+
+#[test]
 fn review_transitions_use_current_assignments_and_preserve_late_reports() {
     let Some(e) = start() else { return };
     ready_sprint(&e, 3);
@@ -535,6 +594,31 @@ fn github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge() 
                 ("PUT", "/repos/example/fixture/pulls/7/merge") => {
                     merge_calls += 1;
                     if merge_calls == 1 {
+                        // Move the fixture ref after the PR read and before the server
+                        // compares the request's approved SHA with the actual head.
+                        fixture_git(
+                            &fixture_repo,
+                            &[
+                                "update-ref",
+                                "refs/heads/topic/test",
+                                &old_fixture_head,
+                                &current,
+                            ],
+                        );
+                        let changed =
+                            fixture_git(&fixture_repo, &["rev-parse", "refs/heads/topic/test"]);
+                        let payload: serde_json::Value = serde_json::from_str(&body).unwrap();
+                        assert_eq!(payload["sha"], current);
+                        assert_ne!(payload["sha"], changed);
+                        assert!(!receiver_journal.exists());
+                        println!(
+                            "P07 case=head-race approved_sha={current} actual_head={changed} successful_merges=0"
+                        );
+                        // Restore the fixture for the separate P06 response-loss case.
+                        fixture_git(
+                            &fixture_repo,
+                            &["update-ref", "refs/heads/topic/test", &current, &changed],
+                        );
                         (409, json!({"message":"Head branch was modified"}))
                     } else {
                         // Record the receiver effect durably, then close before writing HTTP.
