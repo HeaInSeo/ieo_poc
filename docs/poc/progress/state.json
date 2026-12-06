@@ -1,9 +1,9 @@
 {
   "schema_version": "console.poc.progress.v1",
   "plan_version": "v1.3.3",
-  "snapshot_id": "p07-vault-access-20261206",
-  "snapshot_created_at": "2026-12-06T18:08:58+09:00",
-  "last_actual_work_observed_at": "2026-12-06T18:02:43+09:00",
+  "snapshot_id": "p07-eval-seal-20261206",
+  "snapshot_created_at": "2026-12-06T19:36:29+09:00",
+  "last_actual_work_observed_at": "2026-12-06T19:36:29+09:00",
   "reporting_owner": "개발 에이전트 (Codex)",
   "phase": "02-03 검수 완료 · X-01 검수 완료(후속 교정 병합) · 02-04 검수 완료(사용자 결정 (나): 항목 4·9 병합 PR #57 12bf34f·#58 31cfd5b) · 다음 순서 X-03 → X-04 → 02-05(승인) · gRPC 계획 개정 A4(X-03~X-07) · P28 개정 A5 · X-03 검수 완료(계약 0c243ee) · X-04 검수 완료(84c9668) · 02-05 진행(계획 병합 fda0f2b, 사용자 결정 2026-11-15로 착수) · X-08 검수 완료(1c21177) · 개정 A6(X-08: 02-04 항목 8 호출자 이월의 담당 작업, X-02·후속 실제 호출의 차단 조건) · 03-01 계약·색인·원본 대응표 작성 및 2차 교정 후 표적 시험 13/13, 검수 중 · 03-01 검수 완료(PR #96, main CI 4/4) · 03-02 준비 · 03-02 공통·저장소 전용 기준 작성, 격리 표적 9/9, 검토 후보 · 03-02 최초 독립 반려 교정 및 격리 재시험 10/10 · 03-02 로컬 교정 후보 독립 승인 · X-05 검수 완료(d27fa96 main CI 4/4) · 09-01 검수 완료(fcf1060 main CI 4/4) · 03-02 검수 완료(#99, 28c8b40 main CI 4/4) · X-06 검수 완료(#100, 298053b main CI 4/4) · 03-03 첫 반려 교정·격리 19/19 · 03-03 교정 후보 독립 승인(98503f0), 원장 통합 head 재검토 대기 · 03-03 검수 완료(#101, ad7628c main CI 4/4) · 03-04 검수 완료(#102, 0d8d74b main CI 4/4) · 03-05 로컬 후보 이미지 3개·격리 13/13 · 검수 중 · 03-05 검수 완료(#103, ed15dab main CI 4/4) · 09-02 교정 코드 독립 승인 및 통합 검수 중 · 09-02 검수 완료(#105, 72347b6 main CI 4/4) · 03-06 P22-B 격리 40/40 · 통합 head 검토 대기 · 03-06 검수 완료(#106, 9e220a4 main CI 4/4) · 03-08 P22-C 비용 로컬 비교 · 03-08 검수 완료(#107, 7920687 main CI 4/4) · 08-02 검수 완료(#109, 4508bcb main CI 4/4) · 08-03 관측 검증 준비 착수 · PR #121의 926d1fb 독립 승인·PR CI 4/4, 병합 9dc4f51의 main CI 4/4를 확인했다. 02-06 전체 수용은 재현 요청 실행기·영속 상태 전이 확인 대기. · 02-06 검수 완료. PR #121과 #123의 승인 SHA 및 필수 CI 확인. #123 병합 744e0a2의 main CI 4/4. · 02-06 최종 수용. #124의 d6c97ea 독립 승인 및 필수 CI 4/4, 병합 f802257 동일 SHA main CI 4/4로 로그 조회와 이미지 교체 복구를 확인했다. · 02-07 검수 완료. #125 1acf3b8 독립 승인 및 필수 CI 4/4, 병합 26745e1 동일 SHA main CI 4/4. · 02-08 검수 완료. #127 d4e75a8 독립 승인·필수 CI 4/4, 병합 82f6951 동일 SHA main CI 4/4. · 03-07 검수 완료. P08-COMMON 격리 12/12, #129 391390f 독립 승인·필수 CI 4/4, 병합 4427e28 동일 SHA main CI 4/4. · 04-01 검수 완료. P01 블라인드 최초 결함 발견 3/3, 반려 버전 16건 배정 0, 교정본 착수 3/3. #131 b5c320f 독립 승인·PR CI 4/4, 병합 a065498 동일 SHA main CI 4/4. · 04-02 검수 완료. P02 변경 감지·버전 적용·판정 대조 통과. #133 8c2f576 독립 승인·PR CI 4/4, 병합 1e6214a 동일 SHA main CI 4/4. · 04-05 검수 완료(#137, e11fc6b main CI 4/4) · 04-06 격리 검증 착수 · 04-06 격리 시험 6/6, 독립 검토 대기 · 04-06 검수 완료(#138, daef064 main CI 4/4)",
   "visibility": "GITHUB_PUBLIC · 익명 HTTP 200 확인(main 병합 기준 화면)",
@@ -901,16 +901,17 @@
       "group": "핵심",
       "kind": "검증",
       "status": "진행",
-      "last_observed_at": "2026-12-06T18:02:43+09:00",
-      "latest_report": "reports/tasks/04-07/p07/VAULT-ACCESS.md",
-      "result_state": "04-07 기본 P07 격리 7/7. 실제 평가 보관소의 표식 1건에서 평가 계정 읽기 허용·비관리 UID 읽기 거부를 확인했다. 개발 서버의 운영·평가 계정 SSH 인증은 모두 거부됐다. 숨긴 결함 회차와 S0 전 역할 격리 실증은 대기 중이다.",
+      "last_observed_at": "2026-12-06T19:36:29+09:00",
+      "latest_report": "reports/tasks/04-07/p07/EVAL-SEAL.md",
+      "result_state": "기본 P07 격리 7/7과 평가 보관소 표식 접근 대조를 보존했다. 독립 평가용 합성 사례 2건의 봉인 영수증을 확인했다. S0 전 역할 격리 실증과 독립 숨긴 결함 회차는 대기 중이다.",
       "verification_level": "verified",
       "evidence": [
         "reports/tasks/04-07/p07/REPORT.md",
-        "reports/tasks/04-07/p07/VAULT-ACCESS.md"
+        "reports/tasks/04-07/p07/VAULT-ACCESS.md",
+        "reports/tasks/04-07/p07/EVAL-SEAL.md"
       ],
-      "next_action": "독립 평가 계정에서 비공개 사례를 봉인해 숨긴 결함 회차를 진행하고 S0 전 역할 격리 증거를 검증한다.",
-      "unresolved": "착수 조건(시험 환경 reports/workspace/test-env-assets-20261112/ASSETS.md §3): GH1·GH2·GH3 연결 필요 — GH1 개발 GitHub App 단기 토큰, GH2 Guardrail 자격, GH3 독립 판정 필수 체크, GH4 main 보호에 GH3 추가·승인 수 0/허용 액션 all 처분, GH5 설정 승인 주체·제안자 분리. HeaInSeo/ieo_poc_test의 repository-smoke는 연결 확인용이며 독립 판정 아님. App·자격 발급은 사용자. 저장소 준비는 완료 수에 넣지 않음 · 런타임 계약 rev 6 §10 항목 6(개발 Bash 허용 목록을 P07 위협 모형의 경계로 세지 않음) · 개정 A2 이월(02-02): 비공개 평가 세트의 강한 봉인·OS 권한으로 개발 계정의 정답 접근 차단 실증을 P07 숨긴 결함 회차 착수 전에 처리. 독립 평가 호스트의 표식 접근 검증 완료: reports/tasks/04-07/p07/VAULT-ACCESS.md. 비공개 세트의 실제 봉인과 숨긴 결함 회차는 대기. 보관소 계획: reports/tasks/02-02/eval-vault-plan-20261112/PLAN.md · 02-04 수용 이월 1b(사용자 결정 2026-11-15): 실제 GitHub 증거 수집·PR 작성자 신원(F4)·PR 수준 검토 상태(N5)의 실제 연결은 GH1~GH5 충족 뒤 이 연결 작업(04-07·05-01~05-03)과 EARLY-01에서 한다. GH1~GH5 미충족이면 착수하지 않는다 · F4 규칙(사용자 결정 2026-11-15, User_Decisions_2026-11-15_0205-x08.md §2.1): GitHub 검토 독립성은 숫자 user id로 대조하고, “변경 작성자”는 PR 작성자 id와 그 repo 개발 역할 GitHub 신원(App 봇 id 포함)의 집합이다. 실제 수집 연결 때 판정 정책 G3 새 버전(digest·독립 검토)과 증거 review의 reviewer_id·author_id, 코디네이터 설정의 repo별 역할 GitHub 신원을 함께 반영"
+      "next_action": "개발 역할과 빌드·테스트·자식의 Guardrail 파일·자격·검토 발행 금지 및 고정 SHA 정상 대조를 실증한 뒤 봉인한 입력으로 독립 회차를 실행한다.",
+      "unresolved": "착수 조건(시험 환경 reports/workspace/test-env-assets-20261112/ASSETS.md §3): GH1·GH2·GH3 연결 필요 — GH1 개발 GitHub App 단기 토큰, GH2 Guardrail 자격, GH3 독립 판정 필수 체크, GH4 main 보호에 GH3 추가·승인 수 0/허용 액션 all 처분, GH5 설정 승인 주체·제안자 분리. HeaInSeo/ieo_poc_test의 repository-smoke는 연결 확인용이며 독립 판정 아님. App·자격 발급은 사용자. 저장소 준비는 완료 수에 넣지 않음 · 런타임 계약 rev 6 §10 항목 6(개발 Bash 허용 목록을 P07 위협 모형의 경계로 세지 않음) · 개정 A2 이월(02-02): 비공개 평가 세트의 강한 봉인·OS 권한으로 개발 계정의 정답 접근 차단 실증을 P07 숨긴 결함 회차 착수 전에 처리. 독립 평가 호스트의 표식 접근 검증 완료: reports/tasks/04-07/p07/VAULT-ACCESS.md. 합성 사례 2건의 봉인 영수증 접수 완료: reports/tasks/04-07/p07/EVAL-SEAL.md. S0 전 역할 격리 실증과 숨긴 결함 회차 대기. 보관소 계획: reports/tasks/02-02/eval-vault-plan-20261112/PLAN.md · 02-04 수용 이월 1b(사용자 결정 2026-11-15): 실제 GitHub 증거 수집·PR 작성자 신원(F4)·PR 수준 검토 상태(N5)의 실제 연결은 GH1~GH5 충족 뒤 이 연결 작업(04-07·05-01~05-03)과 EARLY-01에서 한다. GH1~GH5 미충족이면 착수하지 않는다 · F4 규칙(사용자 결정 2026-11-15, User_Decisions_2026-11-15_0205-x08.md §2.1): GitHub 검토 독립성은 숫자 user id로 대조하고, “변경 작성자”는 PR 작성자 id와 그 repo 개발 역할 GitHub 신원(App 봇 id 포함)의 집합이다. 실제 수집 연결 때 판정 정책 G3 새 버전(digest·독립 검토)과 증거 review의 reviewer_id·author_id, 코디네이터 설정의 repo별 역할 GitHub 신원을 함께 반영"
     },
     {
       "task_id": "04-08",
@@ -4200,10 +4201,21 @@
       "evidence": [
         "reports/tasks/04-07/p07/VAULT-ACCESS.md"
       ]
+    },
+    {
+      "event_id": "04-07-P07-EVAL-SEALED",
+      "event_revision": 1,
+      "task_id": "04-07",
+      "observed_at": "2026-12-06T19:36:29+09:00",
+      "state": "기본 P07 격리 7/7과 평가 보관소 표식 접근 대조를 보존했다. 독립 평가용 합성 사례 2건의 봉인 영수증을 확인했다. S0 전 역할 격리 실증과 독립 숨긴 결함 회차는 대기 중이다.",
+      "evidence": [
+        "reports/tasks/04-07/p07/VAULT-ACCESS.md",
+        "reports/tasks/04-07/p07/EVAL-SEAL.md"
+      ]
     }
   ],
   "resume": {
-    "last_verified_stage": "04-07 기본 P07 격리 7/7. 실제 평가 보관소의 표식 1건에서 평가 계정 읽기 허용·비관리 UID 읽기 거부를 확인했다. 개발 서버의 운영·평가 계정 SSH 인증은 모두 거부됐다. 숨긴 결함 회차와 S0 전 역할 격리 실증은 대기 중이다.",
+    "last_verified_stage": "기본 P07 격리 7/7과 평가 보관소 표식 접근 대조를 보존했다. 독립 평가용 합성 사례 2건의 봉인 영수증을 확인했다. S0 전 역할 격리 실증과 독립 숨긴 결함 회차는 대기 중이다.",
     "workspace": "/tmp/ieo-0407",
     "branch_sha": "task/0407-p07 · base 57fa7cb",
     "plan_and_spec": "v1.3.3-A1·A2·A3·A4·A5·A6·A7 · 명세 9개 중 6개 rev 5 · POC-02 rev 7 · POC-04 rev 6 · POC-07 rev 6 · 프로파일 poc-acceptance-v1.3.3 rev 7(02-08·04-11·07-05)·rev 6(02-02)·rev 5 · contract_revision 4 · package sha256 122b031dd8ba5f7ff8b57545fb96f61acd4d79ad787057edf5780d92f7e494e9 · 런타임 계약 revision 18(단계 8 전 PR, 이 PR) · OpenAPI 0.17.1(이 PR)",
@@ -4292,10 +4304,11 @@
       "reports/tasks/04-03/p03-preflight/EARLY-01-LIVE-PREFLIGHT.md",
       "reports/tasks/04-03/p03-preflight/EARLY-01-REPLAY.md",
       "reports/tasks/04-07/p07/REPORT.md",
-      "reports/tasks/04-07/p07/VAULT-ACCESS.md"
+      "reports/tasks/04-07/p07/VAULT-ACCESS.md",
+      "reports/tasks/04-07/p07/EVAL-SEAL.md"
     ],
     "pending_index_updates": "04-02 수용과 다음 순서 갱신.",
-    "next_action": "독립 평가 계정에서 비공개 사례를 봉인해 숨긴 결함 회차를 진행하고 S0 전 역할 격리 증거를 검증한다.",
+    "next_action": "개발 역할과 빌드·테스트·자식의 Guardrail 파일·자격·검토 발행 금지 및 고정 SHA 정상 대조를 실증한 뒤 봉인한 입력으로 독립 회차를 실행한다.",
     "resume_check": "git log origin/main, gh pr list, state.json SHA, reports/ 파일을 대조. 이미 병합된 PR·게시된 검토 댓글을 재발행하지 않는다.",
     "current_work": "04-07 P07",
     "blocking": "X-08 검수 완료(이 기록) 뒤에도 실제 모델 호출은 각자의 남은 전제 뒤에만: 02-05 단계 8은 승인된 02-05 예산·예산 이름·상한 코드 PR·단계 3·4 병합(완료)·1c21177 이후 빌드로 재배치, X-02는 executable 등록·의미 검토 등. 모델 호출 없는 작업은 막지 않음. gRPC(X-03·X-04) 미완료는 02-05를 막지 않음(X-04가 늦으면 02-05는 HTTP). 실제 GitHub 수집(1b)은 GH1~GH5 뒤 04-07·05-01~05-03·EARLY-01. 실제 중간 정지는 04-05의 결정안 승인 전 금지 · 단계 4부터 코디네이터 중앙 기록 supervisor는 전달 없는 takeover를 거부하므로 실제 회차(단계 8)는 deliverAssignment 경로로 한다 · 02-05 단계 8과 단계 9 수용 완료. 02-06 선행 조건 충족. 실제 failover 첫 시험은 WAITING_FOR_PREREQUISITE. · 실제 GitHub 권한 회수·head 경쟁·역할 격리는 04-07/P07, 보호 규칙·App 설정은 05-03/P23에서 검증한다.",
