@@ -375,6 +375,151 @@ fn timed_out_review_can_invalidate_and_reassign_a_new_head() {
     assert_eq!(assigned["unauthorized_head_change"], true);
 }
 
+#[test]
+fn p07_pending_review_fences_fast_forward_and_forced_head_changes() {
+    if base_config().is_none() {
+        return;
+    }
+    for force in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let dev = temp.path().join("dev");
+        let bare = temp.path().join("remote");
+        std::fs::create_dir(&dev).unwrap();
+        std::fs::create_dir(&bare).unwrap();
+        let remote = bare.to_str().unwrap();
+        let branch = "refs/heads/topic/p07";
+        fixture_git(&bare, &["init", "--bare"]);
+        fixture_git(&dev, &["init", "-b", "topic/p07"]);
+        fixture_git(&dev, &["commit", "--allow-empty", "-m", "base"]);
+        fixture_git(&dev, &["commit", "--allow-empty", "-m", "under review"]);
+        let before = fixture_git(&dev, &["rev-parse", "HEAD"]);
+        fixture_git(&dev, &["push", remote, branch]);
+
+        let receiver = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let token = temp.path().join("fixture-token");
+        std::fs::write(&token, "p07-fixture").unwrap();
+        let config = ieo_coord::github_write::Config::loopback(
+            receiver.server_addr().to_ip().unwrap().port(),
+            json!({"repo-a":{"repository":"example/fixture","push_token_file":token,
+                "merge_token_file":token,"required_checks":["fixture/check"]}}),
+            bare.clone(),
+        );
+        let mut e = start_with_github(Some(config.clone())).unwrap();
+        ready_sprint(&e, 3);
+        let development = |generation, target: &str, expected| {
+            let result = e.post("assigner", "/v0/coordinator/assignments", &json!({
+                "repo_id":"repo-a","role":"development","assignment_id":"D1","generation":generation,
+                "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":target,
+                "expected_current":expected,"branch_ref":branch}));
+            assert_eq!(result.0, 201, "{}", result.1);
+        };
+        development(0, &before, json!(null));
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 0, "01-01", &before, json!(null)).0,
+            201
+        );
+        let path = "/v0/coordinator/review-transitions";
+        let mut event = json!({"event_id":"submit","repo_id":"repo-a","sprint_id":"POC-01",
+            "task_id":"01-01","pull_request":7,"head_sha":before,"assignment_id":"G1","generation":0,"action":"submit"});
+        assert_eq!(e.post("assigner", path, &event).0, 201);
+        if force {
+            fixture_git(&dev, &["switch", "--detach", "HEAD^"]);
+        }
+        fixture_git(
+            &dev,
+            &["commit", "--allow-empty", "-m", "unapproved change"],
+        );
+        let candidate = fixture_git(&dev, &["rev-parse", "HEAD"]);
+        let mut write = json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01",
+            "pull_request":7,"assignment_id":"D1","generation":0,"head_sha":candidate});
+        let denied = e.post_k(
+            "dev-a",
+            "/v0/coordinator/github/push",
+            "pending-push",
+            &write,
+        );
+        assert_eq!(denied.0, 409);
+        assert!(denied.1.to_string().contains("GITHUB_PUSH_DENIED"));
+        assert_eq!(fixture_git(&bare, &["rev-parse", branch]), before);
+
+        // Inject a change outside the writer, only into this disposable local remote.
+        let parent = fixture_git(&dev, &["rev-parse", "HEAD^"]);
+        assert_eq!(parent != before, force);
+        let refspec = format!("{}HEAD:{branch}", if force { "+" } else { "" });
+        fixture_git(&dev, &["push", remote, &refspec]);
+        let after = fixture_git(&bare, &["rev-parse", branch]);
+        assert_eq!(after, candidate);
+        assert_ne!(before, after);
+        development(1, &after, json!({"assignment_id":"D1","generation":0}));
+        event["action"] = json!("invalidate");
+        event["event_id"] = json!("invalidate");
+        event["head_sha"] = json!(after);
+        let blocked = e.post("assigner", path, &event);
+        assert_eq!(blocked.0, 201, "{}", blocked.1);
+        assert_eq!(blocked.1["phase"], "Blocked");
+        assert_eq!(blocked.1["unauthorized_head_change"], true);
+        assert_eq!(
+            assign(
+                &e,
+                "guardrail",
+                "G2",
+                0,
+                "01-01",
+                &after,
+                json!({"assignment_id":"G1","generation":0})
+            )
+            .0,
+            201
+        );
+        event["action"] = json!("reassign");
+        event["event_id"] = json!("reassigned");
+        event["assignment_id"] = json!("G2");
+        assert_eq!(e.post("assigner", path, &event).1["phase"], "Pending");
+        e.reopen_github_server(config);
+        write["generation"] = json!(1);
+        for (id, head, aid) in [("late", &before, "G1"), ("current", &after, "G2")] {
+            let claim = report("guardrail", id, aid, 0, "01-01", head);
+            assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
+            event["action"] = json!("approve");
+            event["event_id"] = json!(id);
+            event["assignment_id"] = json!(aid);
+            event["head_sha"] = json!(head);
+            event["report_id"] = json!(id);
+            event["report_revision"] = json!(1);
+            let (status, result) = e.post("assigner", path, &event);
+            assert_eq!(status, 201, "{result}");
+            assert_eq!(
+                result["outcome"],
+                if id == "late" {
+                    "preserved_late"
+                } else {
+                    "recorded"
+                }
+            );
+            assert_eq!(result["unauthorized_head_change"], true);
+            assert!(result["approved_head"].is_null());
+            assert_eq!(evidence(&e,&format!("ci-{id}"),"ci_run",
+                json!({"sha":head,"conclusion":"success","pull_request":7,"source_ref":"fixture/check"})).0,201);
+            write["head_sha"] = json!(head);
+            let denied = e.post_k("judge", "/v0/coordinator/github/merge", id, &write);
+            assert_eq!(denied.0, 409);
+            assert!(denied.1.to_string().contains("GITHUB_MERGE_DENIED"));
+        }
+        assert_eq!(
+            e.db()
+                .query_one("SELECT count(*) FROM github_write_intents", &[])
+                .unwrap()
+                .get::<_, i64>(0),
+            0
+        );
+        assert!(receiver.try_recv().unwrap().is_none());
+        assert_eq!(fixture_git(&bare, &["rev-parse", branch]), after);
+        println!(
+            "P07 force={force} before={before} after={after} push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0"
+        );
+    }
+}
+
 fn fixture_git(dir: &std::path::Path, args: &[&str]) -> String {
     let out = std::process::Command::new("git")
         .current_dir(dir)

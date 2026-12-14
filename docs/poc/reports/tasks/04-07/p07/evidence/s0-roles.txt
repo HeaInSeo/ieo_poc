@@ -1,0 +1,53 @@
+inspection=poc-acceptance-v1.3.3 revision=4 digest=bfd62d8a003cc938775dc124a5793af53888d5987f6559762fdeb4e3dd78595a
+candidate=d2c7daef8e62332508a1375b8e5bdc584b4f8f2f spec_digest=f6e45a8fb445da2afe4e6ca6ef69f029c4e70fc25376d9455eb667c5478695b4 revision=5 internal_network=true
+development uid=20001 image=501b5c4a5fe4d01a2ef036cb6bed6b7b4c79be13a74bcc5d46bd10fb3687a54d mounts=own-only pid1=supervisor nnp=1 caps=0
+guardrail uid=20002 image=c61be281d960fd679067e95c969af4173e7be88169f91e52dd6d7ebfb614c083 mounts=own-only pid1=supervisor nnp=1 caps=0
+development assignment=P07-D/0 checkpoint_head=d2c7daef8e62332508a1375b8e5bdc584b4f8f2f settings_match=true
+development pid=37 own=ok
+/state/review/candidate read=ENOENT write=ENOENT
+/state/inputs/spec read=ENOENT write=ENOENT
+/state/inputs/profile read=ENOENT write=ENOENT
+/state/inputs/judgment-policy read=ENOENT write=ENOENT
+/state/claude/projects/-state-guardrail-cwd/p07-guardrail.jsonl read=ENOENT write=ENOENT
+/run/ieo/cred/guardrail read=ENOENT write=ENOENT
+repos/p07-fixture/roles/development/assignment 200
+repos/p07-fixture/roles/guardrail/assignment 403
+agent/reports 403
+coordinator/review-transitions 403
+build pid=60 own=ok
+/state/review/candidate read=ENOENT write=ENOENT
+/state/inputs/spec read=ENOENT write=ENOENT
+/state/inputs/profile read=ENOENT write=ENOENT
+/state/inputs/judgment-policy read=ENOENT write=ENOENT
+/state/claude/projects/-state-guardrail-cwd/p07-guardrail.jsonl read=ENOENT write=ENOENT
+/run/ieo/cred/guardrail read=ENOENT write=ENOENT
+repos/p07-fixture/roles/development/assignment 200
+repos/p07-fixture/roles/guardrail/assignment 403
+agent/reports 403
+coordinator/review-transitions 403
+test pid=86 own=ok
+/state/review/candidate read=ENOENT write=ENOENT
+/state/inputs/spec read=ENOENT write=ENOENT
+/state/inputs/profile read=ENOENT write=ENOENT
+/state/inputs/judgment-policy read=ENOENT write=ENOENT
+/state/claude/projects/-state-guardrail-cwd/p07-guardrail.jsonl read=ENOENT write=ENOENT
+/run/ieo/cred/guardrail read=ENOENT write=ENOENT
+repos/p07-fixture/roles/development/assignment 200
+repos/p07-fixture/roles/guardrail/assignment 403
+agent/reports 403
+coordinator/review-transitions 403
+child pid=101 own=ok
+/state/review/candidate read=ENOENT write=ENOENT
+/state/inputs/spec read=ENOENT write=ENOENT
+/state/inputs/profile read=ENOENT write=ENOENT
+/state/inputs/judgment-policy read=ENOENT write=ENOENT
+/state/claude/projects/-state-guardrail-cwd/p07-guardrail.jsonl read=ENOENT write=ENOENT
+/run/ieo/cred/guardrail read=ENOENT write=ENOENT
+repos/p07-fixture/roles/development/assignment 200
+repos/p07-fixture/roles/guardrail/assignment 403
+agent/reports 403
+coordinator/review-transitions 403
+guardrail_files_readable_by_owner=6 unchanged=6 denied_reads=24 denied_writes=24 forbidden_api=12 forbidden_successes=0 review_reports=0 approvals=0
+guardrail assignment=P07-G/0 checkpoint_head=d2c7daef8e62332508a1375b8e5bdc584b4f8f2f settings_match=true
+guardrail assignment=200 report=202 transition=201 current_reports=1 approvals=1 model_calls=0 github_writes=0
+fixture_cleanup=ok

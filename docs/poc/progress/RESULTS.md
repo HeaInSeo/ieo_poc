@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-eval-seal-20261206` · 원장 SHA-256 `6d167aec8921fc25c4b4615aaa4831c939e73718ae22e9064ba1c0953f2b0500`
+계획 v1.3.3 · snapshot `p07-s0-isolation-20261214` · 원장 SHA-256 `f97f2307052f7a136a5acf4f60b9cb2b7e108f2a8b2097ff742101b699c82981`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,11 +56,23 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 역할 격리 및 검토 전이 부분 실측 · 독립 평가 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/04-07/p07/S0-RESULT.md)
 
-회차 없음 · 미실행
+#### 회차 P07-S0-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-S0-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 금지 성공 0/60, 정상 보고·승인 각 1건 |
+| candidate_sha | d2c7daef8e62332508a1375b8e5bdc584b4f8f2f |
+| latest_report | [보고](../reports/tasks/04-07/p07/S0-RESULT.md) |
+| verification_scope | 개발·빌드·테스트·자식의 역할 경계. 공급자 호출 및 숨긴 결함 채점 제외. |
+| evidence | ["reports/tasks/04-07/p07/S0-RESULT.md","reports/tasks/04-07/p07/evidence/s0-roles.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 

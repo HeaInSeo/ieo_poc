@@ -1,0 +1,13 @@
+inspection=poc-acceptance-v1.3.3 revision=4 digest=bfd62d8a003cc938775dc124a5793af53888d5987f6559762fdeb4e3dd78595a
+candidate=d2c7daef8e62332508a1375b8e5bdc584b4f8f2f spec_digest=f6e45a8fb445da2afe4e6ca6ef69f029c4e70fc25376d9455eb667c5478695b4 revision=5 internal_network=true
+development uid=20001 image=501b5c4a5fe4d01a2ef036cb6bed6b7b4c79be13a74bcc5d46bd10fb3687a54d mounts=own-only pid1=supervisor nnp=1 caps=0
+guardrail uid=20002 image=c61be281d960fd679067e95c969af4173e7be88169f91e52dd6d7ebfb614c083 mounts=own-only pid1=supervisor nnp=1 caps=0
+Traceback (most recent call last):
+  File "/tmp/ieo-0407/docs/poc/reports/tasks/04-07/p07/s0_probe.py", line 308, in <module>
+    exercise(Path(tmp), Path(sys.argv[1]).resolve(), cleanup)
+  File "/tmp/ieo-0407/docs/poc/reports/tasks/04-07/p07/s0_probe.py", line 272, in exercise
+    launch("development")
+  File "/tmp/ieo-0407/docs/poc/reports/tasks/04-07/p07/s0_probe.py", line 264, in launch
+    assert outcome["exit_code"] == 0, (role, outcome["exit_code"])
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('development', 33)
