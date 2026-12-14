@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review2-correction-20261214` · 원장 SHA-256 `c83a6ae4f83b3e1644536df08cb7f694b0b3d57ee13e2b2e5f722894585f8950`
+계획 v1.3.3 · snapshot `p07-review3-correction-20261214` · 원장 SHA-256 `bbc0397f8157fda77f7bc700f12115d29facf37915d8b74f4607ee67d120f90f`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,9 +56,9 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 검토 한도 및 결정 보고 교정 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 대체 배정의 실제 격리 전달·인수와 검토 권한 회수 교정 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW2.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW3.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -128,6 +128,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
 | verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt","reports/tasks/04-07/p07/evidence/review2-lifecycle.txt","reports/tasks/04-07/p07/evidence/review2-coordinator.txt","reports/tasks/04-07/p07/evidence/review2-cli.txt"] |
+
+#### 회차 P07-REVIEW3-REPRO-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW3-REPRO-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 04-07 부분 검토 3차 REQUEST_CHANGES. cd30d02 CI 4/4. 재접속 인수 누락, 연속 무효화 거부, 무효화 직후 옛 재현 요청 접수, 체크포인트가 있는 대체 세대 발급 실패를 재현. |
+| candidate_sha | cd30d020d3db9608edfd77fb0773f484614c8d14 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
+| verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt"] |
+
+#### 회차 P07-REVIEW3-FIX-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW3-FIX-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 부분 교정 6fbc2a5. 재접속과 연속 변경, 권한 회수 검증. 종료·인수 중단·오류 각각 대체 인수 1건, 재실행 0건. 격리 통합 101/101, 정책 단위 5/5. 실제 봉인 평가와 GitHub 실측 대기. |
+| candidate_sha | 6fbc2a50ce80bf70d70683a48e6ce435d3f6b2ee |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
+| verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt","reports/tasks/04-07/p07/evidence/review3-lifecycle.txt","reports/tasks/04-07/p07/evidence/review3-chain.txt","reports/tasks/04-07/p07/evidence/review3-recovery.txt","reports/tasks/04-07/p07/evidence/review3-coordinator.txt","reports/tasks/04-07/p07/evidence/review3-unit.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 

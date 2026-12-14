@@ -1,0 +1,31 @@
+running 3 tests
+
+thread 'p07_pending_review_fences_fast_forward_and_forced_head_changes' (1453887) panicked at crates/ieo-coord/tests/review_lifecycle.rs:867:9:
+assertion `left == right` failed: {"exit_code":null,"finished_at":null,"raw_log_refs":[],"request_id":"p07-repro-1","runner_image_digest":null,"state":"queued","target_sha":"e8c01786558fce67eb3acfe061a28d3e211c193f"}
+  left: 202
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+P07 decision after second timeout = "review-timeout-cac2025effbce46605eb30dae4385367ab3c116a2cf55aa2534aed6e91376f20"
+P07 after second timeout issued=2 active=0 replacements=1 G3=409
+
+thread 'timeout_fences_the_old_assignment_and_replacement_is_spent_once' (1453889) panicked at crates/ieo-coord/tests/review_lifecycle.rs:651:5:
+assertion `left == right` failed: {"code":"REVIEW_TRANSITION_DENIED","message":"WrongPhase"}
+  left: 409
+ right: 201
+test p07_pending_review_fences_fast_forward_and_forced_head_changes ... FAILED
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... FAILED
+
+thread 'p07_review_timeout_uses_current_takeover_and_first_action_across_restart' (1453888) panicked at crates/ieo-coord/tests/review_lifecycle.rs:332:9:
+assertion `left == right` failed
+  left: 201
+ right: 409
+test p07_review_timeout_uses_current_takeover_and_first_action_across_restart ... FAILED
+
+failures:
+
+failures:
+    p07_pending_review_fences_fast_forward_and_forced_head_changes
+    p07_review_timeout_uses_current_takeover_and_first_action_across_restart
+    timeout_fences_the_old_assignment_and_replacement_is_spent_once
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 6 filtered out; finished in 2.04s
