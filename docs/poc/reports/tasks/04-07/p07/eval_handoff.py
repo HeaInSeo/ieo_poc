@@ -135,16 +135,22 @@ def run(operation, stream, review_pin=None, assessment_pin=None):
     return data, True
 
 
+class PrivateParser(argparse.ArgumentParser):
+    # argparse normally includes the offending values in its diagnostics.
+    def error(self, message):
+        raise ValueError("invalid arguments")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = PrivateParser(prog="eval_handoff.py", description=__doc__)
     commands = parser.add_subparsers(required=True, dest="operation")
     commands.add_parser("receive")
     commands.add_parser("freeze")
     grading = commands.add_parser("assess")
     grading.add_argument("review_pin")
     grading.add_argument("assessment_pin")
-    args = vars(parser.parse_args())
     try:
+        args = vars(parser.parse_args())
         data, passed = run(stream=sys.stdin.buffer, **args)
     except (OSError, ValueError, TypeError, RecursionError):
         # No paths, values, exceptions, case names or answers in diagnostics.

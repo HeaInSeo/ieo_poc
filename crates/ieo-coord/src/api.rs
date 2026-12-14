@@ -3097,6 +3097,9 @@ pub(crate) fn issue_assignment(
     if !unmet.is_empty() {
         return Err(rejected(409, unmet));
     }
+    if role == "guardrail" {
+        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha)?;
+    }
     // G4/G5: cumulative attempts per (sprint, task, role)
     let attempts = tx.query_opt(
         "SELECT issued FROM task_attempts WHERE sprint_id = $1 AND task_id = $2 AND role = $3",
@@ -3295,6 +3298,22 @@ fn limit_decision_request(
     ];
     r["event_id"] = json!(format!("limit-{sprint_id}-{task_id}-{role}-c{ceiling}"));
     r["phase"] = json!("교정");
+    decision_report(
+        r,
+        task_id,
+        question,
+        options,
+        "판정 정책 G4/G5: 상한 도달 시 자동으로 계속하지 않는다.",
+    )
+}
+
+fn decision_report(
+    mut r: Value,
+    task_id: &str,
+    question: String,
+    options: [(&str, &str); 2],
+    rationale: &str,
+) -> Result<Value, Resp> {
     r["operational_state"] = json!("사람 결정 대기");
     r["affected_tasks"] = json!([task_id]);
     r["next_action"] = json!("사용자 결정 대기");
@@ -3307,7 +3326,7 @@ fn limit_decision_request(
     r["body"] = json!({"question": question,
                        "options": options.iter().map(|(l, i)| json!({"label": l, "impact": i})).collect::<Vec<_>>(),
                        "recommendation": "정지 유지",
-                       "rationale": "판정 정책 G4/G5: 상한 도달 시 자동으로 계속하지 않는다.",
+                       "rationale": rationale,
                        "deadline_at": null, "no_deadline_reason": "상한 도달 처리는 기한을 두지 않는다(정책 G5).",
                        "default_action": "정지 유지"});
     let problems = validate_report(&r);
@@ -3319,6 +3338,77 @@ fn limit_decision_request(
         ));
     }
     Ok(r)
+}
+
+/// Owned by the timeout transaction, so a replay returns the original decision
+/// and cannot enqueue a second notification or reset a PR's replacement count.
+pub(crate) fn review_timeout_decision(
+    tx: &mut Transaction,
+    request: &Value,
+) -> Result<Value, Resp> {
+    let repo = str_field(request, "repo_id", 256)?;
+    let sprint = str_field(request, "sprint_id", 256)?;
+    let task = str_field(request, "task_id", 32)?;
+    let assignment = str_field(request, "assignment_id", 128)?;
+    let head = str_field(request, "head_sha", 64)?;
+    let transition = str_field(request, "event_id", 128)?;
+    let generation = u64_field(request, "generation")?;
+    let row = tx.query_one(
+        "SELECT s.spec, a.sprint_revision, a.policy_digest
+         FROM assignments a JOIN sprint_revisions s ON (s.sprint_id,s.revision)=(a.sprint_id,a.sprint_revision)
+         WHERE a.assignment_id=$1 AND a.generation=$2 AND a.repo_id=$3 AND a.role='guardrail'
+            AND a.sprint_id=$4 AND a.task_id=$5 AND a.target_sha=$6",
+        &[&assignment, &i64_of(generation), &repo, &sprint, &task, &head],
+    )?;
+    let mut r = base_report(&row.get(0), sprint, row.get(1), task, repo, &now(tx)?);
+    let key = sha256_hex(&json!([repo, sprint, task, transition]).to_string());
+    r["event_id"] = json!(format!("review-timeout-{key}"));
+    r["phase"] = json!("독립 검토");
+    r["assignment_id"] = json!(assignment);
+    r["generation"] = json!(generation);
+    r["evidence"] = json!([
+        format!("review-transition:{transition}"),
+        format!("head:{head}"),
+        format!("PR:{}", request["pull_request"])
+    ]);
+    r["resume_condition"] = json!(
+        "동일 후보의 자동 대체는 중단한다. 새 개발 head의 변경 확인과 이전 검토 무효화 후 남은 예산 안에서만 새 후보를 배정한다. 상한 변경은 별도 승인과 정책 반영이 필요하다."
+    );
+    let question = format!(
+        "{task} PR #{}의 독립 검토가 만료됐고 자동 대체가 불가능합니다. 정지를 유지할까요?",
+        request["pull_request"]
+    );
+    let report = decision_report(
+        r,
+        task,
+        question,
+        [
+            ("정지 유지", "현 후보의 추가 검토 배정과 승인을 보류한다."),
+            (
+                "검토 계획 재결정",
+                "후속 후보 또는 상한 변경을 검토한다. 결정만으로 실행 권한을 발급하지 않는다.",
+            ),
+        ],
+        "검토 기한이 만료됐고 PR의 대체 또는 검토 한도가 소진됐다.",
+    )?;
+    let seq = insert_event(
+        tx,
+        &NewEvent {
+            sprint_id: sprint,
+            scope_repo: repo,
+            scope_role: "coordinator",
+            report: &report,
+            disposition: None,
+            assignment: Some((assignment, generation)),
+            attributed_sha: Some(head),
+            policy_digest: Some(row.get(2)),
+        },
+    )?;
+    tx.execute(
+        "INSERT INTO outbox (sprint_id,sprint_seq,destination) VALUES ($1,$2,'client')",
+        &[&sprint, &seq],
+    )?;
+    Ok(report)
 }
 
 // ---------------------------------------------------------------------------

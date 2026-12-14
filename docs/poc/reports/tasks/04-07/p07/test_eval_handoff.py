@@ -56,6 +56,14 @@ def handoff():
             raise AssertionError("private data mounted")
     if sys.argv[1] == "development":
         check(not Path("review.input").exists())
+        marker = "/synthetic/MOCK-PATH-ONLY"
+        for argv in ([], [marker], ["freeze", marker], ["receive", marker],
+                     ["assess", marker], ["assess", "0"*64, "1"*64, marker]):
+            result = subprocess.run([sys.executable, "-I", "-B", gate.__file__, *argv],
+                                    input=b"", capture_output=True, timeout=5)
+            check(result.returncode == 2 and not result.stdout)
+            check(result.stderr == b"P07 evidence unavailable or inconsistent\n")
+        print("synthetic CLI private diagnostics 6/6 PASS", file=sys.stderr)
         invoke("receive", b"incorrect", status=2)
         return
     if sys.argv[1] == "reviewer":

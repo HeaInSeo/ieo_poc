@@ -95,7 +95,7 @@ fn review_activity(
          FROM role_deliveries d
          LEFT JOIN role_takeovers t ON t.delivery_id=d.delivery_id
            AND t.repo_id=d.repo_id AND t.role=d.role
-           AND t.assignment_id=d.assignment_id AND t.generation=d.generation
+           AND t.assignment_id=d.assignment_id AND t.generation=d.generation AND t.session_id=d.session_id
          LEFT JOIN role_first_actions a ON a.repo_id=t.repo_id AND a.role=t.role
            AND a.assignment_id=t.assignment_id AND a.generation=t.generation
            AND a.session_id=t.session_id AND a.attempt_id=d.attempt_id AND a.current_assignment
@@ -110,6 +110,40 @@ fn review_activity(
         Some(row) if row.get::<_, bool>(1) => ReviewActivity::InProgress,
         Some(row) if row.get::<_, bool>(0) => ReviewActivity::Claimed,
         _ => ReviewActivity::Unclaimed,
+    })
+}
+
+/// A late report names a delivery and an attempt in its immutable evidence.
+/// Preserve the reference only if the coordinator and supervisor already knew
+/// that exact run. This is attribution of a claim, never an approval.
+fn late_attempt(
+    tx: &mut Transaction,
+    repo: &str,
+    event: &str,
+    revision: i64,
+) -> Result<Value, crate::api::Resp> {
+    let row = tx.query_opt(
+        "SELECT d.delivery_id, d.attempt_id, d.request_id, t.session_id
+         FROM events e
+         JOIN role_deliveries d ON d.repo_id=e.scope_repo AND d.role=e.scope_role
+           AND d.assignment_id=e.assignment_id AND d.generation=e.generation
+           AND d.target_sha=e.attributed_sha AND d.requested_at<=e.stored_at
+         JOIN role_takeovers t ON t.delivery_id=d.delivery_id AND t.repo_id=d.repo_id
+           AND t.role=d.role AND t.assignment_id=d.assignment_id AND t.generation=d.generation
+           AND t.session_id=d.session_id AND t.received_at<=e.stored_at
+         WHERE e.scope_repo=$1 AND e.scope_role='guardrail' AND e.event_id=$2 AND e.event_revision=$3
+           AND (SELECT outcome FROM role_delivery_results WHERE delivery_id=d.delivery_id
+                  ORDER BY n DESC LIMIT 1)='accepted'
+           AND ARRAY(SELECT ref FROM jsonb_array_elements_text(e.report->'evidence') ref
+                     WHERE starts_with(ref,'ieo-delivery:'))=ARRAY['ieo-delivery:'||d.delivery_id]
+           AND ARRAY(SELECT ref FROM jsonb_array_elements_text(e.report->'evidence') ref
+                     WHERE starts_with(ref,'ieo-attempt:'))=ARRAY['ieo-attempt:'||d.attempt_id]",
+        &[&repo, &event, &revision],
+    )?;
+    Ok(match row {
+        Some(r) => json!({"status":"matched_claim","delivery_id":r.get::<_,&str>(0),
+             "attempt_id":r.get::<_,&str>(1),"request_id":r.get::<_,&str>(2),"session_id":r.get::<_,&str>(3)}),
+        None => json!({"status":"unknown"}),
     })
 }
 
@@ -269,6 +303,7 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     };
     let current: bool = row.get(0);
     let verdict = matches!(action, "approve" | "reject");
+    let mut report_ref = None;
     if verdict {
         let report = str_field(&request, "report_id", 128)?;
         let revision = request["report_revision"]
@@ -281,6 +316,7 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                     "a positive report_revision is required",
                 )
             })?;
+        report_ref = Some((report, revision));
         let matched: bool = tx
             .query_one(
                 "SELECT EXISTS (SELECT 1 FROM events WHERE scope_repo=$1 AND scope_role='guardrail'
@@ -445,6 +481,17 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     });
     if let Some(activity) = timeout_activity {
         response["review_activity"] = json!(format!("{activity:?}"));
+        if state.phase() == ReviewPhase::Blocked {
+            let decision = crate::api::review_timeout_decision(tx, &request)?;
+            response["decision_event_id"] = decision["event_id"].clone();
+            response["next_owner"] = decision["next_owner"].clone();
+            response["resume_condition"] = decision["resume_condition"].clone();
+        }
+    }
+    if response["outcome"] == "preserved_late"
+        && let Some((report, revision)) = report_ref
+    {
+        response["attempt_reference"] = late_attempt(tx, repo, report, revision)?;
     }
     tx.execute(
         "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response)
@@ -452,6 +499,63 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         &[&repo, &sprint, &task, &event_id, &who.name, &request, &response],
     )?;
     ok(201, response)
+}
+
+/// A fresh assignment must not act as an early or extra replacement. Both
+/// scope locks are held. Only an actual new development head may supersede
+/// a pending review. After a timeout block it also needs explicit invalidation.
+pub(crate) fn check_assignment(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    head: &str,
+) -> Result<(), crate::api::Resp> {
+    let Some(mut state) = load(tx, repo, sprint, task)? else {
+        return Ok(());
+    };
+    let phase = state.phase();
+    if !matches!(phase, ReviewPhase::Blocked | ReviewPhase::Pending) {
+        return Ok(());
+    }
+    let row = tx.query_one(
+        "SELECT request->>'action'='invalidate' AND request->>'head_sha'=$4,
+          EXISTS (SELECT 1 FROM assignment_heads h JOIN assignments a
+             USING(assignment_id,generation)
+             WHERE h.repo_id=$1 AND h.role='development' AND a.sprint_id=$2
+               AND a.task_id=$3 AND a.target_sha=$4),
+          EXISTS (SELECT 1 FROM assignment_heads h JOIN assignments a
+             USING(assignment_id,generation)
+             WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2
+               AND a.task_id=$3 AND a.target_sha=$4)
+         FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+           AND response->>'outcome'<>'preserved_late' ORDER BY seq DESC LIMIT 1",
+        &[&repo, &sprint, &task, &head],
+    )?;
+    let (invalidated, current_dev, already_issued): (bool, bool, bool) =
+        (row.get(0), row.get(1), row.get(2));
+    // Dry-run eligibility only. The explicit transition still owns the review.
+    if current_dev
+        && !already_issued
+        && match phase {
+            ReviewPhase::Pending => state
+                .observe_head_change(head, state.review_round() + 1)
+                .is_ok(),
+            ReviewPhase::Blocked if invalidated => state
+                .reassign_invalidated(head, state.review_round() + 1)
+                .is_ok(),
+            _ => false,
+        }
+    {
+        return Ok(());
+    }
+    Err(crate::api::one(
+        409,
+        "OWNERSHIP_CONFLICT",
+        "target_sha",
+        "the current review cannot grant new Guardrail authority for this candidate",
+        "check the review deadline, decision request and invalidation of the previous head",
+    ))
 }
 
 /// A replacement becomes current and spends its allowance in the same transaction.
