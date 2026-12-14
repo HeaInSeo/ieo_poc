@@ -80,6 +80,39 @@ pub(crate) fn record(tx: &mut Transaction, who: &Caller, body: &[u8]) -> R {
     record_inner(tx, who, parse_body(body)?, false)
 }
 
+/// Diagnostic claims only. A takeover and first action have to belong to the
+/// same attempt. Neither changes the deadline or grants approval. A refused
+/// delivery never started a new attempt. Unresolved sends still fence expiry.
+fn review_activity(
+    tx: &mut Transaction,
+    repo: &str,
+    assignment: &str,
+    generation: i64,
+    head: &str,
+) -> Result<ReviewActivity, crate::api::Resp> {
+    let observed = tx.query_opt(
+        "SELECT t.delivery_id IS NOT NULL, a.attempt_id IS NOT NULL
+         FROM role_deliveries d
+         LEFT JOIN role_takeovers t ON t.delivery_id=d.delivery_id
+           AND t.repo_id=d.repo_id AND t.role=d.role
+           AND t.assignment_id=d.assignment_id AND t.generation=d.generation
+         LEFT JOIN role_first_actions a ON a.repo_id=t.repo_id AND a.role=t.role
+           AND a.assignment_id=t.assignment_id AND a.generation=t.generation
+           AND a.session_id=t.session_id AND a.attempt_id=d.attempt_id AND a.current_assignment
+         WHERE d.repo_id=$1 AND d.role='guardrail' AND d.assignment_id=$2
+           AND d.generation=$3 AND d.target_sha=$4
+           AND coalesce((SELECT outcome FROM role_delivery_results r WHERE r.delivery_id=d.delivery_id
+                         ORDER BY n DESC LIMIT 1), 'unknown') IN ('accepted', 'unknown')
+         ORDER BY d.seq DESC LIMIT 1",
+        &[&repo, &assignment, &generation, &head],
+    )?;
+    Ok(match observed {
+        Some(row) if row.get::<_, bool>(1) => ReviewActivity::InProgress,
+        Some(row) if row.get::<_, bool>(0) => ReviewActivity::Claimed,
+        _ => ReviewActivity::Unclaimed,
+    })
+}
+
 fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assignment: bool) -> R {
     need_client_scope(who, "coordinator:assign", false)?;
     if who.kind != Kind::Service {
@@ -307,6 +340,7 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                 id == assignment && prior_generation == generation
             }));
     let mut replacement_candidate = false;
+    let mut timeout_activity = None;
     if action == "timeout" {
         if !active_assignment(tx, repo, sprint, task)?
             .is_some_and(|(id, prior)| id == assignment && prior == generation)
@@ -326,17 +360,23 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                AND request->>'action' IN ('submit','head_changed','reassign','replace')",
             &[&repo, &sprint, &task, &pull_request],
         )?;
-        let activity = ReviewActivity::Unclaimed;
+        let activity = review_activity(tx, repo, assignment, generation, head)?;
+        timeout_activity = Some(activity);
         let elapsed = time_and_budget.get::<_, f64>(0).max(0.0) as u64;
         match state.timeout(elapsed, 1800, 3600, activity, time_and_budget.get(1)) {
             Some(ReviewTimeout::ReplacementCandidate(_)) => replacement_candidate = true,
             Some(ReviewTimeout::Blocked(_)) => {}
-            _ => {
-                return Err(problem(
+            pending => {
+                let mut early = problem(
                     409,
                     "REVIEW_TIMEOUT_NOT_DUE",
                     "the pending review has not reached the timeout",
-                ));
+                );
+                if let Some(status) = pending {
+                    early.body["review_activity"] = json!(format!("{activity:?}"));
+                    early.body["warning"] = json!(matches!(status, ReviewTimeout::Warning(_)));
+                }
+                return Err(early);
             }
         }
         if !crate::api::pending_deliveries(tx, repo)?.is_empty() {
@@ -390,7 +430,7 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
             &format!("{error:?}"),
         ));
     }
-    let response = json!({
+    let mut response = json!({
         "outcome": match result {
             Ok(()) => "recorded",
             Err(ReviewError::StaleGeneration | ReviewError::WrongCandidate) if verdict => "preserved_late",
@@ -403,6 +443,9 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         "approved_head": state.approved_head(),
         "unauthorized_head_change": state.unauthorized_head_change(),
     });
+    if let Some(activity) = timeout_activity {
+        response["review_activity"] = json!(format!("{activity:?}"));
+    }
     tx.execute(
         "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response)
          VALUES ($1,$2,$3,$4,$5,$6,$7)",

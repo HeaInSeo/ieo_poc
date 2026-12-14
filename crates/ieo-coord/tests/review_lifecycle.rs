@@ -194,6 +194,205 @@ fn pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded
     }
 }
 
+// Only move the isolated review clock, never the takeover, activity or issuance clocks.
+fn age_pending_review(e: &Env, seconds: i64) {
+    let mut db = e.db();
+    let mut tx = db.transaction().unwrap();
+    tx.batch_execute(
+        "ALTER TABLE review_transitions DISABLE TRIGGER review_transitions_append_only",
+    )
+    .unwrap();
+    assert_eq!(tx.execute(
+        "UPDATE review_transitions SET recorded_at=clock_timestamp()-$1::bigint*interval '1 second'
+         WHERE seq=(SELECT max(seq) FROM review_transitions WHERE request->>'action' IN ('submit','replace'))",
+        &[&seconds],
+    ).unwrap(),1);
+    tx.batch_execute(
+        "ALTER TABLE review_transitions ENABLE TRIGGER review_transitions_append_only",
+    )
+    .unwrap();
+    tx.commit().unwrap();
+}
+
+#[test]
+fn p07_review_timeout_uses_current_takeover_and_first_action_across_restart() {
+    let path = "/v0/coordinator/review-transitions";
+    for expected in ["Unclaimed", "Claimed", "InProgress"] {
+        let Some(mut e) = start() else { return };
+        let spec = ready_sprint(&e, 3);
+        assert_eq!(
+            assign(&e, "development", "D1", 0, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        let mut event = json!({"event_id":"activity-submit","repo_id":"repo-a","sprint_id":"POC-01",
+            "task_id":"01-01","pull_request":7,"head_sha":SHA1,"assignment_id":"G1","generation":0,"action":"submit"});
+        assert_eq!(e.post("assigner", path, &event).0, 201);
+        event["event_id"] = json!("expire-g1");
+        event["action"] = json!("timeout");
+        // Inject admission, then use the actual authenticated supervisor endpoints.
+        // Attempt 1 always acted, but must never supply evidence for attempt 2.
+        for seq in [1, 3] {
+            let raw = checkpoint(
+                seq,
+                0,
+                spec["digest"].as_str().unwrap(),
+                json!({
+                    "role":"guardrail","phase":"takeover","assignment_id":"G1","session_id":"review-session"
+                }),
+            );
+            ensure_delivery(&e, raw.as_bytes());
+            let attempt = format!("D-t-repo-a-guardrail-G1-0-{seq}");
+            e.db()
+                .execute(
+                    "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome)
+                VALUES ($1,1,'[]','accepted')",
+                    &[&attempt],
+                )
+                .unwrap();
+            if seq == 3 && expected == "Unclaimed" {
+                break;
+            }
+            let (status, body) = e.post(
+                "sup-gr-a",
+                "/v0/repos/repo-a/roles/guardrail/checkpoints",
+                &json!({"seq":seq,"checkpoint_json":raw}),
+            );
+            assert_eq!(status, 201, "{body}");
+            if seq == 3 && expected == "Claimed" {
+                break;
+            }
+            let first = json!({"assignment_id":"G1","generation":0,"attempt_id":attempt,
+                "session_id":"review-session","event_offset":seq,"kind":"tool_use","observed_at":"2026-12-14T00:00:01Z"});
+            let (status, body) = e.post(
+                "sup-gr-a",
+                "/v0/repos/repo-a/roles/guardrail/first-actions",
+                &first,
+            );
+            assert_eq!(status, 201, "{body}");
+            if seq == 1 {
+                let closed = checkpoint(
+                    2,
+                    0,
+                    spec["digest"].as_str().unwrap(),
+                    json!({
+                        "role":"guardrail","assignment_id":"G1","session_id":"review-session",
+                        "delivery_id":attempt
+                    }),
+                );
+                let (status, body) = e.post(
+                    "sup-gr-a",
+                    "/v0/repos/repo-a/roles/guardrail/checkpoints",
+                    &json!({"seq":2,"checkpoint_json":closed}),
+                );
+                assert_eq!(status, 201, "{body}");
+            }
+        }
+        // Leave slack for slow runners. Exact seconds are tested in review_lifecycle::tests.
+        for (age, warning) in [(1700, false), (1800, true), (3500, true)] {
+            age_pending_review(&e, age);
+            if age == 3500 {
+                e.reopen_server(None);
+            }
+            let (status, pending) = e.post("assigner", path, &event);
+            assert_eq!(status, 409, "{pending}");
+            assert_eq!(pending["code"], "REVIEW_TIMEOUT_NOT_DUE");
+            assert_eq!(pending["review_activity"], expected, "{pending}");
+            assert_eq!(pending["warning"], warning);
+            assert_eq!(
+                e.db()
+                    .query_one("SELECT count(*) FROM review_transitions", &[])
+                    .unwrap()
+                    .get::<_, i64>(0),
+                1
+            );
+        }
+        age_pending_review(&e, 3600);
+        let (status, expired) = e.post("assigner", path, &event);
+        assert_eq!(status, 201, "{expired}");
+        assert_eq!(expired["review_activity"], expected);
+        assert_eq!(expired["phase"], "TimedOut");
+        assert_eq!(expired["replacement_candidate"], true);
+        assert!(expired["approved_head"].is_null());
+        e.reopen_server(None);
+        assert_eq!(e.post("assigner", path, &event), (200, expired));
+        assert_eq!(
+            assign(&e, "guardrail", "G2", 0, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        let mut next = event.clone();
+        next["event_id"] = json!("expire-g2");
+        next["assignment_id"] = json!("G2");
+        let (status, pending) = e.post("assigner", path, &next);
+        assert_eq!(status, 409, "{pending}");
+        assert_eq!(pending["review_activity"], "Unclaimed");
+        assert_eq!(pending["warning"], false);
+        let old = report("guardrail", "review-g1", "G1", 0, "01-01", SHA1);
+        assert_eq!(e.post("gr-a", "/v0/agent/reports", &old).0, 202);
+        event["event_id"] = json!("late-g1");
+        event["action"] = json!("approve");
+        event["report_id"] = json!("review-g1");
+        event["report_revision"] = json!(1);
+        let (status, late) = e.post("assigner", path, &event);
+        assert_eq!(status, 201, "{late}");
+        assert_eq!(late["outcome"], "preserved_late");
+        assert!(late["approved_head"].is_null());
+        assert_eq!(e.post("assigner", path, &event), (200, late));
+        if expected == "InProgress" {
+            // A valid replacement can still finish normally.
+            full_evidence(&e, SHA1, "p07-current");
+            assert_eq!(judge(&e, "before-g2", "01-01").1["outcome"], "not_accepted");
+            let current = report("guardrail", "review-g2", "G2", 0, "01-01", SHA1);
+            assert_eq!(e.post("gr-a", "/v0/agent/reports", &current).0, 202);
+            next["action"] = json!("approve");
+            next["event_id"] = json!("approve-g2");
+            next["report_id"] = json!("review-g2");
+            next["report_revision"] = json!(1);
+            let (status, approved) = e.post("assigner", path, &next);
+            assert_eq!(status, 201, "{approved}");
+            assert_eq!(approved["approved_head"], SHA1);
+            assert_eq!(
+                judge(&e, "without-pr-ci", "01-01").1["outcome"],
+                "not_accepted"
+            );
+            assert_eq!(evidence(&e, "pr-ci", "ci_run",
+                json!({"sha":SHA1,"source_ref":"actions/pr-check","conclusion":"success","pull_request":7})).0, 201);
+            assert_eq!(evidence(&e, "pr-merge", "merge",
+                json!({"head_sha":SHA1,"merged_sha":MERGE,"source_ref":"pull/merge","pull_request":7})).0, 201);
+            assert_eq!(judge(&e, "after-g2", "01-01").1["outcome"], "accepted");
+        } else {
+            age_pending_review(&e, 3600);
+            e.reopen_server(None);
+            let (status, stopped) = e.post("assigner", path, &next);
+            assert_eq!(status, 201, "{stopped}");
+            assert_eq!(stopped["phase"], "Blocked");
+            assert_eq!(stopped["replacement_candidate"], false);
+            assert!(stopped["approved_head"].is_null());
+        }
+        assert_eq!(
+            e.db()
+                .query_one(
+                    "SELECT count(*) FROM review_transitions WHERE request->>'action'='replace'",
+                    &[]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            1
+        );
+        println!(
+            "P07 activity={expected} warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second={}",
+            if expected == "InProgress" {
+                "accepted_after_current_evidence"
+            } else {
+                "blocked"
+            }
+        );
+    }
+}
+
 #[test]
 fn timeout_fences_the_old_assignment_and_replacement_is_spent_once() {
     let Some(e) = start() else { return };
