@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-activity-handoff-20261214` · 원장 SHA-256 `9514799a67c3a5567f2cb7433a2644344c7e95083b3d6c0afcd6affea9ebad25`
+계획 v1.3.3 · snapshot `p07-review2-correction-20261214` · 원장 SHA-256 `c83a6ae4f83b3e1644536df08cb7f694b0b3d57ee13e2b2e5f722894585f8950`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,9 +56,9 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 역할 격리·검토 기한·합성 전달 부분 검증 · 실제 평가와 GitHub 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 검토 한도 및 결정 보고 교정 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/HANDOFF.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW2.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -100,6 +100,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
 | verification_scope | 전달 절차만 확인. 실제 정답·실제 독립 검토 판정 제외. |
 | evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/eval_handoff.py","reports/tasks/04-07/p07/test_eval_handoff.py","reports/tasks/04-07/p07/evidence/handoff-first.txt","reports/tasks/04-07/p07/evidence/handoff-second.txt","reports/tasks/04-07/p07/evidence/handoff-ordered.txt"] |
+
+#### 회차 P07-REVIEW2-REPRO-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW2-REPRO-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 04-07 부분 검토 2차 REQUEST_CHANGES. 062a9bc CI 4/4. 대체 한도 뒤 세 번째 배정 발급, 결정 요청 누락, 늦은 보고의 시도 연결 누락, CLI 인자 노출 재현. |
+| candidate_sha | 062a9bcb62a3506ffc588219d10ff81c6329d1af |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
+| verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt"] |
+
+#### 회차 P07-REVIEW2-FIX-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW2-FIX-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 부분 교정 8412ddd. 기한 초과 후 추가 배정 0건, 결정 요청과 발송 대기 각 1건. 지연 보고 18건의 귀속·미확정·재기동 대조. 검토 통합 9/9, 코디네이터 86/86, CLI 오류 6/6. 실제 봉인 평가와 GitHub 실측 대기. |
+| candidate_sha | 8412ddd18ba3c05b52f1b5f1a71420a3111508d6 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
+| verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt","reports/tasks/04-07/p07/evidence/review2-lifecycle.txt","reports/tasks/04-07/p07/evidence/review2-coordinator.txt","reports/tasks/04-07/p07/evidence/review2-cli.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
