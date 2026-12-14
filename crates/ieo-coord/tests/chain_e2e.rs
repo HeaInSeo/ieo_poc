@@ -1357,6 +1357,16 @@ fn p02_application(
     assert_eq!(dependent(6, 1).0, 201);
 }
 
+fn expire_review(db: &mut postgres::Client) {
+    db.batch_execute(
+        "BEGIN;
+        ALTER TABLE review_transitions DISABLE TRIGGER review_transitions_append_only;
+        UPDATE review_transitions SET recorded_at=clock_timestamp()-interval '61 minutes';
+        ALTER TABLE review_transitions ENABLE TRIGGER review_transitions_append_only; COMMIT;",
+    )
+    .unwrap();
+}
+
 fn replacement(
     phase: &str,
     coord: &mut Coord,
@@ -1405,10 +1415,146 @@ fn replacement(
         json!({"assignment_id":"G1","generation":generation,
         "attempt_id":name,"session_id":sid(name),"prompt":"synthetic review","new_session":true})
     };
+    if matches!(phase, "takeover_first" | "revoke_first") {
+        event["event_id"] = json!("expire");
+        event["action"] = json!("timeout");
+        let assigner = tok("assigner");
+        let expiry = || {
+            http(
+                port,
+                Some(&assigner),
+                None,
+                "POST",
+                "/v0/coordinator/review-transitions",
+                Some(&event),
+            )
+            .unwrap()
+        };
+        guard_race(phase == "takeover_first", guard, db, dir, expiry);
+        return;
+    }
     let first = deliver("p07-first", &request("original", 0));
     assert_eq!(first.1["result"]["outcome"], "accepted", "{first:?}");
     observed("original");
     assert_eq!(cp()["phase"], "after_run");
+    if matches!(phase, "corrected" | "corrected_timeout") {
+        // Correct a rejected candidate with its real previous checkpoint still in place.
+        let mut rejection = common::report("guardrail", "first-reject", "G1", 0, "01-01", SHA1);
+        rejection["body"]["verdict"] = json!("reject");
+        rejection["body"]["findings"] = json!([{"finding_id":"F1","violated_condition":"fixture",
+            "reproduction":{"command":"fixture","input":"fixture"},"expected":"yes","actual":"no",
+            "severity":"P2","confidence":"reproduced","original_log_ref":"logs/1.txt"}]);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &rejection).0, 202);
+        let mut reject = event.clone();
+        reject["action"] = json!("reject");
+        reject["event_id"] = json!("reject-original");
+        reject["report_id"] = json!("first-reject");
+        reject["report_revision"] = json!(1);
+        assert_eq!(transition(&reject).1["phase"], "Correction");
+        let issue = |role: &str, id: &str, generation: i64, expected: Value| {
+            post(
+                "assigner",
+                "/v0/coordinator/assignments",
+                None,
+                &json!({"repo_id":"repo-a","role":role,"assignment_id":id,"generation":generation,
+              "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":common::SHA2,"expected_current":expected}),
+            )
+        };
+        assert_eq!(
+            issue(
+                "development",
+                "A1",
+                1,
+                json!({"assignment_id":"A1","generation":0})
+            )
+            .0,
+            201
+        );
+        let old = json!({"assignment_id":"G1","generation":0});
+        let wrong = issue("guardrail", "G2", 0, old.clone());
+        assert_eq!(wrong.0, 409, "other id status={}", wrong.0);
+        assert_eq!(issue("guardrail", "G1", 1, old).0, 201);
+        event["event_id"] = json!("submit-correction");
+        event["generation"] = json!(1);
+        event["head_sha"] = json!(common::SHA2);
+        let submitted = transition(&event);
+        assert_eq!(submitted.1["phase"], "Pending", "{submitted:?}");
+        let expired = phase == "corrected_timeout";
+        let generation = if expired {
+            let mut hold = request("hold", 1);
+            hold["new_session"] = json!(false);
+            assert_eq!(
+                deliver("p07-hold-correction", &hold).1["result"]["outcome"],
+                "not_called"
+            );
+            expire_review(&mut db());
+            event["event_id"] = json!("expire-correction");
+            event["action"] = json!("timeout");
+            let timeout = transition(&event);
+            assert_eq!(timeout.1["review_activity"], "Unclaimed", "{timeout:?}");
+            assert_eq!(timeout.1["replacement_candidate"], true);
+            coord.stop();
+            coord.start();
+            assert_eq!(issue("guardrail", "G2", 0, Value::Null).0, 409);
+            let next = issue("guardrail", "G1", 2, Value::Null);
+            assert_eq!(next.0, 201, "{next:?}");
+            2
+        } else {
+            1
+        };
+        let next = request("correction", generation);
+        let sent = deliver("p07-correction", &next);
+        assert_eq!(sent.1["result"]["outcome"], "accepted", "{sent:?}");
+        assert_eq!(sent.1["result"]["op"], "start");
+        observed("correction");
+        let last = cp();
+        assert_eq!(last["target_sha"], common::SHA2);
+        assert_eq!(last["generation"], generation);
+        assert_eq!(last["phase"], "after_run");
+        assert_eq!(last["delivery_id"], sent.1["delivery_id"]);
+        let mut r = common::report(
+            "guardrail",
+            "correction-verdict",
+            "G1",
+            generation as u64,
+            "01-01",
+            common::SHA2,
+        );
+        r["evidence"] = json!([
+            format!("ieo-delivery:{}", last["delivery_id"].as_str().unwrap()),
+            "ieo-attempt:correction"
+        ]);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &r).0, 202);
+        event["event_id"] = json!("accept-correction");
+        event["action"] = json!("approve");
+        event["generation"] = json!(generation);
+        event["report_id"] = json!("correction-verdict");
+        event["report_revision"] = json!(1);
+        let approved = transition(&event);
+        assert_eq!(approved.1["approved_head"], common::SHA2, "{approved:?}");
+        coord.stop();
+        coord.start();
+        assert_eq!(
+            deliver("p07-correction", &next).1["delivery_id"],
+            sent.1["delivery_id"]
+        );
+        let counts = db()
+            .query_one(
+                "SELECT (SELECT issued FROM task_attempts WHERE role='guardrail'),
+            (SELECT count(*) FROM role_takeovers),(SELECT count(*) FROM role_first_actions),
+            (SELECT count(*) FROM review_transitions WHERE request->>'action'='replace')",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            (0..4).map(|i| counts.get::<_, i64>(i)).collect::<Vec<_>>(),
+            [generation + 1, 2, 2, i64::from(expired)]
+        );
+        println!(
+            "P07 {phase} foreign_id=409 original=G1/0 corrected=G1/{generation} corrected_takeovers=1 corrected_actions=1 approval=current"
+        );
+        return;
+    }
     if phase != "after_run" {
         // Model a lost termination / failed run with a reconciled no-call ledger
         // entry, exactly as in the existing recovery fixture.
@@ -1460,13 +1606,7 @@ fn replacement(
             }
         }
     }
-    db().batch_execute(
-        "BEGIN;
-        ALTER TABLE review_transitions DISABLE TRIGGER review_transitions_append_only;
-        UPDATE review_transitions SET recorded_at=clock_timestamp()-interval '61 minutes';
-        ALTER TABLE review_transitions ENABLE TRIGGER review_transitions_append_only; COMMIT;",
-    )
-    .unwrap();
+    expire_review(&mut db());
     event["event_id"] = json!("expire");
     event["action"] = json!("timeout");
     assert_eq!(transition(&event).1["replacement_candidate"], true);
@@ -1566,4 +1706,129 @@ fn replacement(
     println!(
         "P07 previous={phase} G1/0->G1/1 hold=not_called decision={decision} start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1"
     );
+}
+
+#[test]
+fn p07_correction_keeps_the_guardrail_checkpoint_lineage() {
+    for case in ["corrected", "corrected_timeout"] {
+        e2e("http", false, Some(case));
+    }
+}
+
+#[test]
+fn p07_guardrail_takeover_and_revocation_are_serialized() {
+    for case in ["revoke_first", "takeover_first"] {
+        e2e("http", false, Some(case));
+    }
+}
+
+// Hold the first transaction after its decision but before commit. The other
+// transaction must wait on the role scope. Observe the locks, never infer order
+// from a sleep. The supervisor calls the real checkpoint endpoint asynchronously.
+fn guard_race(
+    takeover_first: bool,
+    guard: &Role,
+    db: &impl Fn() -> postgres::Client,
+    dir: &Path,
+    expire: impl FnOnce() -> (u16, Value) + Send,
+) {
+    let mut gate = db();
+    let mut watch = db();
+    let record = json!({"generation":0,"assignment_id":"G1","sprint_id":"POC-01",
+        "sprint_revision":5,"spec_digest":spec()["digest"],"image_digest":"sha256:img",
+        "profile_id":"guard-profile","profile_revision":1});
+    gate.execute("INSERT INTO role_deliveries(delivery_id,repo_id,role,request_id,body,
+        assignment_id,generation,attempt_id,session_id,logical_name,coordinator_record,target_sha,requested_by)
+        VALUES ('D-race','repo-a','guardrail','race-key','{}','G1',0,'race',$1,'guard',$2,$3,'fixture')",
+        &[&sid("race"),&record,&SHA1]).unwrap();
+    gate.batch_execute(
+        "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome,op)
+        VALUES ('D-race',1,'[]','accepted','start')",
+    )
+    .unwrap();
+    expire_review(&mut gate);
+    gate.batch_execute(
+        "CREATE FUNCTION pause_first() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN PERFORM pg_advisory_xact_lock(40701); RETURN NULL; END $$;",
+    )
+    .unwrap();
+    let point = if takeover_first {
+        "INSERT ON role_takeovers"
+    } else {
+        "DELETE ON assignment_heads"
+    };
+    gate.batch_execute(&format!(
+        "CREATE TRIGGER pause_first AFTER {point} FOR EACH ROW EXECUTE FUNCTION pause_first()"
+    ))
+    .unwrap();
+    gate.query_one("SELECT pg_advisory_lock(40701)", &[])
+        .unwrap();
+    let start = || {
+        let (st,v)=guard.call("POST","/v0/role/start",&json!({"attempt_id":"race","session_id":sid("race"),
+            "coordinator":record,"delivery_id":"D-race","target_sha":SHA1,"prompt":"synthetic",
+            "limits":{"timeout_ms":20_000,"billable_room":100_000,"cache_read_room":100_000,"grace_ms":1_000}}));
+        assert_eq!(st, 202, "{v}");
+    };
+    let mut waiting = |first: bool| {
+        let t = Instant::now();
+        loop {
+            if watch.query_one("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory'
+                AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                AND CASE WHEN $1 THEN objid=40701 ELSE
+                (classid::bigint<<32 | objid::bigint)=hashtextextended('scope:repo-a:guardrail',0) END)",
+                &[&first]).unwrap().get::<_,bool>(0) {return true;}
+            if t.elapsed() > Duration::from_secs(4) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let (serialized, timeout) = std::thread::scope(|scope| {
+        if takeover_first {
+            start();
+            assert!(waiting(true));
+        }
+        let expiry = scope.spawn(expire);
+        if !takeover_first {
+            assert!(waiting(true));
+            start();
+        }
+        let serialized = waiting(false);
+        gate.query_one("SELECT pg_advisory_unlock(40701)", &[])
+            .unwrap();
+        (serialized, expiry.join().unwrap())
+    });
+    let end = guard.wait("race");
+    let spawned = dir.join(format!("cum-{}", sid("race"))).exists();
+    let row = gate
+        .query_one(
+            "SELECT (SELECT count(*) FROM role_takeovers),
+        (SELECT count(*) FROM assignment_heads WHERE role='guardrail'),
+        (SELECT count(*) FROM role_checkpoints WHERE phase='after_run' AND NOT current_assignment)",
+            &[],
+        )
+        .unwrap();
+    let n = row.get::<_, i64>(0);
+    println!(
+        "P07 takeover_first={takeover_first} serialized={serialized} takeover={n} spawned={spawned} activity={}",
+        timeout.1["review_activity"]
+    );
+    assert_eq!(timeout.0, 201, "{timeout:?}");
+    assert_eq!(row.get::<_, i64>(1), 0);
+    assert_eq!(n, i64::from(takeover_first));
+    assert_eq!(spawned, takeover_first);
+    assert!(serialized);
+    if takeover_first {
+        assert!(matches!(
+            timeout.1["review_activity"].as_str(),
+            Some("Claimed" | "InProgress")
+        ));
+        assert_eq!(end["last"]["exit_code"], 0);
+        assert_eq!(row.get::<_, i64>(2), 1);
+    } else {
+        assert_eq!(timeout.1["review_activity"], "Unclaimed");
+        assert_eq!(end["last"]["spawned"], false);
+        assert_eq!(end["last"]["stop"], "CentralRefused");
+        assert!(!dir.join("guard/state/checkpoint.json").exists());
+    }
 }

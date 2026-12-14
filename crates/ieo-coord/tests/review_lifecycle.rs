@@ -1905,3 +1905,190 @@ fn historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle() {
     assert_eq!(accepted["merged_sha"], MERGE);
     assert_eq!(accepted["outcome"], "accepted", "{accepted}");
 }
+
+const REVIEW: &str = "/v0/coordinator/review-transitions";
+const GUARD_CP: &str = "/v0/repos/repo-a/roles/guardrail/checkpoints";
+
+fn current_guard(e: &Env) -> (String, serde_json::Value) {
+    let spec = ready_sprint(e, 3);
+    for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+        assert_eq!(assign(e, role, id, 0, "01-01", SHA1, json!(null)).0, 201);
+    }
+    let event = json!({"event_id":"guard-submit","action":"submit","repo_id":"repo-a",
+        "sprint_id":"POC-01","task_id":"01-01","pull_request":7,"head_sha":SHA1,
+        "assignment_id":"G1","generation":0});
+    assert_eq!(e.post("assigner", REVIEW, &event).0, 201);
+    (spec["digest"].as_str().unwrap().into(), event)
+}
+
+#[test]
+fn p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover() {
+    for action in ["timeout", "invalidate"] {
+        for phase in ["after_run", "error"] {
+            for issued in [false, true] {
+                let Some(mut e) = start() else { return };
+                let (digest, mut event) = current_guard(&e);
+                let mut fields = json!({"role":"guardrail","phase":"takeover","assignment_id":"G1",
+                    "delivery_id":"D-t-guard1","session_id":"resumed"});
+                let takeover = checkpoint(1, 0, &digest, fields.clone());
+                ensure_delivery(&e, takeover.as_bytes());
+                e.db()
+                    .batch_execute(
+                        "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome)
+                    VALUES ('D-t-guard1',1,'[]','accepted')",
+                    )
+                    .unwrap();
+                let receipt = e.post(
+                    "sup-gr-a",
+                    GUARD_CP,
+                    &json!({"seq":1,"checkpoint_json":takeover}),
+                );
+                assert_eq!(receipt.0, 201, "{receipt:?}");
+                let target = if action == "timeout" {
+                    age_pending_review(&e, 3601);
+                    SHA1
+                } else {
+                    assert_eq!(
+                        assign(
+                            &e,
+                            "development",
+                            "D1",
+                            1,
+                            "01-01",
+                            SHA2,
+                            json!({"assignment_id":"D1","generation":0})
+                        )
+                        .0,
+                        201
+                    );
+                    SHA2
+                };
+                event["action"] = json!(action);
+                event["event_id"] = json!("revoke");
+                event["head_sha"] = json!(target);
+                assert_eq!(e.post("assigner", REVIEW, &event).0, 201);
+                e.reopen_server(None);
+                let issue = |env: &Env| {
+                    let next = assign(env, "guardrail", "G1", 1, "01-01", target, json!(null));
+                    assert_eq!(next.0, 201, "{next:?}");
+                };
+                if issued {
+                    issue(&e);
+                }
+                let send = |env: &Env, f: &serde_json::Value| {
+                    env.post(
+                        "sup-gr-a",
+                        GUARD_CP,
+                        &json!({"seq":2,"checkpoint_json":checkpoint(2,0,&digest,f.clone())}),
+                    )
+                };
+                assert_eq!(send(&e, &fields).0, 409);
+                fields["phase"] = json!(phase);
+                fields["attempt_id"] = json!("D-t-guard1");
+                for key in [
+                    "attempt_id",
+                    "delivery_id",
+                    "session_id",
+                    "assignment_id",
+                    "target_sha",
+                ] {
+                    for bad in [json!("other"), json!(null)] {
+                        let mut invalid = fields.clone();
+                        invalid[key] = bad;
+                        let denied = send(&e, &invalid);
+                        assert!(matches!(denied.0, 400 | 409), "{key} {denied:?}");
+                    }
+                }
+                // A successor must not claim this earlier takeover as its own.
+                let mut other = fields.clone();
+                other["generation"] = json!(1);
+                other["target_sha"] = json!(target);
+                assert_eq!(send(&e, &other).0, 409);
+                let result = send(&e, &fields);
+                assert_eq!(result.0, 201, "{phase} {action} issued={issued} {result:?}");
+                assert_eq!(result.1["current_assignment"], false);
+                if !issued {
+                    issue(&e);
+                }
+                e.reopen_server(None);
+                assert_eq!(send(&e, &fields).0, 200);
+                let row=e.db().query_one("SELECT count(*),count(*) FILTER(WHERE current_assignment),
+                    (SELECT generation FROM assignment_heads WHERE role='guardrail'),
+                    (SELECT count(*) FROM role_takeovers) FROM role_checkpoints WHERE role='guardrail'",&[]).unwrap();
+                assert_eq!(
+                    (0..4).map(|n| row.get::<_, i64>(n)).collect::<Vec<_>>(),
+                    [2, 1, 1, 1]
+                );
+                println!(
+                    "P07 {action} {phase} successor_issued={issued} closed_noncurrent=1 replay=200 old_takeovers=1"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn p07_review_revisions_are_local_to_the_candidate_and_generation() {
+    for verdict in ["approve", "reject"] {
+        let Some(mut e) = start() else { return };
+        let (_, mut event) = current_guard(&e);
+        age_pending_review(&e, 3601);
+        event["event_id"] = json!("expire");
+        event["action"] = json!("timeout");
+        assert_eq!(e.post("assigner", REVIEW, &event).0, 201);
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        let post = |generation, revision| {
+            let mut r = report("guardrail", "shared-id", "G1", generation, "01-01", SHA1);
+            r["event_revision"] = json!(revision);
+            if verdict == "reject" && generation == 1 && revision == 2 {
+                r["body"]["verdict"] = json!("reject");
+                r["body"]["findings"] = json!([{"finding_id":"F1","violated_condition":"fixture",
+                    "reproduction":{"command":"fixture","input":"fixture"},"expected":"yes","actual":"no",
+                    "severity":"P2","confidence":"reproduced","original_log_ref":"logs/1.txt"}]);
+            }
+            let got = e.post("gr-a", "/v0/agent/reports", &r);
+            assert_eq!(got.0, 202, "{got:?}");
+        };
+        post(1, 1);
+        post(1, 2);
+        event["action"] = json!("approve");
+        event["report_id"] = json!("shared-id");
+        event["event_id"] = json!("outdated");
+        event["generation"] = json!(1);
+        event["report_revision"] = json!(1);
+        assert_eq!(
+            e.post("assigner", REVIEW, &event).1["code"],
+            "REVIEW_REPORT_MISMATCH"
+        );
+        post(0, 3);
+        e.reopen_server(None);
+        event["event_id"] = json!("late");
+        event["generation"] = json!(0);
+        event["report_revision"] = json!(3);
+        assert_eq!(
+            e.post("assigner", REVIEW, &event).1["outcome"],
+            "preserved_late"
+        );
+        event["event_id"] = json!("current");
+        event["generation"] = json!(1);
+        event["action"] = json!(verdict);
+        event["report_revision"] = json!(2);
+        let (st, outcome) = e.post("assigner", REVIEW, &event);
+        assert_eq!(st, 201, "{outcome}");
+        assert_eq!(
+            outcome["phase"],
+            if verdict == "approve" {
+                "Approved"
+            } else {
+                "Correction"
+            }
+        );
+        assert_eq!(e.post("assigner", REVIEW, &event), (200, outcome));
+        println!(
+            "P07 verdict={verdict} same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200"
+        );
+    }
+}

@@ -4467,8 +4467,10 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
     let first_action = checkpoint_first_action(&cp["first_action"])
         .map_err(|m| bad("checkpoint_json.first_action", m))?;
     let sha = hex::encode(Sha256::digest(raw.as_bytes()));
-    if role == "development" && phase == "takeover" {
-        lock(tx, &format!("scope:{repo}:development"))?;
+    // Guardrail revocation, replacement and checkpoint classification must
+    // see the same role head through commit. Always take scope before checkpoint.
+    if role == "guardrail" || phase == "takeover" {
+        lock(tx, &format!("scope:{repo}:{role}"))?;
     }
     lock(tx, &format!("checkpoint:{repo}:{role}"))?;
     let latest = latest_row(tx, repo, role)?;
@@ -4529,7 +4531,20 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
         "SELECT assignment_id, generation FROM assignment_heads WHERE repo_id = $1 AND role = $2",
         &[&repo, &role],
     )?;
-    let Some(h) = head else {
+    let head = head.map(|r| (r.get::<_, String>(0), r.get::<_, i64>(1)));
+    let is_current = head
+        .as_ref()
+        .is_some_and(|(a, g)| a == &aid && *g == i64_of(generation));
+    // Only the run whose takeover is still open may close that checkpoint.
+    // Revocation can leave the Guardrail pointer empty until the next issue.
+    let closing = phase != "takeover" && latest.as_ref().is_some_and(|l| l["phase"] == "takeover");
+    let continues = closing
+        && latest.as_ref().is_some_and(|l| {
+            l["session_id"] == session.as_str()
+                && l["assignment_id"] == aid.as_str()
+                && l["generation"].as_u64() == Some(generation)
+        });
+    if head.is_none() && !(role == "guardrail" && continues) {
         return Err(one(
             409,
             "NO_CURRENT_ASSIGNMENT",
@@ -4537,21 +4552,11 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
             "no current assignment for this repo and role",
             "assign first",
         ));
-    };
-    let (h_aid, h_gen): (String, i64) = (h.get(0), h.get(1));
-    let is_current = aid == h_aid && i64_of(generation) == h_gen;
-    // a run that started under the then-current assignment ends under it: its later
-    // checkpoints (after_run, error) continue the stored takeover of the same session and are
-    // recorded as no longer current, so a reassignment during a run does not leave the role
-    // with a checkpoint nobody can record (review 48b1d0e M-1). A takeover must be current.
-    let continues = phase != "takeover"
-        && latest.as_ref().is_some_and(|l| {
-            l["phase"] == "takeover"
-                && l["session_id"] == session.as_str()
-                && l["assignment_id"] == aid.as_str()
-                && l["generation"].as_u64() == Some(generation)
-        });
-    if !is_current && !continues {
+    }
+    if !is_current
+        && !continues
+        && let Some((h_aid, h_gen)) = head
+    {
         let stale = aid == h_aid && i64_of(generation) < h_gen;
         return Err(one(
             409,
@@ -4564,6 +4569,29 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
             &format!("checkpoint {aid}/{generation} is not the current assignment {h_aid}/{h_gen}"),
             "reconnect under the current assignment",
         ));
+    }
+    // A reconnect may reuse a session. Check the delivery and attempt of
+    // this exact takeover, even if a successor is already current.
+    if role == "guardrail" && closing {
+        let linked = continues
+            && tx
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM role_takeovers t
+               JOIN role_deliveries d USING (delivery_id,repo_id,role,assignment_id,generation)
+             WHERE t.repo_id=$1 AND t.role='guardrail' AND t.seq=$2
+               AND t.delivery_id=$3 AND d.attempt_id=$4)",
+                    &[&repo, &i64_of(last_seq), &delivery_id, &attempt_id],
+                )?
+                .get::<_, bool>(0);
+        if !linked {
+            return Err(one(
+                409,
+                "CHECKPOINT_MISMATCH",
+                "checkpoint_json.delivery_id",
+                "the closing checkpoint does not match the latest Guardrail takeover",
+                "reconcile the original delivery and attempt",
+            ));
+        }
     }
     // what the named assignment binds: issued for this repo and role, its sprint revision,
     // spec digest and target SHA
@@ -5655,6 +5683,9 @@ fn record_first_action(tx: &mut Transaction, who: &Caller, repo: &str, role: &st
     let kind = body["kind"].as_str().unwrap_or_default();
     if kind != "tool_use" && kind != "text" {
         return Err(bad_field("kind", "kind is tool_use or text"));
+    }
+    if role == "guardrail" {
+        lock(tx, &format!("scope:{repo}:{role}"))?;
     }
     lock(tx, &format!("checkpoint:{repo}:{role}"))?;
     let receipt = |r: &postgres::Row| {

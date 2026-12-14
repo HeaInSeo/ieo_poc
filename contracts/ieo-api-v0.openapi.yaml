@@ -511,6 +511,8 @@ paths:
         attributed to that assignment and the SHA recorded for it in the coordinator DB, excluded from the
         current judgment, and the old assignment is not reactivated (§1.9). A claim naming an assignment
         never issued to this (repo, role) → 409 `STALE_ASSIGNMENT`, state unchanged.
+        For review transitions the latest revision of an event is selected within its assignment,
+        generation and attributed SHA. A late claim from another generation cannot supersede it.
         A stored claim is never a completion verdict.
       requestBody:
         required: true
@@ -760,7 +762,10 @@ paths:
         One exception to "current head": an `after_run`/`error` checkpoint that continues the
         stored `takeover` of the same session, assignment and generation is stored with
         `current_assignment: false` when the assignment moved on during the run (a takeover must
-        always be current). A `config_tamper_detected` object in the checkpoint is recorded once
+        always be current). Guardrail takeover and revocation are serialized. To close the latest
+        Guardrail takeover, the delivery and attempt IDs must also match. This applies even in
+        the gap between revocation and reassignment, or after the successor has been issued.
+        A `config_tamper_detected` object in the checkpoint is recorded once
         per new session. Refused reports leave no row. An unknown role → 404 `NOT_FOUND`.
         02-05 step 4 (runtime contract revision 12): the checkpoint carries `delivery_id` (null or the
         delivery its run answers; any other type → 400) and `first_action` (null: not known; `"none"`: the
@@ -1463,8 +1468,9 @@ paths:
         Guardrail only: after timeout or invalidation revoked the role head, explicit
         `expected_current: null` can continue the last revoked identity at n+1 for an eligible
         replacement or an explicitly invalidated new candidate. A prior role checkpoint requires
-        the same assignment ID. This never restores the revoked generation or bypasses the review,
-        delivery, reconciliation, recovery approval or cumulative budget checks.
+        the same assignment ID, including when issuing a correction after rejection. This never restores
+        the revoked generation or bypasses the review, delivery, reconciliation, recovery approval
+        or cumulative budget checks.
         Prerequisites need verified verdicts under the pinned policy, judged against a revision whose definition of
         the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) equals the one in
         its sprint's latest revision (409 `PREREQUISITE_UNMET`, policy G1).

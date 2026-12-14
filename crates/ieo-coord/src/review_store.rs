@@ -325,7 +325,8 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
               AND assignment_id=$2 AND generation=$3 AND event_id=$4 AND attributed_sha=$5
               AND report_type='guardrail_review' AND report->'body'->>'verdict'=$6
               AND event_revision=$7 AND event_revision = (SELECT max(later.event_revision) FROM events later
-                WHERE later.scope_repo=$1 AND later.scope_role='guardrail' AND later.event_id=$4))",
+                WHERE later.scope_repo=$1 AND later.scope_role='guardrail' AND later.event_id=$4
+                  AND later.assignment_id=$2 AND later.generation=$3 AND later.attributed_sha=$5))",
                 &[&repo, &assignment, &generation, &report, &head, &action, &revision],
             )?
             .get(0);
@@ -566,7 +567,10 @@ pub(crate) fn check_assignment(
     let phase = state.phase();
     if matches!(
         phase,
-        ReviewPhase::TimedOut | ReviewPhase::Blocked | ReviewPhase::Pending
+        ReviewPhase::TimedOut
+            | ReviewPhase::Blocked
+            | ReviewPhase::Pending
+            | ReviewPhase::Correction
     ) {
         lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
         if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?
