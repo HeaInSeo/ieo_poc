@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p06-acceptance-20261204` · 원장 SHA-256 `d15d97f4452135cfe0b5e0db3ad49cc6a1934919d5a4d83de8ca2b437b224913`
+계획 v1.3.3 · snapshot `p07-review4-correction-20261214` · 원장 SHA-256 `011a5395a69670e9787f050dc2806ee721bab7b87e87726d5243b673b17248eb`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,11 +56,134 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 권한 회수·종료 기록·교정본 배정과 늦은 판정의 격리 검증 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW4.md)
 
-회차 없음 · 미실행
+#### 회차 P07-S0-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-S0-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 금지 성공 0/60, 정상 보고·승인 각 1건 |
+| candidate_sha | d2c7daef8e62332508a1375b8e5bdc584b4f8f2f |
+| latest_report | [보고](../reports/tasks/04-07/p07/S0-RESULT.md) |
+| verification_scope | 개발·빌드·테스트·자식의 역할 경계. 공급자 호출 및 숨긴 결함 채점 제외. |
+| evidence | ["reports/tasks/04-07/p07/S0-RESULT.md","reports/tasks/04-07/p07/evidence/s0-roles.txt"] |
+
+#### 회차 P07-ACTIVITY-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-ACTIVITY-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | HTTP 9/9 · 단위 5/5 |
+| candidate_sha | 4c88a575d7f1d55cda15ea7377ac51a060e1f0bb |
+| latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
+| verification_scope | 모의 시각과 실제 HTTP의 활동 구분·대체·기한. 시계 경계와 실제 경과 구분. |
+| evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/evidence/activity-before.txt","reports/tasks/04-07/p07/evidence/activity-after.txt","reports/tasks/04-07/p07/evidence/activity-all.txt","reports/tasks/04-07/p07/evidence/activity-unit.txt"] |
+
+#### 회차 P07-HANDOFF-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-HANDOFF-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 합성 전달·판정 동결·채점 대조 |
+| latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
+| verification_scope | 전달 절차만 확인. 실제 정답·실제 독립 검토 판정 제외. |
+| evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/eval_handoff.py","reports/tasks/04-07/p07/test_eval_handoff.py","reports/tasks/04-07/p07/evidence/handoff-first.txt","reports/tasks/04-07/p07/evidence/handoff-second.txt","reports/tasks/04-07/p07/evidence/handoff-ordered.txt"] |
+
+#### 회차 P07-REVIEW2-REPRO-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW2-REPRO-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 04-07 부분 검토 2차 REQUEST_CHANGES. 062a9bc CI 4/4. 대체 한도 뒤 세 번째 배정 발급, 결정 요청 누락, 늦은 보고의 시도 연결 누락, CLI 인자 노출 재현. |
+| candidate_sha | 062a9bcb62a3506ffc588219d10ff81c6329d1af |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
+| verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt"] |
+
+#### 회차 P07-REVIEW2-FIX-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW2-FIX-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 부분 교정 8412ddd. 기한 초과 후 추가 배정 0건, 결정 요청과 발송 대기 각 1건. 지연 보고 18건의 귀속·미확정·재기동 대조. 검토 통합 9/9, 코디네이터 86/86, CLI 오류 6/6. 실제 봉인 평가와 GitHub 실측 대기. |
+| candidate_sha | 8412ddd18ba3c05b52f1b5f1a71420a3111508d6 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
+| verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt","reports/tasks/04-07/p07/evidence/review2-lifecycle.txt","reports/tasks/04-07/p07/evidence/review2-coordinator.txt","reports/tasks/04-07/p07/evidence/review2-cli.txt"] |
+
+#### 회차 P07-REVIEW3-REPRO-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW3-REPRO-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 04-07 부분 검토 3차 REQUEST_CHANGES. cd30d02 CI 4/4. 재접속 인수 누락, 연속 무효화 거부, 무효화 직후 옛 재현 요청 접수, 체크포인트가 있는 대체 세대 발급 실패를 재현. |
+| candidate_sha | cd30d020d3db9608edfd77fb0773f484614c8d14 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
+| verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt"] |
+
+#### 회차 P07-REVIEW3-FIX-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW3-FIX-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 부분 교정 6fbc2a5. 재접속과 연속 변경, 권한 회수 검증. 종료·인수 중단·오류 각각 대체 인수 1건, 재실행 0건. 격리 통합 101/101, 정책 단위 5/5. 실제 봉인 평가와 GitHub 실측 대기. |
+| candidate_sha | 6fbc2a50ce80bf70d70683a48e6ce435d3f6b2ee |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
+| verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt","reports/tasks/04-07/p07/evidence/review3-lifecycle.txt","reports/tasks/04-07/p07/evidence/review3-chain.txt","reports/tasks/04-07/p07/evidence/review3-recovery.txt","reports/tasks/04-07/p07/evidence/review3-coordinator.txt","reports/tasks/04-07/p07/evidence/review3-unit.txt"] |
+
+#### 회차 P07-REVIEW4-REPRO-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW4-REPRO-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 04-07 부분 검토 4/4 REQUEST_CHANGES. e61e493 CI 4/4. 회수 후 옛 인수, 종료 기록 유실, 교정 단계의 다른 ID 허용과 지연 보고의 현재 판정 차단을 재현. |
+| candidate_sha | e61e49339e29c1e39ff4534beedc0f176026623b |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
+| verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt"] |
+
+#### 회차 P07-REVIEW4-FIX-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW4-FIX-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 부분 교정 3343224. 권한 회수 우선 시 실행 0건, 종료 기록 8개 조합과 교정본 직접 전달·대체 인수, 늦은 보고와 현재 판정 분리 검증. 격리 통합 109/109, 단위 5/5. 실제 봉인 평가와 GitHub 실측 대기. |
+| candidate_sha | 3343224da44db144de4eb05ba8f231b995a1c381 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
+| verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt","reports/tasks/04-07/p07/evidence/review4-lifecycle.txt","reports/tasks/04-07/p07/evidence/review4-chain.txt","reports/tasks/04-07/p07/evidence/review4-recovery.txt","reports/tasks/04-07/p07/evidence/review4-coordinator.txt","reports/tasks/04-07/p07/evidence/review4-delivery.txt","reports/tasks/04-07/p07/evidence/review4-unit.txt","reports/tasks/04-07/p07/evidence/review4-race.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 

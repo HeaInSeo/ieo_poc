@@ -1,0 +1,15 @@
+running 1 test
+
+thread 'p07_replacement_reaches_the_supervisor_once' (1456748) panicked at crates/ieo-coord/tests/chain_e2e.rs:1478:5:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("use the head's generation + 1"), "field": String("generation"), "message": String("a generation must directly follow the current head of the same assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test p07_replacement_reaches_the_supervisor_once ... FAILED
+
+failures:
+
+failures:
+    p07_replacement_reaches_the_supervisor_once
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 1.61s
