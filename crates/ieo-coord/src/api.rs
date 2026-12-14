@@ -3026,7 +3026,18 @@ pub(crate) fn issue_assignment(
             ));
         }
     } else {
-        let follows = book.current == Some((aid.clone(), generation - 1));
+        let follows = book.current == Some((aid.clone(), generation - 1))
+            || (role == "guardrail"
+                && book.current.is_none()
+                && body.get("expected_current") == Some(&Value::Null)
+                && crate::review_store::follows_revocation(
+                    tx,
+                    &repo,
+                    &sprint_id,
+                    &task_id,
+                    &aid,
+                    i64_of(generation - 1),
+                )?);
         if !follows {
             return Err(one(
                 409,
@@ -3098,7 +3109,7 @@ pub(crate) fn issue_assignment(
         return Err(rejected(409, unmet));
     }
     if role == "guardrail" {
-        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha)?;
+        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha, &aid)?;
     }
     // G4/G5: cumulative attempts per (sprint, task, role)
     let attempts = tx.query_opt(

@@ -1460,6 +1460,11 @@ paths:
         `expected_current` must equal the current head of (repo, role) (null when none), else 409
         `OWNERSHIP_CONFLICT`. Generation 0 needs an unused assignment_id; generation n>0 must follow the head
         (same assignment_id, n-1, same sprint and task) — else 409 `OWNERSHIP_CONFLICT` / 422.
+        Guardrail only: after timeout or invalidation revoked the role head, explicit
+        `expected_current: null` can continue the last revoked identity at n+1 for an eligible
+        replacement or an explicitly invalidated new candidate. A prior role checkpoint requires
+        the same assignment ID. This never restores the revoked generation or bypasses the review,
+        delivery, reconciliation, recovery approval or cumulative budget checks.
         Prerequisites need verified verdicts under the pinned policy, judged against a revision whose definition of
         the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) equals the one in
         its sprint's latest revision (409 `PREREQUISITE_UNMET`, policy G1).

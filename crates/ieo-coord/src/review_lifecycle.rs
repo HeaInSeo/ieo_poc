@@ -50,6 +50,7 @@ pub struct ReviewLifecycle {
     corrections: u8,
     unauthorized_head_change: bool,
     expired: bool,
+    invalidated_for: Option<String>,
 }
 
 impl Default for ReviewLifecycle {
@@ -62,6 +63,7 @@ impl Default for ReviewLifecycle {
             corrections: 0,
             unauthorized_head_change: false,
             expired: false,
+            invalidated_for: None,
         }
     }
 }
@@ -108,12 +110,19 @@ impl ReviewLifecycle {
     }
 
     pub(crate) fn invalidate_head(&mut self, head: &str) -> Result<(), ReviewError> {
-        if !self.expired && !matches!(self.phase, ReviewPhase::Pending | ReviewPhase::Approved) {
+        if !self.expired
+            && self.invalidated_for.is_none()
+            && !matches!(self.phase, ReviewPhase::Pending | ReviewPhase::Approved)
+        {
             return Err(ReviewError::WrongPhase);
         }
-        if self.candidate.as_deref() == Some(head) {
+        if self.candidate.as_deref() == Some(head) || self.invalidated_for.as_deref() == Some(head)
+        {
             return Err(ReviewError::WrongCandidate);
         }
+        // Further development changes can arrive before the next assignment.
+        // Retain the old candidate and review count until a new review starts.
+        self.invalidated_for = Some(head.to_owned());
         self.unauthorized_head_change = true;
         self.expired = false;
         self.phase = ReviewPhase::Blocked;
@@ -238,6 +247,7 @@ impl ReviewLifecycle {
             return Err(ReviewError::InvalidGeneration);
         }
         self.reviews += 1;
+        self.invalidated_for = None;
         self.expired = false;
         self.candidate = Some(head.to_owned());
         self.generation = Some(generation);
