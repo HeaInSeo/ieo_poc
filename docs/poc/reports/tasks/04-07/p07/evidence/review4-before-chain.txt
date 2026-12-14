@@ -1,0 +1,23 @@
+running 2 tests
+
+thread 'p07_correction_keeps_the_guardrail_checkpoint_lineage' (1550773) panicked at crates/ieo-coord/tests/chain_e2e.rs:1475:9:
+assertion `left == right` failed: other id status=201
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test p07_correction_keeps_the_guardrail_checkpoint_lineage ... FAILED
+P07 takeover_first=false serialized=false takeover=1 spawned=true activity="Unclaimed"
+
+thread 'p07_guardrail_takeover_and_revocation_are_serialized' (1550774) panicked at crates/ieo-coord/tests/chain_e2e.rs:1818:5:
+assertion `left == right` failed
+  left: 1
+ right: 0
+test p07_guardrail_takeover_and_revocation_are_serialized ... FAILED
+
+failures:
+
+failures:
+    p07_correction_keeps_the_guardrail_checkpoint_lineage
+    p07_guardrail_takeover_and_revocation_are_serialized
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 4 filtered out; finished in 4.90s

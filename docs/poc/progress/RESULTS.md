@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review3-correction-20261214` · 원장 SHA-256 `bbc0397f8157fda77f7bc700f12115d29facf37915d8b74f4607ee67d120f90f`
+계획 v1.3.3 · snapshot `p07-review4-correction-20261214` · 원장 SHA-256 `011a5395a69670e9787f050dc2806ee721bab7b87e87726d5243b673b17248eb`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,9 +56,9 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 대체 배정의 실제 격리 전달·인수와 검토 권한 회수 교정 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 권한 회수·종료 기록·교정본 배정과 늦은 판정의 격리 검증 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW3.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW4.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -156,6 +156,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
 | verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt","reports/tasks/04-07/p07/evidence/review3-lifecycle.txt","reports/tasks/04-07/p07/evidence/review3-chain.txt","reports/tasks/04-07/p07/evidence/review3-recovery.txt","reports/tasks/04-07/p07/evidence/review3-coordinator.txt","reports/tasks/04-07/p07/evidence/review3-unit.txt"] |
+
+#### 회차 P07-REVIEW4-REPRO-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW4-REPRO-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 04-07 부분 검토 4/4 REQUEST_CHANGES. e61e493 CI 4/4. 회수 후 옛 인수, 종료 기록 유실, 교정 단계의 다른 ID 허용과 지연 보고의 현재 판정 차단을 재현. |
+| candidate_sha | e61e49339e29c1e39ff4534beedc0f176026623b |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
+| verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt"] |
+
+#### 회차 P07-REVIEW4-FIX-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW4-FIX-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 부분 교정 3343224. 권한 회수 우선 시 실행 0건, 종료 기록 8개 조합과 교정본 직접 전달·대체 인수, 늦은 보고와 현재 판정 분리 검증. 격리 통합 109/109, 단위 5/5. 실제 봉인 평가와 GitHub 실측 대기. |
+| candidate_sha | 3343224da44db144de4eb05ba8f231b995a1c381 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
+| verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt","reports/tasks/04-07/p07/evidence/review4-lifecycle.txt","reports/tasks/04-07/p07/evidence/review4-chain.txt","reports/tasks/04-07/p07/evidence/review4-recovery.txt","reports/tasks/04-07/p07/evidence/review4-coordinator.txt","reports/tasks/04-07/p07/evidence/review4-delivery.txt","reports/tasks/04-07/p07/evidence/review4-unit.txt","reports/tasks/04-07/p07/evidence/review4-race.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
