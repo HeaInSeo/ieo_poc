@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-s0-isolation-20261214` · 원장 SHA-256 `f97f2307052f7a136a5acf4f60b9cb2b7e108f2a8b2097ff742101b699c82981`
+계획 v1.3.3 · snapshot `p07-activity-handoff-20261214` · 원장 SHA-256 `9514799a67c3a5567f2cb7433a2644344c7e95083b3d6c0afcd6affea9ebad25`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,9 +56,9 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 역할 격리 및 검토 전이 부분 실측 · 독립 평가 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 역할 격리·검토 기한·합성 전달 부분 검증 · 실제 평가와 GitHub 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/S0-RESULT.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/HANDOFF.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -73,6 +73,33 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/S0-RESULT.md) |
 | verification_scope | 개발·빌드·테스트·자식의 역할 경계. 공급자 호출 및 숨긴 결함 채점 제외. |
 | evidence | ["reports/tasks/04-07/p07/S0-RESULT.md","reports/tasks/04-07/p07/evidence/s0-roles.txt"] |
+
+#### 회차 P07-ACTIVITY-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-ACTIVITY-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | HTTP 9/9 · 단위 5/5 |
+| candidate_sha | 4c88a575d7f1d55cda15ea7377ac51a060e1f0bb |
+| latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
+| verification_scope | 모의 시각과 실제 HTTP의 활동 구분·대체·기한. 시계 경계와 실제 경과 구분. |
+| evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/evidence/activity-before.txt","reports/tasks/04-07/p07/evidence/activity-after.txt","reports/tasks/04-07/p07/evidence/activity-all.txt","reports/tasks/04-07/p07/evidence/activity-unit.txt"] |
+
+#### 회차 P07-HANDOFF-20261214 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-HANDOFF-20261214 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 합성 전달·판정 동결·채점 대조 |
+| latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
+| verification_scope | 전달 절차만 확인. 실제 정답·실제 독립 검토 판정 제외. |
+| evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/eval_handoff.py","reports/tasks/04-07/p07/test_eval_handoff.py","reports/tasks/04-07/p07/evidence/handoff-first.txt","reports/tasks/04-07/p07/evidence/handoff-second.txt","reports/tasks/04-07/p07/evidence/handoff-ordered.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
