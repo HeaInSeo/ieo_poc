@@ -1,0 +1,7 @@
+running 4 tests
+test deliveries_go_through_compare_budget_and_the_supervisor ... ok
+test deliveries_go_through_compare_budget_and_the_supervisor_over_grpc ... ok
+test failover_delivery_competes_on_one_budget_lock ... ok
+test failover_delivery_shares_approval_checkpoint_and_restart_reconciliation ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 53.51s

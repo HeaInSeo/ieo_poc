@@ -121,10 +121,10 @@ impl ReviewLifecycle {
             return Err(ReviewError::WrongCandidate);
         }
         // Further development changes can arrive before the next assignment.
-        // Retain the old candidate and review count until a new review starts.
+        // Retain the old candidate, its expiry and the review count until a
+        // new review starts. G5 can also run between invalidation and reissue.
         self.invalidated_for = Some(head.to_owned());
         self.unauthorized_head_change = true;
-        self.expired = false;
         self.phase = ReviewPhase::Blocked;
         Ok(())
     }
@@ -149,6 +149,10 @@ impl ReviewLifecycle {
 
     pub(crate) fn exhausted_review_limit(&self) -> Option<u8> {
         (self.reviews >= Self::REVIEW_LIMIT).then_some(Self::REVIEW_LIMIT)
+    }
+
+    pub(crate) fn timeout_blocks_replacement(&self) -> bool {
+        self.expired && self.phase == ReviewPhase::Blocked
     }
 
     pub(crate) fn expire(&mut self, head: &str, can_replace: bool) -> Result<(), ReviewError> {
@@ -334,6 +338,26 @@ mod tests {
         }
         assert_eq!(state.phase(), ReviewPhase::Pending);
         assert_eq!(state.approved_head(), None);
+    }
+
+    #[test]
+    fn replacement_timeout_survives_invalidation_until_a_new_review_starts() {
+        let mut state = ReviewLifecycle::default();
+        state.submit("a", 1).unwrap();
+        state.expire("a", true).unwrap();
+        assert!(!state.timeout_blocks_replacement());
+        state.replace_expired("a", 2).unwrap();
+        state.expire("a", false).unwrap();
+        assert!(state.timeout_blocks_replacement());
+        state.invalidate_head("b").unwrap();
+        assert!(state.timeout_blocks_replacement());
+        assert_eq!(
+            state.reassign_invalidated("a", 3),
+            Err(ReviewError::WrongCandidate)
+        );
+        state.reassign_invalidated("b", 3).unwrap();
+        assert!(!state.timeout_blocks_replacement());
+        assert_eq!(state.review_round(), 3);
     }
 
     #[test]

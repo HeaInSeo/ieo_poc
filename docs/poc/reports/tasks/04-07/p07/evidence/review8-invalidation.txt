@@ -1,0 +1,22 @@
+   Compiling ieo-coord v0.1.0 (/tmp/ieo-0407/crates/ieo-coord)
+    Finished `test` profile [unoptimized] target(s) in 0.98s
+     Running unittests src/lib.rs (/tmp/ieo-0407-local-target/debug/deps/ieo_coord-80131db9929d86e0)
+
+running 1 test
+test review_lifecycle::tests::replacement_timeout_survives_invalidation_until_a_new_review_starts ... FAILED
+
+failures:
+
+---- review_lifecycle::tests::replacement_timeout_survives_invalidation_until_a_new_review_starts stdout ----
+
+thread 'review_lifecycle::tests::replacement_timeout_survives_invalidation_until_a_new_review_starts' (154) panicked at crates/ieo-coord/src/review_lifecycle.rs:353:9:
+assertion failed: state.timeout_blocks_replacement()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    review_lifecycle::tests::replacement_timeout_survives_invalidation_until_a_new_review_starts
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ieo-coord --lib`

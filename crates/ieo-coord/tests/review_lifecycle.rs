@@ -489,6 +489,216 @@ fn p07_review_timeout_uses_current_takeover_and_first_action_across_restart() {
     }
 }
 
+// The deadline query takes max(recorded_at) over all previously opened reviews.
+fn age_all_reviews(e: &Env) {
+    e.db()
+        .batch_execute(
+            "ALTER TABLE review_transitions DISABLE TRIGGER review_transitions_append_only;
+         UPDATE review_transitions SET recorded_at=clock_timestamp() - interval '61 minutes';
+         ALTER TABLE review_transitions ENABLE TRIGGER review_transitions_append_only;",
+        )
+        .unwrap()
+}
+
+#[test]
+fn p07_g5_after_replacement_timeout_requires_a_new_candidate() {
+    check_timeout_and_ceiling(&[SHA1]);
+}
+
+#[test]
+fn p07_g5_after_replacement_timeout_also_respects_the_four_review_limit() {
+    check_timeout_and_ceiling(&[SHA1, SHA2, SHA3]);
+}
+
+// The last original reviewer and the sole replacement both expire without a
+// takeover. G5 will supersede the timeout notice in the client's verified view.
+fn check_timeout_and_ceiling(heads: &[&str]) {
+    let Some(mut e) = start() else { return };
+    let ceiling = heads.len() as u64;
+    ready_sprint(&e, ceiling);
+    let mut event = json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01",
+        "pull_request":7,"assignment_id":"G1"});
+    for (i, sha) in heads.iter().enumerate() {
+        for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+            let previous = if i == 0 {
+                json!(null)
+            } else {
+                json!({"assignment_id":id,"generation":i-1})
+            };
+            let issued = assign(&e, role, id, i as u64, "01-01", sha, previous);
+            assert_eq!(issued.0, 201, "{issued:?}");
+        }
+        event["event_id"] = json!(format!("head-{i}"));
+        event["head_sha"] = json!(sha);
+        event["generation"] = json!(i);
+        event["action"] = json!(if i == 0 { "submit" } else { "head_changed" });
+        let submit = e.post("assigner", REVIEW, &event);
+        assert_eq!(submit.0, 201, "{submit:?}");
+    }
+    let head = *heads.last().unwrap();
+    event["action"] = json!("timeout");
+    event["event_id"] = json!("expire-first");
+    age_all_reviews(&e);
+    let first = e.post("assigner", REVIEW, &event);
+    assert_eq!(first.0, 201, "{first:?}");
+    assert_eq!(first.1["replacement_candidate"], true);
+    assert_eq!(
+        assign(&e, "guardrail", "G2", 0, "01-01", head, json!(null)).0,
+        201
+    );
+    event["assignment_id"] = json!("G2");
+    event["generation"] = json!(0);
+    event["event_id"] = json!("expire-replacement");
+    age_all_reviews(&e);
+    let (status, timeout) = e.post("assigner", REVIEW, &event);
+    assert_eq!(status, 201, "{timeout}");
+    assert_eq!(timeout["phase"], "Blocked");
+    assert_eq!(timeout["replacement_candidate"], false);
+    e.reopen_server(None);
+    let excess = |e: &Env| assign(e, "guardrail", "G3", 0, "01-01", head, json!(null));
+    let (status, decision) = excess(&e);
+    assert_eq!(status, 202, "{decision}");
+    assert_eq!(decision["outcome"], "limit_reached");
+    assert_eq!(decision["attempts_issued"], ceiling + 1);
+    assert_eq!(decision["ceiling"], ceiling);
+    let id = decision["decision_event_id"].as_str().unwrap();
+    assert_ne!(timeout["decision_event_id"], id);
+    let before = e.counts();
+    e.reopen_server(None);
+    let (status, replay) = excess(&e);
+    assert_eq!((status, code(&replay)), (409, "LIMIT_REACHED".into()));
+    assert_eq!(e.counts(), before);
+    let (status, state) = e.get("alice", "/v0/sprints/POC-01/state");
+    assert_eq!(status, 200);
+    let notice = state["verified"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["task_id"] == "01-01")
+        .unwrap();
+    assert_eq!(notice["event_id"], id);
+    let queued: serde_json::Value = e
+        .db()
+        .query_one(
+            "SELECT ev.report FROM events ev JOIN outbox o USING(sprint_id,sprint_seq)
+         WHERE ev.event_id=$1 AND ev.scope_role='coordinator' AND ev.evidence_level='verified'
+           AND ev.report_type='decision_request' AND o.destination='client'",
+            &[&id],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(&queued, notice);
+    assert!(ieo_report::validate_report(notice).is_empty());
+
+    let revision = spec("repo-a", 6, ceiling + 1);
+    let registered = e.post_k(
+        "alice",
+        "/v0/sprints?mode=executable",
+        "reg-key-r6",
+        &revision,
+    );
+    assert_eq!(registered.0, 201, "{registered:?}");
+    let reviewed = e.post(
+        "bob",
+        "/v0/sprints/POC-01/revisions/6/semantic-review",
+        &json!({"decision":"passed","reason":"fixture","digest":revision["digest"]}),
+    );
+    assert_eq!(reviewed.0, 201, "{reviewed:?}");
+    let issue = |sha: &str| {
+        e.post(
+            "assigner",
+            "/v0/coordinator/assignments",
+            &json!({
+        "repo_id":"repo-a","role":"guardrail","assignment_id":"G3","generation":0,
+        "sprint_id":"POC-01","sprint_revision":6,"task_id":"01-01",
+        "target_sha":sha,"expected_current":null}),
+        )
+    };
+    let before = e.counts();
+    let (status, blocked) = issue(head);
+    assert_eq!(
+        (status, code(&blocked)),
+        (409, "OWNERSHIP_CONFLICT".into()),
+        "{blocked}"
+    );
+    assert_eq!(e.counts(), before);
+    let row = e
+        .db()
+        .query_one(
+            "SELECT issued, (SELECT count(*) FROM assignment_heads WHERE role='guardrail'),
+            (SELECT count(*) FROM review_transitions WHERE request->>'action'='replace'),
+            (SELECT count(*) FROM events WHERE event_id=$1),
+            (SELECT count(*) FROM assignments WHERE assignment_id='G3')
+         FROM task_attempts WHERE role='guardrail'",
+            &[&id],
+        )
+        .unwrap();
+    assert_eq!(
+        (0..5).map(|i| row.get::<_, i64>(i)).collect::<Vec<_>>(),
+        [ceiling as i64 + 1, 0, 1, 1, 0]
+    );
+    println!(
+        "P07 R8 ceiling={ceiling} expired=2 active=0 replacements=1 G5=202 replay=409 event={id} outbox=1 raised_same={status} options={} resume={}",
+        notice["decision"]["options"], notice["resume_condition"]
+    );
+
+    // An increased ceiling alone is insufficient even for a different SHA.
+    let next = "4444444444444444444444444444444444444444";
+    let dev = e.post(
+        "assigner",
+        "/v0/coordinator/assignments",
+        &json!({
+        "repo_id":"repo-a","role":"development","assignment_id":"D1","generation":ceiling,
+        "sprint_id":"POC-01","sprint_revision":6,"task_id":"01-01","target_sha":next,
+        "expected_current":{"assignment_id":"D1","generation":ceiling-1}}),
+    );
+    assert_eq!(dev.0, 201, "{dev:?}");
+    assert_eq!(issue(next).0, 409);
+    event["action"] = json!("invalidate");
+    event["head_sha"] = json!(next);
+    event["event_id"] = json!("changed");
+    let invalidated = e.post("assigner", REVIEW, &event);
+    assert_eq!(invalidated.0, 201, "{invalidated:?}");
+    assert_eq!(issue(head).0, 409);
+    let new = issue(next);
+    assert_eq!(new.0, if ceiling == 1 { 201 } else { 409 }, "{new:?}");
+    println!(
+        "P07 R8 new_before_invalidation=409 old_after_invalidation=409 new_after_invalidation={}",
+        new.0
+    );
+
+    assert_eq!(notice["decision"]["question"], notice["body"]["question"]);
+    assert_eq!(notice["decision"]["default_action"], "정지 유지");
+    let options = notice["body"]["options"].as_array().unwrap();
+    assert_eq!(options.len(), 2);
+    for (i, opt) in options.iter().enumerate() {
+        let text = format!(
+            "{}: {}",
+            opt["label"].as_str().unwrap(),
+            opt["impact"].as_str().unwrap()
+        );
+        assert_eq!(notice["decision"]["options"][i], text);
+        assert!(
+            !text.contains("상한 변경 후 재개") && !text.contains("유지된다"),
+            "{text}"
+        );
+    }
+    let stop = options[0]["impact"].as_str().unwrap();
+    assert!(
+        stop.contains("회수") && stop.contains("동일 후보"),
+        "{stop}"
+    );
+    for msg in [&options[1]["impact"], &notice["resume_condition"]] {
+        let s = msg.as_str().unwrap();
+        for term in ["상한", "동일 후보", "개발 head", "무효화", "예산"] {
+            assert!(s.contains(term), "{s}");
+        }
+        if ceiling == 3 {
+            assert!(s.contains("검토 정책") && s.contains("별도 승인"), "{s}");
+        }
+    }
+}
+
 #[test]
 fn timeout_fences_the_old_assignment_and_replacement_is_spent_once() {
     let Some(mut e) = start() else { return };
@@ -509,16 +719,7 @@ fn timeout_fences_the_old_assignment_and_replacement_is_spent_once() {
     event["action"] = json!("timeout");
     assert_eq!(e.post("assigner", path, &event).0, 409);
 
-    let age = |e: &Env| {
-        e.db()
-            .batch_execute(
-                "ALTER TABLE review_transitions DISABLE TRIGGER review_transitions_append_only;
-         UPDATE review_transitions SET recorded_at=clock_timestamp() - interval '61 minutes';
-         ALTER TABLE review_transitions ENABLE TRIGGER review_transitions_append_only;",
-            )
-            .unwrap()
-    };
-    age(&e);
+    age_all_reviews(&e);
     let (status, timed_out) = e.post("assigner", path, &event);
     assert_eq!(status, 201, "{timed_out}");
     assert_eq!(timed_out["replacement_candidate"], true);
@@ -569,7 +770,7 @@ fn timeout_fences_the_old_assignment_and_replacement_is_spent_once() {
     let (status, replaced) = e.post("assigner", path, &event);
     assert_eq!(status, 409, "{replaced}");
     assert_eq!(replaced["code"], "REVIEW_REPLACEMENT_REQUIRES_ASSIGNMENT");
-    age(&e);
+    age_all_reviews(&e);
     event["event_id"] = json!("timeout-2");
     event["action"] = json!("timeout");
     let (status, blocked) = e.post("assigner", path, &event);
@@ -705,7 +906,7 @@ fn timeout_fences_the_old_assignment_and_replacement_is_spent_once() {
     assert_eq!(new_review["phase"], "Pending");
     assert_eq!(new_review["unauthorized_head_change"], true);
     println!("P07 consecutive heads A,B refused C assigned unauthorized=true");
-    age(&e);
+    age_all_reviews(&e);
     event["event_id"] = json!("new-head-timeout");
     event["action"] = json!("timeout");
     let (status, timed_out) = e.post("assigner", path, &event);

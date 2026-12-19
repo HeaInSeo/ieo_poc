@@ -3300,9 +3300,42 @@ fn limit_decision_request(
     r["phase"] = json!("교정");
     // Raising the sprint ceiling never resets the independent review
     // lineage. Read it under the assignment scope lock before advising a user.
-    if let Some(limit) = crate::review_store::load(tx, repo, sprint_id, task_id)?
-        .and_then(|state| state.exhausted_review_limit())
+    let review = crate::review_store::load(tx, repo, sprint_id, task_id)?;
+    let limit = review
+        .as_ref()
+        .and_then(|state| state.exhausted_review_limit());
+    // G5 supersedes the timeout report in the latest verified view. Preserve
+    // the revocation even when the independent review cap was also reached.
+    if review
+        .as_ref()
+        .is_some_and(|state| state.timeout_blocks_replacement())
     {
+        let mut resume = String::from(
+            "명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다.",
+        );
+        if let Some(n) = limit {
+            resume.push_str(&format!(
+                " 독립 검토 {n}회 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다."
+            ));
+        }
+        r["resume_condition"] = json!(resume);
+        return decision_report(
+            r,
+            task_id,
+            format!(
+                "{task_id}의 {role} 누적 배정 한도(교정 {ceiling}회)에 도달했고 독립 검토가 만료됐다. 정지를 유지할까?"
+            ),
+            [
+                (
+                    "정지 유지",
+                    "만료된 검토 배정의 권한을 이미 회수했다. 동일 후보에 대체 검토자를 추가 배정하지 않는다.",
+                ),
+                ("새 후보의 검토 조건 재확인", &resume),
+            ],
+            "명세 상한 변경으로 회수된 검토 권한을 복원하거나 동일 후보에 추가 검토를 허용할 수 없다.",
+        );
+    }
+    if let Some(limit) = limit {
         r["resume_condition"] = json!(
             "명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
         );
