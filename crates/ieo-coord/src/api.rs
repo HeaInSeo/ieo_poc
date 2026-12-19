@@ -3108,9 +3108,6 @@ pub(crate) fn issue_assignment(
     if !unmet.is_empty() {
         return Err(rejected(409, unmet));
     }
-    if role == "guardrail" {
-        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha, &aid)?;
-    }
     // G4/G5: cumulative attempts per (sprint, task, role)
     let attempts = tx.query_opt(
         "SELECT issued FROM task_attempts WHERE sprint_id = $1 AND task_id = $2 AND role = $3",
@@ -3186,6 +3183,11 @@ pub(crate) fn issue_assignment(
             json!({"outcome": "limit_reached", "decision_event_id": decision["event_id"],
                               "attempts_issued": issued, "ceiling": ceiling}),
         );
+    }
+    // Ownership CAS and prerequisites already passed. A review phase can veto
+    // issuance, but must not suppress G5's one-time decision on exhaustion.
+    if role == "guardrail" {
+        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha, &aid)?;
     }
     let eligible_at = if guardrail_actor.is_none() {
         Some(

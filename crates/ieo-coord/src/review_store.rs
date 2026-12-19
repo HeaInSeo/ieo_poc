@@ -229,6 +229,12 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     }
     lock(tx, &format!("scope:{repo}:development"))?;
     lock(tx, &format!("scope:{repo}:guardrail"))?;
+    if action == "timeout" {
+        // Keep the activity sample and the pending check on the same set of
+        // Guardrail requests/results, including a concurrently resolved no-call.
+        // Take the record_request/record_result lock before the assignment row.
+        lock(tx, &format!("delivery:{repo}:guardrail"))?;
+    }
     if matches!(action, "timeout" | "invalidate") {
         // Use the same row-before-evidence order as the final delivery fence.
         tx.query_opt(
@@ -571,6 +577,7 @@ pub(crate) fn check_assignment(
             | ReviewPhase::Blocked
             | ReviewPhase::Pending
             | ReviewPhase::Correction
+            | ReviewPhase::Approved
     ) {
         lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
         if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?

@@ -214,93 +214,102 @@ fn age_pending_review(e: &Env, seconds: i64) {
     tx.commit().unwrap();
 }
 
+fn seed_review_activity(e: &Env, second: Option<&str>) -> serde_json::Value {
+    let path = "/v0/coordinator/review-transitions";
+    let spec = ready_sprint(e, 3);
+    assert_eq!(
+        assign(e, "development", "D1", 0, "01-01", SHA1, json!(null)).0,
+        201
+    );
+    assert_eq!(
+        assign(e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
+        201
+    );
+    let mut event = json!({"event_id":"activity-submit","repo_id":"repo-a","sprint_id":"POC-01",
+        "task_id":"01-01","pull_request":7,"head_sha":SHA1,"assignment_id":"G1","generation":0,"action":"submit"});
+    assert_eq!(e.post("assigner", path, &event).0, 201);
+    event["event_id"] = json!("expire-g1");
+    event["action"] = json!("timeout");
+    // Inject admission, then use the actual authenticated supervisor endpoints.
+    // Only the first attempt has acted in the concurrent result fixture.
+    for seq in [1, 3] {
+        let attempt = format!("attempt-G1-{seq}");
+        let delivery = format!("D-t-repo-a-guardrail-G1-0-{seq}");
+        let raw = checkpoint(
+            seq,
+            0,
+            spec["digest"].as_str().unwrap(),
+            json!({
+                "role":"guardrail","phase":"takeover","assignment_id":"G1","session_id":"review-session",
+                "attempt_id":attempt,"delivery_id":delivery
+            }),
+        );
+        // Use distinct request, delivery and attempt IDs even on the shared session.
+        assert_eq!(e.db().execute(
+            "INSERT INTO role_deliveries (delivery_id,repo_id,role,request_id,body,assignment_id,
+                 generation,attempt_id,session_id,logical_name,coordinator_record,target_sha,requested_by)
+             SELECT $1,repo_id,role,$2,'{}',assignment_id,generation,$3,$4,
+                    'review','{}',target_sha,'fixture' FROM assignments
+             WHERE assignment_id='G1' AND generation=0",
+            &[&delivery,&format!("request-G1-{seq}"),&attempt,&if seq==1 {"review-session"} else {"fallback-session"}],
+        ).unwrap(),1);
+        e.db()
+            .execute(
+                "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome,op)
+            VALUES ($1,1,'[]','accepted',$2)",
+                &[&delivery, &if seq == 1 { "start" } else { "reconnect" }],
+            )
+            .unwrap();
+        if seq == 3 && second == Some("Unclaimed") {
+            break;
+        }
+        let (status, body) = e.post(
+            "sup-gr-a",
+            "/v0/repos/repo-a/roles/guardrail/checkpoints",
+            &json!({"seq":seq,"checkpoint_json":raw}),
+        );
+        assert_eq!(status, 201, "{body}");
+        if seq == 3 && second == Some("Claimed") {
+            break;
+        }
+        let first = json!({"assignment_id":"G1","generation":0,"attempt_id":attempt,
+            "session_id":"review-session","event_offset":seq,"kind":"tool_use","observed_at":"2026-12-14T00:00:01Z"});
+        let (status, body) = e.post(
+            "sup-gr-a",
+            "/v0/repos/repo-a/roles/guardrail/first-actions",
+            &first,
+        );
+        assert_eq!(status, 201, "{body}");
+        if second.is_none() {
+            break;
+        }
+        if seq == 1 {
+            let closed = checkpoint(
+                2,
+                0,
+                spec["digest"].as_str().unwrap(),
+                json!({
+                    "role":"guardrail","assignment_id":"G1","session_id":"review-session",
+                    "delivery_id":delivery, "attempt_id":attempt
+                }),
+            );
+            let (status, body) = e.post(
+                "sup-gr-a",
+                "/v0/repos/repo-a/roles/guardrail/checkpoints",
+                &json!({"seq":2,"checkpoint_json":closed}),
+            );
+            assert_eq!(status, 201, "{body}");
+        }
+    }
+    event
+}
+
 #[test]
 fn p07_review_timeout_uses_current_takeover_and_first_action_across_restart() {
     let path = "/v0/coordinator/review-transitions";
     for expected in ["Claimed", "InProgress", "Unclaimed"] {
         let Some(mut e) = start() else { return };
-        let spec = ready_sprint(&e, 3);
-        assert_eq!(
-            assign(&e, "development", "D1", 0, "01-01", SHA1, json!(null)).0,
-            201
-        );
-        assert_eq!(
-            assign(&e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
-            201
-        );
-        let mut event = json!({"event_id":"activity-submit","repo_id":"repo-a","sprint_id":"POC-01",
-            "task_id":"01-01","pull_request":7,"head_sha":SHA1,"assignment_id":"G1","generation":0,"action":"submit"});
-        assert_eq!(e.post("assigner", path, &event).0, 201);
-        event["event_id"] = json!("expire-g1");
-        event["action"] = json!("timeout");
-        // Inject admission, then use the actual authenticated supervisor endpoints.
-        // Attempt 1 always acted, but must never supply evidence for attempt 2.
-        for seq in [1, 3] {
-            let attempt = format!("attempt-G1-{seq}");
-            let delivery = format!("D-t-repo-a-guardrail-G1-0-{seq}");
-            let raw = checkpoint(
-                seq,
-                0,
-                spec["digest"].as_str().unwrap(),
-                json!({
-                    "role":"guardrail","phase":"takeover","assignment_id":"G1","session_id":"review-session",
-                    "attempt_id":attempt,"delivery_id":delivery
-                }),
-            );
-            // Use distinct request, delivery and attempt IDs even on the shared session.
-            assert_eq!(e.db().execute(
-                "INSERT INTO role_deliveries (delivery_id,repo_id,role,request_id,body,assignment_id,
-                     generation,attempt_id,session_id,logical_name,coordinator_record,target_sha,requested_by)
-                 SELECT $1,repo_id,role,$2,'{}',assignment_id,generation,$3,$4,
-                        'review','{}',target_sha,'fixture' FROM assignments
-                 WHERE assignment_id='G1' AND generation=0",
-                &[&delivery,&format!("request-G1-{seq}"),&attempt,&if seq==1 {"review-session"} else {"fallback-session"}],
-            ).unwrap(),1);
-            e.db()
-                .execute(
-                    "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome,op)
-                VALUES ($1,1,'[]','accepted',$2)",
-                    &[&delivery, &if seq == 1 { "start" } else { "reconnect" }],
-                )
-                .unwrap();
-            if seq == 3 && expected == "Unclaimed" {
-                break;
-            }
-            let (status, body) = e.post(
-                "sup-gr-a",
-                "/v0/repos/repo-a/roles/guardrail/checkpoints",
-                &json!({"seq":seq,"checkpoint_json":raw}),
-            );
-            assert_eq!(status, 201, "{body}");
-            if seq == 3 && expected == "Claimed" {
-                break;
-            }
-            let first = json!({"assignment_id":"G1","generation":0,"attempt_id":attempt,
-                "session_id":"review-session","event_offset":seq,"kind":"tool_use","observed_at":"2026-12-14T00:00:01Z"});
-            let (status, body) = e.post(
-                "sup-gr-a",
-                "/v0/repos/repo-a/roles/guardrail/first-actions",
-                &first,
-            );
-            assert_eq!(status, 201, "{body}");
-            if seq == 1 {
-                let closed = checkpoint(
-                    2,
-                    0,
-                    spec["digest"].as_str().unwrap(),
-                    json!({
-                        "role":"guardrail","assignment_id":"G1","session_id":"review-session",
-                        "delivery_id":delivery, "attempt_id":attempt
-                    }),
-                );
-                let (status, body) = e.post(
-                    "sup-gr-a",
-                    "/v0/repos/repo-a/roles/guardrail/checkpoints",
-                    &json!({"seq":2,"checkpoint_json":closed}),
-                );
-                assert_eq!(status, 201, "{body}");
-            }
-        }
+        let mut event = seed_review_activity(&e, Some(expected));
         // Leave slack for slow runners. Exact seconds are tested in review_lifecycle::tests.
         for (age, warning) in [(1700, false), (1800, true), (3500, true)] {
             age_pending_review(&e, age);
@@ -2090,5 +2099,198 @@ fn p07_review_revisions_are_local_to_the_candidate_and_generation() {
         println!(
             "P07 verdict={verdict} same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200"
         );
+    }
+}
+
+#[test]
+fn p07_fourth_rejection_records_one_limit_decision() {
+    let Some(mut e) = start() else { return };
+    ready_sprint(&e, 3);
+    let path = "/v0/coordinator/review-transitions";
+    for (i, sha) in [SHA1, SHA2, SHA3, "4444444444444444444444444444444444444444"]
+        .into_iter()
+        .enumerate()
+    {
+        let i = i as u64;
+        for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+            let prev = if i == 0 {
+                json!(null)
+            } else {
+                json!({"assignment_id":id,"generation":i-1})
+            };
+            let issued = assign(&e, role, id, i, "01-01", sha, prev);
+            assert_eq!(issued.0, 201, "{issued:?}");
+        }
+        let mut event = json!({"event_id":format!("submit-{i}"),"repo_id":"repo-a","sprint_id":"POC-01",
+            "task_id":"01-01","pull_request":7,"head_sha":sha,"assignment_id":"G1","generation":i,"action":"submit"});
+        let submit = e.post("assigner", path, &event);
+        assert_eq!(submit.0, 201, "{submit:?}");
+        let rid = format!("findings-{i}");
+        let mut rejection = report("guardrail", &rid, "G1", i, "01-01", sha);
+        rejection["body"]["verdict"] = json!("reject");
+        rejection["body"]["findings"] = json!([{"finding_id":"F1","violated_condition":"fixture",
+            "reproduction":{"command":"fixture","input":"fixture"},"expected":"yes","actual":"no",
+            "severity":"P2","confidence":"reproduced","original_log_ref":"logs/1.txt"}]);
+        let submitted = e.post("gr-a", "/v0/agent/reports", &rejection);
+        assert_eq!(submitted.0, 202, "{submitted:?}");
+        event["event_id"] = json!(format!("reject-{i}"));
+        event["action"] = json!("reject");
+        event["report_id"] = json!(rid);
+        event["report_revision"] = json!(1);
+        let rejected = e.post("assigner", path, &event);
+        assert_eq!(
+            rejected.1["phase"],
+            if i == 3 { "Blocked" } else { "Correction" },
+            "{rejected:?}"
+        );
+    }
+    let excess = |e: &Env, prev: u64| {
+        assign(
+            e,
+            "guardrail",
+            "G1",
+            4,
+            "01-01",
+            "5555555555555555555555555555555555555555",
+            json!({"assignment_id":"G1","generation":prev}),
+        )
+    };
+    let before = e.counts();
+    assert_eq!(excess(&e, 2).0, 409);
+    assert_eq!(e.counts(), before);
+    let (status, decision) = excess(&e, 3);
+    assert_eq!(status, 202, "{decision}");
+    assert_eq!(decision["outcome"], "limit_reached");
+    assert_eq!(decision["attempts_issued"], 4);
+    assert_eq!(decision["ceiling"], 3);
+    let after = e.counts();
+    e.reopen_server(None);
+    let (status, again) = excess(&e, 3);
+    assert_eq!((status, code(&again)), (409, "LIMIT_REACHED".into()));
+    assert_eq!(after, e.counts());
+    let id = decision["decision_event_id"].as_str().unwrap();
+    let row=e.db().query_one(
+        "SELECT (SELECT count(*) FROM events ev JOIN outbox o USING(sprint_id,sprint_seq)
+                    WHERE ev.event_id=$1 AND ev.scope_role='coordinator' AND ev.evidence_level='verified'
+                    AND ev.report_type='decision_request' AND o.destination='client'),
+                (SELECT count(*) FROM assignments WHERE role='guardrail'),
+                (SELECT count(*) FROM assignment_heads WHERE role='guardrail' AND assignment_id='G1' AND generation=3),
+                (SELECT issued FROM task_attempts WHERE role='guardrail' AND limit_reached AND reached_ceiling=3)",
+        &[&id]).unwrap();
+    assert_eq!(
+        (0..4).map(|i| row.get::<_, i64>(i)).collect::<Vec<_>>(),
+        [1, 4, 1, 4]
+    );
+    let (_, state) = e.get("alice", "/v0/sprints/POC-01/state");
+    assert_eq!(
+        state["verified"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["report_type"] == "decision_request" && r["event_id"] == id)
+            .count(),
+        1
+    );
+    println!(
+        "P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3"
+    );
+}
+
+// Hold the same transaction lock as delivery::record_result. The view in this
+// disposable DB puts a second barrier *inside* the first statement's snapshot.
+// A reader lacking the result lock will reach this barrier and see stale D2.
+fn commit_during_timeout(e: &Env, event: &serde_json::Value) -> (u16, serde_json::Value) {
+    use std::time::{Duration, Instant};
+    let mut writer = e.db();
+    writer
+        .batch_execute(
+            "ALTER TABLE role_deliveries RENAME TO fixture_deliveries;
+         CREATE FUNCTION fixture_gate() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$
+           BEGIN PERFORM pg_advisory_xact_lock(40703); RETURN true; END $$;
+         CREATE VIEW role_deliveries AS SELECT * FROM fixture_deliveries WHERE fixture_gate();",
+        )
+        .unwrap();
+    writer
+        .batch_execute(
+            "BEGIN;
+         SELECT pg_advisory_xact_lock(hashtextextended('delivery:repo-a:guardrail',0));
+         SELECT pg_advisory_xact_lock(40703);",
+        )
+        .unwrap();
+    writer.batch_execute(NOT_CALLED).unwrap();
+    let released = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut blocked = false;
+        while Instant::now() < until {
+            if let Some(row) = writer.query_opt(
+                "SELECT CASE WHEN classid=0 AND objid=40703 THEN 'activity_snapshot'
+                      ELSE 'delivery_lock' END FROM pg_locks
+                 WHERE locktype='advisory' AND NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))",
+                &[],
+            ).unwrap() {
+                println!("P07 concurrent_wait={}", row.get::<_, &str>(0));
+                blocked = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        writer.batch_execute("COMMIT").unwrap();
+        blocked
+    });
+    let expiry = e.post("assigner", "/v0/coordinator/review-transitions", event);
+    assert!(
+        released.join().unwrap(),
+        "timeout never reached either barrier"
+    );
+    e.db()
+        .batch_execute(
+            "DROP VIEW role_deliveries;
+        ALTER TABLE fixture_deliveries RENAME TO role_deliveries; DROP FUNCTION fixture_gate()",
+        )
+        .unwrap();
+    expiry
+}
+
+const NOT_CALLED: &str = "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome)
+    VALUES ('D-second',1,'[]','not_called')";
+
+#[test]
+fn p07_timeout_serializes_delivery_result_and_activity() {
+    let path = "/v0/coordinator/review-transitions";
+    for order in ["before", "after", "concurrent"] {
+        let Some(mut e) = start() else { return };
+        let event = seed_review_activity(&e, None);
+        age_pending_review(&e, 3600);
+        assert_eq!(e.db().execute(
+            "INSERT INTO role_deliveries (delivery_id,repo_id,role,request_id,body,assignment_id,
+             generation,attempt_id,session_id,logical_name,coordinator_record,target_sha,requested_by)
+             SELECT 'D-second',repo_id,role,'request-second','{}',assignment_id,generation,'attempt-second',
+             session_id,logical_name,coordinator_record,target_sha,requested_by FROM role_deliveries WHERE role='guardrail'",
+            &[]).unwrap(),1);
+        let (status, expired) = if order == "concurrent" {
+            commit_during_timeout(&e, &event)
+        } else {
+            if order == "after" {
+                let before = e.counts();
+                let (status, held) = e.post("assigner", path, &event);
+                assert_eq!(status, 409, "{held}");
+                assert_eq!(held["code"], "REVIEW_RECONCILIATION_REQUIRED");
+                assert_eq!(before, e.counts());
+            }
+            e.db().batch_execute(NOT_CALLED).unwrap();
+            e.post("assigner", path, &event)
+        };
+        assert_eq!(status, 201, "{expired}");
+        assert_eq!(
+            expired["review_activity"], "InProgress",
+            "order={order} {expired}"
+        );
+        assert_eq!(expired["replacement_candidate"], true);
+        e.reopen_server(None);
+        assert_eq!(e.post("assigner", path, &event), (200, expired));
+        let row=e.db().query_one("SELECT (SELECT count(*) FROM review_transitions WHERE request->>'action'='timeout'),
+            (SELECT count(*) FROM assignment_heads WHERE role='guardrail')",&[]).unwrap();
+        assert_eq!((row.get::<_, i64>(0), row.get::<_, i64>(1)), (1, 0));
+        println!("P07 D2_not_called={order} activity=InProgress timeout=1 revoked=1 replay=200");
     }
 }

@@ -1437,20 +1437,38 @@ fn replacement(
     assert_eq!(first.1["result"]["outcome"], "accepted", "{first:?}");
     observed("original");
     assert_eq!(cp()["phase"], "after_run");
-    if matches!(phase, "corrected" | "corrected_timeout") {
-        // Correct a rejected candidate with its real previous checkpoint still in place.
-        let mut rejection = common::report("guardrail", "first-reject", "G1", 0, "01-01", SHA1);
-        rejection["body"]["verdict"] = json!("reject");
-        rejection["body"]["findings"] = json!([{"finding_id":"F1","violated_condition":"fixture",
-            "reproduction":{"command":"fixture","input":"fixture"},"expected":"yes","actual":"no",
-            "severity":"P2","confidence":"reproduced","original_log_ref":"logs/1.txt"}]);
-        assert_eq!(post("gr", "/v0/agent/reports", None, &rejection).0, 202);
-        let mut reject = event.clone();
-        reject["action"] = json!("reject");
-        reject["event_id"] = json!("reject-original");
-        reject["report_id"] = json!("first-reject");
-        reject["report_revision"] = json!(1);
-        assert_eq!(transition(&reject).1["phase"], "Correction");
+    let after_approval = matches!(phase, "approved_change" | "approved_change_timeout");
+    if after_approval || matches!(phase, "corrected" | "corrected_timeout") {
+        // Keep the previous real checkpoint. Change the development head and
+        // request the next assignment BEFORE recording the change in review.
+        let mut report = common::report("guardrail", "first-review", "G1", 0, "01-01", SHA1);
+        if !after_approval {
+            report["body"]["verdict"] = json!("reject");
+            report["body"]["findings"] = json!([{"finding_id":"F1","violated_condition":"fixture",
+                "reproduction":{"command":"fixture","input":"fixture"},"expected":"yes","actual":"no",
+                "severity":"P2","confidence":"reproduced","original_log_ref":"logs/1.txt"}]);
+        }
+        report["evidence"] = json!([
+            format!("ieo-delivery:{}", first.1["delivery_id"].as_str().unwrap()),
+            "ieo-attempt:original"
+        ]);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &report).0, 202);
+        let mut verdict = event.clone();
+        verdict["action"] = if after_approval {
+            json!("approve")
+        } else {
+            json!("reject")
+        };
+        verdict["event_id"] = json!("resolve-original");
+        verdict["report_id"] = json!("first-review");
+        verdict["report_revision"] = json!(1);
+        let resolved = transition(&verdict);
+        if after_approval {
+            assert_eq!(resolved.1["approved_head"], SHA1, "{resolved:?}");
+            event["action"] = json!("head_changed");
+        } else {
+            assert_eq!(resolved.1["phase"], "Correction");
+        }
         let issue = |role: &str, id: &str, generation: i64, expected: Value| {
             post(
                 "assigner",
@@ -1479,7 +1497,9 @@ fn replacement(
         event["head_sha"] = json!(common::SHA2);
         let submitted = transition(&event);
         assert_eq!(submitted.1["phase"], "Pending", "{submitted:?}");
-        let expired = phase == "corrected_timeout";
+        assert_eq!(submitted.1["unauthorized_head_change"], after_approval);
+        assert_eq!(submitted.1["approved_head"], Value::Null);
+        let expired = matches!(phase, "corrected_timeout" | "approved_change_timeout");
         let generation = if expired {
             let mut hold = request("hold", 1);
             hold["new_session"] = json!(false);
@@ -1531,7 +1551,14 @@ fn replacement(
         event["report_id"] = json!("correction-verdict");
         event["report_revision"] = json!(1);
         let approved = transition(&event);
-        assert_eq!(approved.1["approved_head"], common::SHA2, "{approved:?}");
+        assert_eq!(approved.1["phase"], "Approved", "{approved:?}");
+        assert_eq!(approved.1["unauthorized_head_change"], after_approval);
+        let merge_head = if after_approval {
+            Value::Null
+        } else {
+            json!(common::SHA2)
+        };
+        assert_eq!(approved.1["approved_head"], merge_head, "{approved:?}");
         coord.stop();
         coord.start();
         assert_eq!(
@@ -1551,7 +1578,7 @@ fn replacement(
             [generation + 1, 2, 2, i64::from(expired)]
         );
         println!(
-            "P07 {phase} foreign_id=409 original=G1/0 corrected=G1/{generation} corrected_takeovers=1 corrected_actions=1 approval=current"
+            "P07 {phase} foreign_id=409 original=G1/0 corrected=G1/{generation} corrected_takeovers=1 corrected_actions=1 merge_head={merge_head}"
         );
         return;
     }
@@ -1706,6 +1733,13 @@ fn replacement(
     println!(
         "P07 previous={phase} G1/0->G1/1 hold=not_called decision={decision} start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1"
     );
+}
+
+#[test]
+fn p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage() {
+    for case in ["approved_change", "approved_change_timeout"] {
+        e2e("http", false, Some(case));
+    }
 }
 
 #[test]
