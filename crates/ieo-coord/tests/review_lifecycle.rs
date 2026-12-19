@@ -2191,6 +2191,80 @@ fn p07_fourth_rejection_records_one_limit_decision() {
             .count(),
         1
     );
+    // A higher executable ceiling cannot grant a fifth review. Check the
+    // client-facing advice against the actual result after a revision change.
+    let notice = state["verified"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["event_id"] == id)
+        .unwrap();
+    let revision = spec("repo-a", 6, 4);
+    let registered = e.post_k(
+        "alice",
+        "/v0/sprints?mode=executable",
+        "reg-key-r6",
+        &revision,
+    );
+    assert_eq!(registered.0, 201, "{registered:?}");
+    let reviewed = e.post(
+        "bob",
+        "/v0/sprints/POC-01/revisions/6/semantic-review",
+        &json!({"decision":"passed","reason":"fixture","digest":revision["digest"]}),
+    );
+    assert_eq!(reviewed.0, 201, "{reviewed:?}");
+    let before = e.counts();
+    let (status, blocked) = e.post(
+        "assigner",
+        "/v0/coordinator/assignments",
+        &json!({
+            "repo_id":"repo-a", "role":"guardrail","assignment_id":"G1","generation":4,
+            "sprint_id":"POC-01","sprint_revision":6,"task_id":"01-01",
+            "target_sha":"5555555555555555555555555555555555555555",
+            "expected_current":{"assignment_id":"G1","generation":3}
+        }),
+    );
+    assert_eq!(
+        (status, code(&blocked)),
+        (409, "OWNERSHIP_CONFLICT".into()),
+        "{blocked}"
+    );
+    assert_eq!(before, e.counts());
+    let queued: serde_json::Value = e
+        .db()
+        .query_one(
+            "SELECT ev.report FROM events ev JOIN outbox o USING (sprint_id,sprint_seq)
+             WHERE ev.event_id=$1 AND o.destination='client'",
+            &[&id],
+        )
+        .unwrap()
+        .get(0);
+    assert_eq!(&queued, notice);
+    assert!(ieo_report::validate_report(notice).is_empty());
+    assert_eq!(notice["decision"]["default_action"], "정지 유지");
+    println!(
+        "P07 G5 revised_ceiling=4 issuance={status} option={} resume={}",
+        notice["body"]["options"][1]["label"], notice["resume_condition"]
+    );
+    for obj in [&notice["decision"], &notice["body"]] {
+        let options = obj["options"].to_string();
+        assert!(!options.contains("상한 변경 후 재개"), "{options}");
+        assert!(
+            options.contains("검토 정책") && options.contains("별도 승인"),
+            "{options}"
+        );
+        assert_eq!(obj["question"], notice["decision"]["question"]);
+        let question = obj["question"].as_str().unwrap();
+        assert!(
+            question.contains("교정 3회") && question.contains("검토 4회"),
+            "{question}"
+        );
+    }
+    let resume = notice["resume_condition"].as_str().unwrap();
+    assert!(
+        resume.contains("명세") && resume.contains("검토 정책") && resume.contains("별도 승인"),
+        "{resume}"
+    );
     println!(
         "P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3"
     );

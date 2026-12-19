@@ -108,34 +108,54 @@ impl Drop for Coord {
 
 /// The role service behind an HTTP port.
 struct Role {
-    _svc: Arc<Mutex<Arc<Service>>>,
+    svc: Arc<Service>,
+    pause_status: Arc<Mutex<Option<std::sync::mpsc::Sender<tiny_http::Request>>>>,
     port: u16,
 }
 
 impl Role {
     fn new(cfg: Config) -> Role {
-        let svc = Arc::new(Mutex::new(Arc::new(Service::new(cfg))));
+        let svc = Arc::new(Service::new(cfg));
+        let pause_status = Arc::new(Mutex::new(
+            None::<std::sync::mpsc::Sender<tiny_http::Request>>,
+        ));
+        let gate = Arc::clone(&pause_status);
         let server = tiny_http::Server::http("127.0.0.1:0").expect("bind");
         let port = server.server_addr().to_ip().expect("ip").port();
         let h = Arc::clone(&svc);
         std::thread::spawn(move || {
-            for mut req in server.incoming_requests() {
-                let bearer = req
-                    .headers()
-                    .iter()
-                    .find(|x| x.field.equiv("Authorization"))
-                    .and_then(|x| x.value.as_str().strip_prefix("Bearer ").map(str::to_string));
-                let mut body = Vec::new();
-                let _ = req.as_reader().read_to_end(&mut body);
-                let s = Arc::clone(&h.lock().expect("svc"));
-                let r = s.handle(req.method().as_str(), req.url(), bearer.as_deref(), &body);
-                let _ = req.respond(
-                    tiny_http::Response::from_data(serde_json::to_vec(&r.body).unwrap_or_default())
-                        .with_status_code(r.status),
-                );
+            for req in server.incoming_requests() {
+                // Hand only the selected GET to the test thread. The same
+                // supervisor serves every other request in the meantime.
+                if req.url() == "/v0/role/status"
+                    && req.method() == &tiny_http::Method::Get
+                    && let Some(held) = gate.lock().unwrap().take()
+                {
+                    held.send(req).expect("status receiver");
+                    continue;
+                }
+                Self::respond(&h, req);
             }
         });
-        Role { _svc: svc, port }
+        Role {
+            svc,
+            pause_status,
+            port,
+        }
+    }
+    fn respond(s: &Arc<Service>, mut req: tiny_http::Request) {
+        let bearer = req
+            .headers()
+            .iter()
+            .find(|x| x.field.equiv("Authorization"))
+            .and_then(|x| x.value.as_str().strip_prefix("Bearer ").map(str::to_string));
+        let mut body = Vec::new();
+        let _ = req.as_reader().read_to_end(&mut body);
+        let r = s.handle(req.method().as_str(), req.url(), bearer.as_deref(), &body);
+        let _ = req.respond(
+            tiny_http::Response::from_data(serde_json::to_vec(&r.body).unwrap_or_default())
+                .with_status_code(r.status),
+        );
     }
     fn call(&self, method: &str, path: &str, body: &Value) -> (u16, Value) {
         http(self.port, Some(ADAPTER), None, method, path, Some(body)).expect("role answered")
@@ -191,6 +211,14 @@ act() {{ printf '{{"type":"assistant","message":{{"id":"m-%s-%s","content":[{{"t
 case "$prompt" in
   *NOACT*|*PRE*) ;;
   *TEXT*) printf '{{"type":"assistant","message":{{"id":"m-%s-%s","content":[{{"type":"text","text":"hello"}}],%s}}}}\n' "$sid" "$i" "$u";;
+  *WAITACT*)
+    n=0
+    until test -f "$f-release"; do
+      n=$((n+1))
+      test "$n" -lt 400 || exit 1
+      sleep 0.05
+    done
+    act;;
   *LATEACT*) sleep 2; act; sleep 2;;
   *) act;;
 esac
@@ -1415,6 +1443,135 @@ fn replacement(
         json!({"assignment_id":"G1","generation":generation,
         "attempt_id":name,"session_id":sid(name),"prompt":"synthetic review","new_session":true})
     };
+    if matches!(
+        phase,
+        "reverse_claimed" | "reverse_action" | "reverse_unclaimed"
+    ) {
+        let unclaimed = phase == "reverse_unclaimed";
+        let claimed = phase == "reverse_claimed";
+        let (tx, rx) = std::sync::mpsc::channel();
+        *guard.pause_status.lock().unwrap() = Some(tx);
+        let mut d1 = request("requested-first", 0);
+        let mut d2 = request("requested-second", 0);
+        if claimed {
+            d1["prompt"] = json!("WAITACT");
+        } else if !unclaimed {
+            d2["prompt"] = json!("NOACT");
+        }
+        let operator = tok("operator");
+        let pending = std::thread::spawn(move || {
+            http(
+                port,
+                Some(&operator),
+                Some("p07-request-first"),
+                "POST",
+                "/v0/repos/repo-a/roles/guardrail/deliveries",
+                Some(&d1),
+            )
+            .expect("D1 response")
+        });
+        let paused = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("D1 status after commit");
+        assert_eq!(
+            db().query_one(
+                "SELECT attempt_id FROM role_deliveries WHERE role='guardrail'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, String>(0),
+            "requested-first"
+        );
+        let second = deliver("p07-request-second", &d2);
+        assert_eq!(second.1["result"]["outcome"], "accepted", "{second:?}");
+        observed("requested-second");
+        assert_eq!(cp()["phase"], "after_run");
+        if unclaimed {
+            // The supervisor accepts D1, but its asynchronous takeover fails.
+            db().batch_execute(
+                "CREATE FUNCTION refuse_takeover() RETURNS trigger LANGUAGE plpgsql AS
+                $$ BEGIN RAISE EXCEPTION 'fixture takeover refused'; END $$;
+                CREATE TRIGGER refuse_takeover BEFORE INSERT ON role_takeovers
+                FOR EACH ROW EXECUTE FUNCTION refuse_takeover();",
+            )
+            .unwrap();
+        }
+        Role::respond(&guard.svc, paused);
+        let first = pending.join().unwrap();
+        assert_eq!(first.1["result"]["outcome"], "accepted", "{first:?}");
+        let marker = dir.join(format!("cum-{}", sid("requested-first")));
+        if claimed {
+            let start = Instant::now();
+            while !marker.exists() {
+                assert!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "D1 did not start"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(cp()["phase"], "takeover");
+        } else if unclaimed {
+            assert_eq!(guard.wait("requested-first")["last"]["spawned"], false);
+            settled("requested-first");
+            assert!(!marker.exists());
+        } else {
+            observed("requested-first");
+        }
+        let rows = db()
+            .query(
+                "SELECT d.attempt_id,coalesce(t.seq,0),a.attempt_id IS NOT NULL FROM role_deliveries d
+            LEFT JOIN role_takeovers t USING(delivery_id)
+            LEFT JOIN role_first_actions a ON a.attempt_id=d.attempt_id AND a.current_assignment
+            WHERE d.role='guardrail' ORDER BY d.seq",
+                &[],
+            )
+            .unwrap();
+        let order: Vec<(String, i64, bool)> = rows
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (
+                    "requested-first".into(),
+                    if unclaimed { 0 } else { 3 },
+                    !claimed && !unclaimed
+                ),
+                ("requested-second".into(), 1, claimed || unclaimed)
+            ]
+        );
+        expire_review(&mut db());
+        event["event_id"] = json!("reverse-expiry");
+        event["action"] = json!("timeout");
+        let expiry = transition(&event);
+        if claimed {
+            std::fs::write(
+                dir.join(format!("cum-{}-release", sid("requested-first"))),
+                b"release",
+            )
+            .unwrap();
+            observed("requested-first");
+        }
+        assert_eq!(expiry.0, 201, "{expiry:?}");
+        assert_eq!(expiry.1["replacement_candidate"], true);
+        coord.stop();
+        coord.start();
+        assert_eq!(transition(&event), (200, expiry.1.clone()));
+        let expected = if unclaimed {
+            "Unclaimed"
+        } else if claimed {
+            "Claimed"
+        } else {
+            "InProgress"
+        };
+        println!(
+            "P07 requests=D1,D2 takeovers=D2@1,D1@{} current_action={} expiry={} replay=200",
+            order[0].1, order[0].2, expiry.1["review_activity"]
+        );
+        assert_eq!(expiry.1["review_activity"], expected, "{order:?}");
+        return;
+    }
     if matches!(phase, "takeover_first" | "revoke_first") {
         event["event_id"] = json!("expire");
         event["action"] = json!("timeout");
@@ -1733,6 +1890,21 @@ fn replacement(
     println!(
         "P07 previous={phase} G1/0->G1/1 hold=not_called decision={decision} start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1"
     );
+}
+
+#[test]
+fn p07_timeout_uses_takeover_order_claimed() {
+    e2e("http", false, Some("reverse_claimed"));
+}
+
+#[test]
+fn p07_timeout_uses_takeover_order_in_progress() {
+    e2e("http", false, Some("reverse_action"));
+}
+
+#[test]
+fn p07_timeout_uses_takeover_order_unclaimed() {
+    e2e("http", false, Some("reverse_unclaimed"));
 }
 
 #[test]

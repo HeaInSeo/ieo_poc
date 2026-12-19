@@ -147,6 +147,10 @@ impl ReviewLifecycle {
         self.reviews.into()
     }
 
+    pub(crate) fn exhausted_review_limit(&self) -> Option<u8> {
+        (self.reviews >= Self::REVIEW_LIMIT).then_some(Self::REVIEW_LIMIT)
+    }
+
     pub(crate) fn expire(&mut self, head: &str, can_replace: bool) -> Result<(), ReviewError> {
         if self.phase != ReviewPhase::Pending {
             return Err(ReviewError::WrongPhase);

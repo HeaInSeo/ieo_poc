@@ -3296,6 +3296,35 @@ fn limit_decision_request(
 ) -> Result<Value, Resp> {
     let at = now(tx)?;
     let mut r = base_report(spec, sprint_id, sprint_rev, task_id, repo, &at);
+    r["event_id"] = json!(format!("limit-{sprint_id}-{task_id}-{role}-c{ceiling}"));
+    r["phase"] = json!("교정");
+    // Raising the sprint ceiling never resets the independent review
+    // lineage. Read it under the assignment scope lock before advising a user.
+    if let Some(limit) = crate::review_store::load(tx, repo, sprint_id, task_id)?
+        .and_then(|state| state.exhausted_review_limit())
+    {
+        r["resume_condition"] = json!(
+            "명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
+        );
+        return decision_report(
+            r,
+            task_id,
+            format!(
+                "{task_id}의 {role} 누적 배정 한도(교정 {ceiling}회)와 독립 검토 {limit}회 한도에 모두 도달했다. 정지를 유지할까?"
+            ),
+            [
+                (
+                    "정지 유지",
+                    "현재 배정을 유지하고 추가 세대 발급을 보류한다.",
+                ),
+                (
+                    "검토 정책 재결정",
+                    "추가 검토에는 검토 정책 변경에 대한 별도 승인이 필요하다. 명세 상한만 올려도 검토 횟수는 초기화되지 않는다.",
+                ),
+            ],
+            "누적 배정 한도와 독립 검토 한도는 별개다. 결정 요청으로 새 권한을 부여하지 않는다.",
+        );
+    }
     let question = format!(
         "{task_id}의 {role} 시도가 누적 상한 {ceiling}회(교정)에 도달했다. 어떻게 진행할까?"
     );
@@ -3309,8 +3338,6 @@ fn limit_decision_request(
             "사용자가 새 상한을 승인해 새 명세 revision으로 등록하면 재개한다.",
         ),
     ];
-    r["event_id"] = json!(format!("limit-{sprint_id}-{task_id}-{role}-c{ceiling}"));
-    r["phase"] = json!("교정");
     decision_report(
         r,
         task_id,

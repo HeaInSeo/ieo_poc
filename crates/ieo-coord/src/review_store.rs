@@ -84,7 +84,10 @@ pub(crate) fn record(tx: &mut Transaction, who: &Caller, body: &[u8]) -> R {
 /// same attempt. Neither changes the deadline or grants approval. A refused
 /// delivery never started a new attempt. Reconnect resumes the takeover's
 /// actual session, which can differ from the delivery's fallback session.
-/// Unresolved sends still fence expiry.
+/// Unresolved sends still fence expiry. Actual takeovers are ordered by the
+/// supervisor's checkpoint sequence. The last admitted send may not have
+/// a takeover yet: do not credit it with an earlier attempt's work. For
+/// pre-admission records, retain request order only for that missing claim.
 fn review_activity(
     tx: &mut Transaction,
     repo: &str,
@@ -93,8 +96,12 @@ fn review_activity(
     head: &str,
 ) -> Result<ReviewActivity, crate::api::Resp> {
     let observed = tx.query_opt(
-        "SELECT t.delivery_id IS NOT NULL, a.attempt_id IS NOT NULL
+        "WITH attempts AS (
+         SELECT t.seq AS takeover_seq, a.attempt_id IS NOT NULL AS acted,
+                row_number() OVER (ORDER BY h.seq DESC NULLS LAST, d.seq DESC) AS admission_rank
          FROM role_deliveries d
+         LEFT JOIN history h ON h.action='guardrail.budget_admitted'
+           AND h.subject->>'delivery_id'=d.delivery_id
          LEFT JOIN role_takeovers t ON t.delivery_id=d.delivery_id
            AND t.repo_id=d.repo_id AND t.role=d.role
            AND t.assignment_id=d.assignment_id AND t.generation=d.generation
@@ -105,7 +112,10 @@ fn review_activity(
            AND d.generation=$3 AND d.target_sha=$4
            AND coalesce((SELECT outcome FROM role_delivery_results r WHERE r.delivery_id=d.delivery_id
                          ORDER BY n DESC LIMIT 1), 'unknown') IN ('accepted', 'unknown')
-         ORDER BY d.seq DESC LIMIT 1",
+         )
+         SELECT takeover_seq IS NOT NULL, acted FROM attempts
+         ORDER BY (admission_rank=1 AND takeover_seq IS NULL) DESC,
+                  takeover_seq DESC NULLS LAST LIMIT 1",
         &[&repo, &assignment, &generation, &head],
     )?;
     Ok(match observed {

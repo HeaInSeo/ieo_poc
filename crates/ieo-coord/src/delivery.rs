@@ -940,6 +940,17 @@ pub fn deliver(
     let lid = ledger_id.clone().unwrap_or_default();
     let st = run_tx(db, guard, &|tx| {
         crate::limits::settle(tx, repo, role, &aid, adm.records(), &lid, bounds().0)?;
+        if role == "guardrail" {
+            // Concurrent requests can reach the exclusive budget lock in
+            // reverse order. Preserve this order even if a later takeover
+            // never arrives. Admission alone is not proof of a send.
+            history(
+                tx,
+                &who.name,
+                "guardrail.budget_admitted",
+                &json!({"delivery_id": id}),
+            )?;
+        }
         ok(200, crate::limits::state(tx, &aid, generation, Some(&lid))?)
     })?;
     if st.status != 200 {
