@@ -2296,7 +2296,8 @@ fn sprint_state(tx: &mut Transaction, who: &Caller, id: &str) -> R {
                  FROM events e WHERE sprint_id = $1 AND evidence_level = 'claim'
                    AND (report_type<>'guardrail_review' OR EXISTS (
                      SELECT 1 FROM assignment_heads h WHERE h.repo_id=e.scope_repo AND h.role=e.scope_role
-                       AND h.assignment_id=e.assignment_id AND h.generation=e.generation))
+                       AND h.assignment_id=e.assignment_id AND h.generation=e.generation
+                       AND NOT review_head_departed(e.scope_repo,e.sprint_id,e.task_id)))
                  ORDER BY scope_repo,scope_role,assignment_id,generation,event_id,
                    CASE WHEN report_type='guardrail_review' THEN event_revision ELSE sprint_seq END DESC
                ) revisions WHERE disposition='current'
@@ -2533,6 +2534,19 @@ fn submit_report(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
         }
     }
     let sprint_id: String = a.get(0);
+    let disp = if disp == "current"
+        && body["report_type"] == "guardrail_review"
+        && tx
+            .query_one(
+                "SELECT review_head_departed($1,$2,$3)",
+                &[&repo, &sprint_id, &a.get::<_, &str>(2)],
+            )?
+            .get::<_, bool>(0)
+    {
+        "preserved_late"
+    } else {
+        disp
+    };
     insert_event(
         tx,
         &NewEvent {
@@ -3171,18 +3185,18 @@ pub(crate) fn issue_assignment(
                 "review replacements require a service principal",
             ));
         }
-        // A request before explicit invalidation cannot spend the one
-        // decision for this ceiling with an obsolete ownership message.
+        // While the review can still expire, an early generation request
+        // cannot consume the single G5 notice needed after revocation.
         if issued > ceiling
-            && state.head_departed()
-            && matches!(state.phase(), ReviewPhase::Pending | ReviewPhase::Approved)
+            && (state.phase() == ReviewPhase::Pending
+                || (state.head_departed() && state.phase() == ReviewPhase::Approved))
         {
             return Err(one(
                 409,
                 "OWNERSHIP_CONFLICT",
                 "target_sha",
-                "the reviewed head has changed",
-                "invalidate the previous review before requesting a new assignment",
+                "the prior review has not been resolved or fenced",
+                "resolve, expire or invalidate the previous review before requesting a new assignment",
             ));
         }
     }
@@ -3301,7 +3315,7 @@ pub(crate) fn issue_assignment(
         })?;
         crate::review_store::reserve_replacement(tx, actor, &body)?;
     } else if role == "development" {
-        crate::review_store::observe_development(tx, issuer, &body)?;
+        crate::review_store::observe_development(tx, issuer, &body, Some(&sha), "assignment")?;
     }
     history(
         tx,
@@ -3892,11 +3906,10 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
     }
     let id = str_field(&body, "evidence_id", 256)?.to_string();
     let (kind, sha) = validate_evidence(&body)?;
-    if matches!(
-        kind.as_str(),
-        "branch_head" | "ci_run" | "run_record" | "review" | "pr_review_state"
-    ) {
-        lock(tx, &format!("delivery-evidence:{repo}"))?;
+    if kind == "branch_head" {
+        // Same order as assignment, review and merge, before evidence.
+        lock(tx, &format!("scope:{repo}:development"))?;
+        lock(tx, &format!("scope:{repo}:guardrail"))?;
     }
     if kind == "document_change" {
         if who.kind != Kind::Service {
@@ -3909,6 +3922,9 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
         lock(tx, &format!("scope:{repo}:development"))?;
         lock(tx, "registry")?;
     }
+    // Every evidence kind can contribute to a judgment. Per-id locks
+    // alone cannot serialize a replacement with a different evidence ID.
+    lock(tx, &format!("delivery-evidence:{repo}"))?;
     lock(tx, &format!("evidence:{repo}:{id}"))?;
     if let Some(row) = tx.query_opt(
         "SELECT body FROM evidence WHERE repo_id = $1 AND evidence_id = $2",
@@ -3932,6 +3948,8 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
     }
     if kind == "document_change" {
         crate::document::check_change(tx, &repo, &body)?;
+    } else if kind == "branch_head" {
+        crate::review_store::observe_branch(tx, &who.name, &repo, &body)?;
     }
     tx.execute(
         "INSERT INTO evidence (repo_id, evidence_id, kind, sha, body, ingested_by) VALUES ($1,$2,$3,$4,$5,$6)",
@@ -3998,7 +4016,7 @@ pub(crate) fn development_head(
     // head for judgment and review verdicts. Its history sequence reflects assignment order
     // under the role lock, even when request timestamps arrive out of order.
     Ok(tx.query_opt(
-        "SELECT a.target_sha, a.assignment_id, a.generation, a.sprint_revision
+        "SELECT a.target_sha, a.assignment_id, a.generation, a.sprint_revision, a.request->>'branch_ref'
          FROM assignments a
          LEFT JOIN assignment_heads active ON
              (active.repo_id, active.role, active.assignment_id, active.generation) =
@@ -5300,8 +5318,7 @@ pub(crate) fn compare_checkpoint(
         && cp["assignment_id"] != id.as_str()
         && cp["phase"] == "after_run"
     {
-        tx.query_one("SELECT EXISTS (SELECT 1 FROM history WHERE action='guardrail.handoff' AND subject=$1)",
-            &[&json!({"repo_id":repo,"assignment_id":id,"seq":cp["seq"],"checkpoint_sha256":cp["checkpoint_sha256"]})])?.get(0)
+        crate::review_store::pinned_handoff(tx, repo, id, cp)?
     } else {
         false
     };

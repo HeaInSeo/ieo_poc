@@ -617,6 +617,18 @@ CREATE TABLE IF NOT EXISTS review_transitions (
 CREATE OR REPLACE TRIGGER review_transitions_append_only BEFORE UPDATE OR DELETE ON review_transitions
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
+-- Per-round fence shared by status, receipts, judgment and reproduction.
+-- Only starting a fresh review can supersede a recorded departure.
+CREATE OR REPLACE FUNCTION review_head_departed(text,text,text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT coalesce((SELECT request->>'action'='development_changed'
+        FROM review_transitions
+        WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+          AND response->>'outcome'='recorded'
+          AND request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
+        ORDER BY seq DESC LIMIT 1), false)
+$$;
+
 -- Durable intent before an external write. A missing result is unresolved and
 -- blocks further writes on that PR until the original effect can be reconciled.
 CREATE TABLE IF NOT EXISTS github_write_intents (

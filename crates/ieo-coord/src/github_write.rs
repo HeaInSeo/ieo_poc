@@ -426,6 +426,13 @@ fn execute_remote(
             ),
             _ => (502, json!({"outcome":"unknown"})),
         },
+        // A conditional merge conflict proves the bound head no longer
+        // matches even if the server omits its new SHA. A subsequent
+        // GET could already be seeing the approved SHA again.
+        Err(ureq::Error::Status(409, _)) => (
+            409,
+            json!({"outcome":"refused","reason":"observed_head_changed","github_status":409,"observed_head":null}),
+        ),
         Err(ureq::Error::Status(status, _)) if (400..500).contains(&status) => {
             (409, json!({"outcome":"refused", "github_status":status}))
         }
@@ -626,9 +633,13 @@ pub(crate) fn execute(
         // Persist the observation with the refusal, under the same two
         // role locks as authorization. A later GET of A cannot erase B.
         if merging && result["reason"] == "observed_head_changed" {
-            let mut observed = reserved["candidate"].clone();
-            observed["target_sha"] = result["observed_head"].clone();
-            crate::review_store::observe_development(tx, &who.name, &observed)?;
+            crate::review_store::observe_development(
+                tx,
+                &who.name,
+                &reserved["candidate"],
+                result["observed_head"].as_str(),
+                &format!("merge:{key}"),
+            )?;
         }
         tx.execute(
             "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2 AND result IS NULL",

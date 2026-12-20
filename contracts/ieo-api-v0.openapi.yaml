@@ -516,6 +516,9 @@ paths:
         A live verdict transition must reference that latest claim across event IDs. A newer
         rejection can withdraw approval once for that review. A development assignment for another
         SHA of the same task fences the reviewed candidate even if its original SHA returns.
+        A new Guardrail review for a departed head is preserved_late even before
+        explicit revocation. Its original SHA and history remain available. From
+        departure onward, receipts and latest_claims exclude that round from current use.
         A late claim from another generation cannot supersede it.
         A stored claim is never a completion verdict.
       requestBody:
@@ -1485,9 +1488,12 @@ paths:
         its role head (409 `OWNERSHIP_CONFLICT`), even before its first checkpoint. Expiry of
         that review uses the original task's latest development candidate if development has moved
         on. An approved reviewer is retained until the task has a matching accepted judgment.
-        After the reviewed head changes, an over-budget request while the old review is still
-        pending or approved returns 409 `OWNERSHIP_CONFLICT`. Invalidate it before requesting
-        a new assignment. The first eligible over-budget request records the revocation in G5.
+        When development has moved on, explicit invalidation still binds the original
+        review identity and that task's last development head. It cannot revoke another task.
+        An over-budget request while a review is pending or while a departed approval
+        awaits invalidation returns 409 `OWNERSHIP_CONFLICT`. Resolve, expire or invalidate
+        the review first. The first eligible over-budget request after revocation
+        records the released ownership and next steps in the single G5 decision.
         Guardrail only: after timeout or invalidation revoked the role head, explicit
         `expected_current: null` can continue the last revoked identity at n+1 for an eligible
         replacement or an explicitly invalidated new candidate. A prior role checkpoint requires
@@ -1495,7 +1501,10 @@ paths:
         a fresh ID at generation zero is allowed after the prior review is approved and accepted
         under the current policy. If there is a checkpoint, the current reviewer's last takeover
         must have an accepted delivery and a matching, untampered `after_run` checkpoint.
-        Issuance records its sequence and digest for a new session. This never restores
+        Issuance records its sequence and digest for a new session. A replacement
+        after expiry before takeover may inherit that same pin only as the immediate
+        successor of the revoked assignment with unchanged checkpoint and matching
+        local evidence before starting the new session. This never restores
         the revoked generation or bypasses the review, delivery, reconciliation, recovery approval
         or cumulative budget checks.
         Prerequisites need verified verdicts under the pinned policy, judged against a revision whose definition of
@@ -1660,10 +1669,14 @@ paths:
       summary: Judge one task from evidence and current claims; verdict, outbox entry and judgment row commit together
       description: |
         Required scope `judge:verify` held by a service principal (policy G3).
-        CI and review evidence are held stable together until the judgment commits. When
+        All evidence inputs including merge, main CI, outputs and followup receipts
+        are held stable together until the judgment commits. When
         `required_checks` is configured, each named source must have successful latest PR CI at
         that head, including when merge evidence was collected externally. Before a coordinator
-        merge, a different head observed on the bound PR fences the old approval durably.
+        merge, a different head observed on the bound PR or recorded for the same
+        development branch fences the old approval durably. A conditional merge
+        conflict (HTTP 409) records a departure even if the new SHA was not returned.
+        This prevents another merge with the old approval under a new request ID.
         Returning to the prior SHA does not restore it. The head SHA is the target_sha the
         coordinator recorded for the current development assignment of that task (409 `NO_CURRENT_ASSIGNMENT`
         otherwise, policy G2). Inputs: CI/run evidence at the head; review inputs = the latest guardrail_review

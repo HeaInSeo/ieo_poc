@@ -102,11 +102,13 @@ impl ReviewLifecycle {
         self.head_departed
     }
 
-    pub(crate) fn note_development_head(&mut self, head: &str) -> bool {
+    // None means the conditional merge proved a mismatch without
+    // returning the replacement SHA. Never invent a candidate for it.
+    pub(crate) fn note_development_head(&mut self, head: Option<&str>) -> bool {
         if !matches!(
             self.phase,
             ReviewPhase::Pending | ReviewPhase::Approved | ReviewPhase::TimedOut
-        ) || self.candidate.as_deref() == Some(head)
+        ) || self.candidate.as_deref() == head
             || self.head_departed
         {
             return false;
