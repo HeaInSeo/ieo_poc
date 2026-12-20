@@ -3584,3 +3584,558 @@ fn p07_r11_replacement_requires_service_even_with_assign_scope() {
     assert_eq!(issue("assigner").0, 201);
     println!("P07 R11-8 user_with_assign=403 no_effect=1 service=201");
 }
+
+// R13 uses the ordinary coordinator API. SQL is confined to clock/lock
+// barriers, admission fixtures and independent reads of persisted effects.
+#[test]
+fn p07_r13_merge_get_departure_survives_return_and_restart() {
+    use std::time::Duration;
+    let Some((mut e, config, _dir, receiver)) = r11_fixture() else {
+        return;
+    };
+    r10_verdict(&e, "pass", SHA1, 0, false);
+    let server = std::thread::spawn(move || {
+        let mut gets = 0;
+        let mut puts = 0;
+        while let Some(req) = receiver.recv_timeout(Duration::from_secs(2)).unwrap() {
+            let reply = if req.method() == &tiny_http::Method::Get {
+                gets += 1;
+                json!({"state":"open","head":{"repo":{"full_name":"example/fixture"},"ref":"p07",
+                    "sha":if gets==1 {SHA2} else {SHA1}},"base":{"repo":{"full_name":"example/fixture"},"ref":"main"}})
+            } else {
+                puts += 1;
+                json!({"merged":true,"sha":MERGE})
+            };
+            req.respond(tiny_http::Response::from_string(reply.to_string()))
+                .unwrap();
+        }
+        (gets, puts)
+    });
+    let send = |e: &Env, k| {
+        e.post_k(
+            "judge",
+            "/v0/coordinator/github/merge",
+            k,
+            &json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","head_sha":SHA1,
+        "pull_request":7,"assignment_id":"D1","generation":0}),
+        )
+    };
+    let first = send(&e, "observed-b");
+    e.reopen_github_server(config);
+    let other = send(&e, "returned-a");
+    let calls = server.join().unwrap();
+    let recorded:i64=e.db().query_one("SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed' AND request->>'head_sha'=$1",&[&SHA2]).unwrap().get(0);
+    println!(
+        "P07 R13-1 GET/PUT={calls:?} statuses={}/{} recorded={recorded}",
+        first.0, other.0
+    );
+    assert_eq!((first.0, other.0, calls, recorded), (409, 409, (1, 0), 1));
+    assert_eq!(judge(&e, "returned", "01-01").1["outcome"], "not_accepted");
+}
+
+#[test]
+fn p07_r13_judgment_serializes_ci_and_review() {
+    use std::time::{Duration, Instant};
+    let Some((e, _config, _dir, _receiver)) = r11_fixture() else {
+        return;
+    };
+    r10_verdict(&e, "pass", SHA1, 0, false);
+    let review = |id: &str, state: &str| {
+        assert_eq!(
+            evidence(
+                &e,
+                id,
+                "review",
+                json!({"sha":SHA1,
+        "reviewer":"reader","author":"dev","state":state,"pull_request":7,"source_ref":id})
+            )
+            .0,
+            201
+        )
+    };
+    review("opposed", "changes_requested");
+    // Stop current_claim after the CI read on the original implementation.
+    // A concurrent evidence writer can only commit if judge omitted the fence.
+    let mut db = e.db();
+    db.batch_execute("BEGIN; LOCK TABLE events IN ACCESS EXCLUSIVE MODE")
+        .unwrap();
+    let competing = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(6);
+        while !db
+            .query_one(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+             AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))",
+                &[],
+            )
+            .unwrap()
+            .get::<_, bool>(0)
+        {
+            assert!(
+                Instant::now() < end,
+                "judge did not reach the claim barrier"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let writer: bool = db
+            .query_one(
+                "SELECT pg_try_advisory_xact_lock(hashtextextended('delivery-evidence:repo-a',0))",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+        if writer {
+            for (id, field, value) in [
+                ("original-pr-ci_run", "conclusion", "failure"),
+                ("opposed", "state", "dismissed"),
+            ] {
+                assert_eq!(db.execute("INSERT INTO evidence(repo_id,evidence_id,kind,sha,body,ingested_by)
+                  SELECT repo_id,evidence_id||'-changed',kind,sha,body||jsonb_build_object($2::text,$3::text),ingested_by
+                  FROM evidence WHERE evidence_id=$1",&[&id,&field,&value]).unwrap(),1);
+            }
+        }
+        db.batch_execute("COMMIT").unwrap();
+        writer
+    });
+    let during = judge(&e, "interleaved", "01-01");
+    let raced = competing.join().unwrap();
+    println!(
+        "P07 R13-2 evidence_writer_admitted={raced} concurrent={}",
+        during.1["outcome"]
+    );
+    assert_eq!(during.1["outcome"], "not_accepted");
+    assert!(!raced);
+    assert_eq!(
+        evidence(
+            &e,
+            "failed",
+            "ci_run",
+            json!({"sha":SHA1,"source_ref":"fixture/check","pull_request":7,"conclusion":"failure"})
+        )
+        .0,
+        201
+    );
+    review("withdrawn", "dismissed");
+    assert_eq!(judge(&e, "after", "01-01").1["outcome"], "not_accepted");
+    assert_eq!(
+        e.db()
+            .query_one(
+                "SELECT count(*) FROM judgments WHERE outcome='accepted'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+}
+
+#[test]
+fn p07_r13_required_ci_cannot_be_substituted() {
+    let Some((mut e, _config, dir, _receiver)) = r11_fixture() else {
+        return;
+    };
+    r10_verdict(&e, "pass", SHA1, 0, false);
+    // Add a second required source to the actual server configuration.
+    let listener = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let c = ieo_coord::github_write::Config::loopback(
+        listener.server_addr().to_ip().unwrap().port(),
+        json!({"repo-a":{"repository":"example/fixture","required_checks":["fixture/check","fixture/required"]}}),
+        dir.path().to_path_buf(),
+    );
+    e.reopen_github_server(c);
+    let missing = judge(&e, "missing-check", "01-01");
+    assert_eq!(evidence(&e,"required","ci_run",json!({"sha":SHA1,"source_ref":"fixture/required","pull_request":7,"conclusion":"success"})).0,201);
+    let complete = judge(&e, "full-check", "01-01");
+    println!(
+        "P07 R13-3 missing={} complete={}",
+        missing.1["outcome"], complete.1["outcome"]
+    );
+    assert_eq!(missing.1["outcome"], "not_accepted");
+    assert_eq!(complete.1["outcome"], "accepted");
+}
+
+fn r13_takeover(
+    e: &Env,
+    digest: &str,
+    seq: u64,
+    aid: &str,
+    sha: &str,
+    phase: &str,
+) -> (u16, serde_json::Value) {
+    let d = format!("D-t-guard-{aid}");
+    let raw = checkpoint(
+        seq,
+        0,
+        digest,
+        json!({"role":"guardrail","assignment_id":aid,
+      "phase":phase,"session_id":format!("role-{aid}"),"delivery_id":d,"target_sha":sha}),
+    );
+    if phase == "takeover" {
+        ensure_delivery(e, raw.as_bytes());
+        e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ($1,1,'[]','accepted')",&[&d]).unwrap();
+    }
+    e.post(
+        "sup-gr-a",
+        GUARD_CP,
+        &json!({"seq":seq,"checkpoint_json":raw}),
+    )
+}
+
+#[test]
+fn p07_r13_departure_fences_takeover_and_repro_queue() {
+    let Some(mut e) = start() else { return };
+    let (digest, _) = current_guard(&e);
+    let queue = |e: &Env, id| {
+        e.post(
+            "gr-a",
+            "/v0/agent/repro-requests",
+            &json!({"request_id":id,
+        "repo_id":"repo-a","assignment_id":"G1","generation":0,"target_sha":SHA1,
+        "bundle_digest":"a".repeat(64),"command":["fixture"],"expected":"fixture"}),
+        )
+    };
+    assert_eq!(queue(&e, "before-move").0, 202);
+    r11_develop(&e, 1, SHA2);
+    e.reopen_server(None);
+    let cp = r13_takeover(&e, &digest, 1, "G1", SHA1, "takeover");
+    let new = queue(&e, "after-move");
+    let tmp = tempfile::tempdir().unwrap();
+    let runner = ieo_supervisor::repro::Runner::new(
+        tmp.path(),
+        tmp.path(),
+        tmp.path(),
+        format!("sha256:{}", "1".repeat(64)),
+    )
+    .unwrap();
+    ieo_coord::repro::tick(&mut e.db(), "repo-a", &runner).unwrap();
+    let replay = queue(&e, "before-move");
+    println!(
+        "P07 R13-4 takeover={} queue={} replay={} state={}",
+        cp.0, new.0, replay.0, replay.1["state"]
+    );
+    assert_eq!((cp.0, new.0, replay.0), (409, 409, 200));
+    assert_eq!(replay.1["state"], "rejected_stale_generation");
+    assert_eq!(
+        e.db()
+            .query_one(
+                "SELECT count(*) FROM repro_requests WHERE run_key IS NOT NULL",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+}
+
+fn r13_two_tasks(e: &Env) -> String {
+    let mut s = spec("repo-a", 5, 3);
+    s["tasks"][1]["prerequisites"] = json!([]);
+    s["tasks"][1]["outputs"] =
+        json!([{"artifact_id":"01-02-output","description":"required output","required":true}]);
+    s["digest"] = json!(ieo_spec::spec_digest(&s));
+    assert_eq!(
+        e.post_k("alice", "/v0/sprints?mode=executable", "r13-register", &s)
+            .0,
+        201
+    );
+    assert_eq!(
+        e.post(
+            "bob",
+            "/v0/sprints/POC-01/revisions/5/semantic-review",
+            &json!({"decision":"passed","reason":"fixture","digest":s["digest"]})
+        )
+        .0,
+        201
+    );
+    for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+        assert_eq!(assign(e, role, id, 0, "01-01", SHA1, json!(null)).0, 201);
+    }
+    assert_eq!(
+        e.post("assigner", REVIEW, &r10_event("start", "submit", SHA1, 0))
+            .0,
+        201
+    );
+    s["digest"].as_str().unwrap().into()
+}
+
+fn r13_next(e: &Env, guard: bool) -> (u16, serde_json::Value) {
+    let (role, id, prev) = if guard {
+        ("guardrail", "G2", "G1")
+    } else {
+        ("development", "D2", "D1")
+    };
+    assign(
+        e,
+        role,
+        id,
+        0,
+        "01-02",
+        SHA2,
+        json!({"assignment_id":prev,"generation":0}),
+    )
+}
+
+#[test]
+fn p07_r13_pending_can_expire_after_developer_moves() {
+    let Some(mut e) = start() else { return };
+    r13_two_tasks(&e);
+    assert_eq!(r13_next(&e, false).0, 201);
+    e.reopen_server(None);
+    let expire = || e.post("assigner", REVIEW, &r10_event("expire", "timeout", SHA1, 0));
+    age_pending_review(&e, 3599);
+    let early = expire();
+    age_pending_review(&e, 3600);
+    let due = expire();
+    println!("P07 R13-5 3599={} 3600={}", early.0, due.0);
+    assert_eq!(
+        (early.0, code(&early.1)),
+        (409, "REVIEW_TIMEOUT_NOT_DUE".to_string())
+    );
+    assert_eq!(due.0, 201, "{due:?}");
+    assert_eq!(expire().0, 200);
+    assert_eq!(
+        assign(&e, "guardrail", "G2", 0, "01-02", SHA2, json!(null)).0,
+        201
+    );
+}
+
+#[test]
+fn p07_r13_approval_protected_until_task_completion() {
+    let Some(mut e) = start() else { return };
+    r13_two_tasks(&e);
+    r10_verdict(&e, "approved", SHA1, 0, false);
+    let before = e.counts();
+    let switched = r13_next(&e, true);
+    assert_eq!(switched.0, 409, "{switched:?}");
+    assert_eq!(e.counts(), before);
+    e.reopen_server(None);
+    let reject = r10_verdict(&e, "withdraw", SHA1, 0, true);
+    assert_eq!(reject["phase"], "Correction");
+    println!("P07 R13-6 switch=409 unchanged=1 after_restart=Correction");
+}
+
+#[test]
+fn p07_r13_closed_guardrail_handoff_to_next_task() {
+    let Some(mut e) = start() else { return };
+    let digest = r13_two_tasks(&e);
+    assert_eq!(r13_takeover(&e, &digest, 1, "G1", SHA1, "takeover").0, 201);
+    r10_verdict(&e, "approved", SHA1, 0, false);
+    r11_evidence(&e, SHA1, "first");
+    assert_eq!(
+        judge(&e, "accepted-first", "01-01").1["outcome"],
+        "accepted"
+    );
+    assert_eq!(r13_next(&e, true).0, 409);
+    let end = r13_takeover(&e, &digest, 2, "G1", SHA1, "after_run");
+    assert_eq!(end.0, 201, "{end:?}");
+    e.reopen_server(None);
+    assert_eq!(r13_next(&e, false).0, 201);
+    let second = r13_next(&e, true);
+    assert_eq!(second.0, 201, "{second:?}");
+    // Restart once more. Compare via a local role status endpoint. The
+    // handoff cannot override a mismatch or permit reconnecting as G1.
+    let receiver = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let address = receiver.server_addr().to_ip().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fixture");
+    std::fs::write(&file, "fixture").unwrap();
+    drop(e.http_server.take());
+    let (mut app, tokens, _) = fixture(&e.cfg, "handoff");
+    app.ctx.roles["repo-a"]["guardrail"] =
+        json!({"url":format!("http://{address}"),"adapter_token_file":file});
+    e.tokens = tokens;
+    e.app = std::sync::Arc::new(app);
+    let (addr, server) = TestHttpServer::start(e.app.clone(), e.cfg.clone());
+    e.addr = addr;
+    e.http_server = Some(server);
+    let hash: String = e
+        .db()
+        .query_one(
+            "SELECT checkpoint_sha256 FROM role_checkpoints WHERE seq=2",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    let supervisor = std::thread::spawn(move || {
+        for h in ["f".repeat(64), hash] {
+            let call = receiver
+                .recv_timeout(std::time::Duration::from_secs(8))
+                .unwrap()
+                .unwrap();
+            assert_eq!(call.url(), "/v0/role/status");
+            call.respond(tiny_http::Response::from_string(
+                json!({"running":null,"checkpoint_seq":2,"checkpoint_sha256":h}).to_string(),
+            ))
+            .unwrap();
+        }
+    });
+    let compare = || {
+        e.get(
+            "operator",
+            "/v0/repos/repo-a/roles/guardrail/checkpoints/compare",
+        )
+        .1
+    };
+    assert_eq!(compare()["decision"], "external_reconciliation_required");
+    assert_eq!(compare()["decision"], "stale_generation");
+    supervisor.join().unwrap();
+    let mut submit = r10_event("second", "submit", SHA2, 0);
+    submit["assignment_id"] = json!("G2");
+    submit["task_id"] = json!("01-02");
+    submit["pull_request"] = json!(8);
+    assert_eq!(e.post("assigner", REVIEW, &submit).0, 201);
+    let take = r13_takeover(&e, &digest, 3, "G2", SHA2, "takeover");
+    assert_eq!(take.0, 201, "{take:?}");
+    assert_eq!(r13_takeover(&e, &digest, 4, "G2", SHA2, "after_run").0, 201);
+    let claim = report("guardrail", "second-pass", "G2", 0, "01-02", SHA2);
+    assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
+    submit["event_id"] = json!("second-approved");
+    submit["action"] = json!("approve");
+    submit["report_id"] = json!("second-pass");
+    submit["report_revision"] = json!(1);
+    assert_eq!(e.post("assigner", REVIEW, &submit).0, 201);
+    for (kind, body) in [
+        (
+            "ci_run",
+            json!({"sha":SHA2,"source_ref":"fixture/check","pull_request":8,"conclusion":"success"}),
+        ),
+        (
+            "merge",
+            json!({"head_sha":SHA2,"merged_sha":SHA3,"source_ref":"pull/8","pull_request":8}),
+        ),
+        (
+            "main_ci",
+            json!({"sha":SHA3,"source_ref":"main/8","conclusion":"success"}),
+        ),
+        (
+            "output",
+            json!({"sha":SHA2,"task_id":"01-02","artifact_id":"01-02-output","ref":"docs/y.md"}),
+        ),
+        (
+            "followups",
+            json!({"sha":SHA3,"task_id":"01-02","accepted":true,"ref":"ledger"}),
+        ),
+    ] {
+        assert_eq!(evidence(&e, &format!("second-{kind}"), kind, body).0, 201);
+    }
+    assert_eq!(
+        judge(&e, "accepted-second", "01-02").1["outcome"],
+        "accepted"
+    );
+    println!(
+        "P07 R13-7 unfinished=409 after_run=201 tasks=2/2 checkpoints=4 local_mismatch=held matched=stale_generation"
+    );
+}
+
+#[test]
+fn p07_r13_g5_before_invalidation_cannot_leave_stale_advice() {
+    let Some(mut e) = start() else { return };
+    r11_replacement(&e, 1, &[SHA1]);
+    r11_develop(&e, 1, SHA2);
+    let before = assign(
+        &e,
+        "guardrail",
+        "G1",
+        2,
+        "01-01",
+        SHA2,
+        json!({"assignment_id":"G1","generation":1}),
+    );
+    assert_eq!(
+        e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("change", "invalidate", SHA2, 1)
+        )
+        .0,
+        201
+    );
+    e.reopen_server(None);
+    let issue = || assign(&e, "guardrail", "G1", 2, "01-01", SHA2, json!(null));
+    let after = issue();
+    let n = r10_decision(&e, "limit-POC-01-01-01-guardrail-c1");
+    println!(
+        "P07 R13-8 before={} after={} notice={}",
+        before.0, after.0, n["resume_condition"]
+    );
+    for term in ["회수", "새 후보", "예산", "위반"] {
+        assert!(
+            n["resume_condition"]
+                .as_str()
+                .unwrap_or_default()
+                .contains(term)
+        );
+    }
+    assert_eq!(issue().0, 409);
+    r11_check_decision_counts(&e, 2);
+}
+
+#[test]
+fn p07_r13_replacement_caller_checked_before_g5() {
+    for user_first in [true, false] {
+        let Some(e) = start() else { return };
+        r10_start(&e, 0);
+        age_all_reviews(&e);
+        assert_eq!(
+            e.post(
+                "assigner",
+                REVIEW,
+                &r10_event("timeout", "timeout", SHA1, 0)
+            )
+            .1["replacement_candidate"],
+            true
+        );
+        let issue = |who| {
+            e.post(who,"/v0/coordinator/assignments",&json!({"repo_id":"repo-a","role":"guardrail","assignment_id":"G1","generation":1,
+          "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":SHA1,"expected_current":null}))
+        };
+        if !user_first {
+            assert_eq!(issue("assigner").0, 202);
+        }
+        let before = e.counts();
+        assert_eq!(issue("assign-user").0, 403);
+        assert_eq!(before, e.counts());
+        if user_first {
+            assert_eq!(issue("assigner").0, 202);
+        }
+        assert_eq!(issue("assigner").0, 409);
+        r10_decision(&e, "limit-POC-01-01-01-guardrail-c0");
+        println!(
+            "P07 R13-9 user_first={user_first} denied=403 service=202 repeats=409 decisions=1"
+        );
+    }
+}
+
+#[test]
+fn p07_r13_late_revision_keeps_current_claim_and_receipt() {
+    let Some(mut e) = start() else { return };
+    r10_start(&e, 3);
+    let send = |e: &Env, r| {
+        e.post(
+            "gr-a",
+            "/v0/agent/reports",
+            &r10_claim("priority", "G1", 0, SHA1, r, r == 3),
+        )
+    };
+    for n in [1, 3] {
+        assert_eq!(send(&e, n).0, 202);
+    }
+    let delayed = send(&e, 2);
+    assert_eq!(delayed.0, 202);
+    for restart in [false, true] {
+        if restart {
+            e.reopen_server(None);
+        }
+        let state = e.get("alice", "/v0/sprints/POC-01/state").1;
+        let claims = state["latest_claims"].as_array().unwrap();
+        assert_eq!(claims.len(), 1);
+        assert_eq!(claims[0]["event_revision"], 3);
+        assert_eq!(claims[0]["body"]["verdict"], "reject");
+        assert_eq!(delayed.1["counts_for_current_judgment"], false);
+        for n in [1, 2, 3] {
+            let result = send(&e, n);
+            assert_eq!(result.0, 200);
+            assert_eq!(result.1["counts_for_current_judgment"], n == 3);
+        }
+        println!("P07 R13-10 restart={restart} current=3 verdict=reject historical=2");
+    }
+}

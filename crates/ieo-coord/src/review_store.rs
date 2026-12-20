@@ -456,7 +456,12 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                 &[&repo, &sprint, &task, &head],
             )?
             .get(0);
-        if !development_matches {
+        // Expiry revokes only the current review, even if development
+        // now serves another task. Never accept a different candidate.
+        let historical_timeout = action == "timeout"
+            && crate::api::development_head(tx, repo, sprint, task)?
+                .is_some_and(|row| row.get::<_, &str>(0) == head);
+        if !development_matches && !historical_timeout {
             return Err(problem(
                 409,
                 "REVIEW_HEAD_MISMATCH",
@@ -691,6 +696,34 @@ pub(crate) fn follows_revocation(
         .is_some_and(|s| matches!(s.phase(), ReviewPhase::TimedOut | ReviewPhase::Blocked)))
 }
 
+/// Releasing an approving reviewer early would erase the live claim
+/// required by merge and prevent subsequent changes to that verdict.
+fn completed_review(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    policy: &str,
+) -> Result<bool, crate::api::Resp> {
+    let Some(claim) = current_claim(tx, repo, sprint, task)? else {
+        return Ok(false);
+    };
+    let head: &str = claim.get(0);
+    if claim.get::<_, &str>(1) != "approve" || blocks_judgment(tx, repo, sprint, task, head)? {
+        return Ok(false);
+    }
+    let event = format!("claim:{}", claim.get::<_, &str>(2));
+    Ok(tx
+        .query_one(
+            "SELECT coalesce((SELECT j.outcome='accepted' AND j.policy_digest=$4 AND j.head_sha=$5
+                AND j.facts->'inputs' ? $6
+            FROM judgments j WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3
+            ORDER BY j.event_seq DESC LIMIT 1), false)",
+            &[&repo, &sprint, &task, &policy, &head, &event],
+        )?
+        .get(0))
+}
+
 /// A fresh assignment must not act as an early or extra replacement. Both
 /// scope locks are held. Only an actual new development head may supersede
 /// a pending or approved review. After a timeout block it also needs explicit invalidation.
@@ -700,8 +733,10 @@ pub(crate) fn check_assignment(
     sprint: &str,
     task: &str,
     head: &str,
-    assignment: &str,
-) -> Result<(), crate::api::Resp> {
+    candidate: &Value,
+    policy: &str,
+) -> Result<Option<Value>, crate::api::Resp> {
+    let assignment = str_field(candidate, "assignment_id", 128)?;
     let review = load(tx, repo, sprint, task)?;
     // A competing task can spend the same PR's allowance even while this
     // task waits without an owner. Check before considering a task switch.
@@ -725,44 +760,68 @@ pub(crate) fn check_assignment(
          WHERE h.repo_id=$1 AND h.role='guardrail' FOR UPDATE OF h",
         &[&repo],
     )?;
-    if let Some(owner) = owner {
+    lock(tx, &format!("delivery-evidence:{repo}"))?;
+    let mut completed_owner = false;
+    if let Some(owner) = &owner {
         let other = (owner.get::<_, &str>(0), owner.get::<_, &str>(1));
         if other != (sprint, task)
-            && load(tx, repo, other.0, other.1)?.is_some_and(|s| s.phase() == ReviewPhase::Pending)
+            && let Some(prior) = load(tx, repo, other.0, other.1)?
         {
-            return Err(crate::api::one(
-                409,
-                "OWNERSHIP_CONFLICT",
-                "task_id",
-                "another task still owns a pending review",
-                "finish or explicitly fence the pending review before switching tasks",
-            ));
+            if prior.phase() == ReviewPhase::Approved {
+                completed_owner = completed_review(tx, repo, other.0, other.1, policy)?;
+            }
+            if prior.phase() == ReviewPhase::Pending
+                || (prior.phase() == ReviewPhase::Approved && !completed_owner)
+            {
+                return Err(crate::api::one(
+                    409,
+                    "OWNERSHIP_CONFLICT",
+                    "task_id",
+                    "another task still owns an unfinished review",
+                    "finish or explicitly fence the review before switching tasks",
+                ));
+            }
         }
     }
-    lock(tx, &format!("delivery-evidence:{repo}"))?;
-    // The supervisor checks the persisted checkpoint even before open or
-    // submit. Reject an incompatible identity before it displaces the owner.
+    // Do not reset sequence numbers, move a session, or erase history.
+    // Bind exactly the finished checkpoint to the new task's issuance.
     lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
+    let mut handoff = None;
     if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?
         && cp["assignment_id"] != assignment
     {
-        return Err(crate::api::one(
-            409,
-            "OWNERSHIP_CONFLICT",
-            "assignment_id",
-            "the Guardrail checkpoint belongs to another assignment",
-            "use the next authorized generation of the same assignment or reconcile the checkpoint",
-        ));
+        let closed = completed_owner && candidate["generation"]==0
+            && cp["phase"]=="after_run" && cp["current_assignment"]==true
+            && cp["tamper_recorded"]==false
+            && tx.query_one("SELECT EXISTS (
+              SELECT 1 FROM assignment_heads h JOIN role_takeovers t USING(repo_id,role,assignment_id,generation)
+              JOIN role_checkpoints c USING(repo_id,role,assignment_id,generation,session_id)
+              WHERE h.repo_id=$1 AND h.role='guardrail' AND c.seq=$2 AND t.seq+1=c.seq
+                AND c.checkpoint->>'delivery_id'=t.delivery_id
+                AND (SELECT outcome FROM role_delivery_results WHERE delivery_id=t.delivery_id ORDER BY n DESC LIMIT 1)='accepted')",
+              &[&repo,&cp["seq"].as_i64()])?.get::<_,bool>(0);
+        if !closed {
+            return Err(crate::api::one(
+                409,
+                "OWNERSHIP_CONFLICT",
+                "assignment_id",
+                "the Guardrail checkpoint belongs to another assignment",
+                "finish the prior task or continue the authorized generation of the same assignment",
+            ));
+        }
+        handoff = Some(
+            json!({"repo_id":repo,"assignment_id":assignment,"seq":cp["seq"],"checkpoint_sha256":cp["checkpoint_sha256"]}),
+        );
     }
     let Some(mut state) = review else {
-        return Ok(());
+        return Ok(handoff);
     };
     let phase = state.phase();
     if !matches!(
         phase,
         ReviewPhase::Blocked | ReviewPhase::Pending | ReviewPhase::Approved
     ) {
-        return Ok(());
+        return Ok(handoff);
     }
     let row = tx.query_one(
         "SELECT request->>'action'='invalidate' AND request->>'head_sha'=$4,
@@ -793,7 +852,7 @@ pub(crate) fn check_assignment(
             _ => false,
         }
     {
-        return Ok(());
+        return Ok(handoff);
     }
     Err(crate::api::one(
         409,

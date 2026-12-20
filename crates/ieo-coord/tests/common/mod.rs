@@ -63,7 +63,7 @@ pub struct TestHttpServer {
 }
 
 impl TestHttpServer {
-    fn start(app: Arc<App>, cfg: Config) -> (String, Self) {
+    pub(super) fn start(app: Arc<App>, cfg: Config) -> (String, Self) {
         let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
         let addr = server.server_addr().to_ip().expect("addr").to_string();
         let serving = Arc::clone(&server);

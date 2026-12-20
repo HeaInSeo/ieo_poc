@@ -27,7 +27,9 @@ pub fn configure(config: &Value) -> Result<BTreeMap<String, Runner>, String> {
         .collect()
 }
 
-fn current(
+/// Called under Guardrail scope for admission, reservation and start.
+/// A new review round, never a return to the old SHA, clears departure.
+pub(crate) fn current(
     tx: &mut postgres::Transaction<'_>,
     repo: &str,
     body: &Value,
@@ -36,7 +38,12 @@ fn current(
         "SELECT EXISTS (SELECT 1 FROM assignment_heads h JOIN assignments a USING (assignment_id,generation)
          WHERE h.repo_id=$1 AND h.role='guardrail' AND a.repo_id=$1 AND a.role='guardrail'
            AND a.assignment_id=$2::jsonb->>'assignment_id' AND a.generation::text=$2::jsonb->>'generation'
-           AND a.target_sha=$2::jsonb->>'target_sha')",
+           AND a.target_sha=$2::jsonb->>'target_sha'
+           AND NOT coalesce((SELECT r.request->>'action'='development_changed'
+                FROM review_transitions r WHERE r.repo_id=a.repo_id AND r.sprint_id=a.sprint_id AND r.task_id=a.task_id
+                  AND r.response->>'outcome'='recorded'
+                  AND r.request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
+                ORDER BY r.seq DESC LIMIT 1),false))",
         &[&repo, &body],
     )?.get(0))
 }

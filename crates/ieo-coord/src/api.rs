@@ -2290,8 +2290,16 @@ fn sprint_state(tx: &mut Transaction, who: &Caller, id: &str) -> R {
     let claims: Vec<Value> = tx
         .query(
             "SELECT report FROM (
-               SELECT DISTINCT ON (task_id, scope_role) report, sprint_seq FROM events
-               WHERE sprint_id = $1 AND evidence_level = 'claim' AND disposition = 'current'
+               SELECT DISTINCT ON (task_id, scope_role) report, sprint_seq FROM (
+                 SELECT DISTINCT ON (scope_repo,scope_role,assignment_id,generation,event_id)
+                        task_id, scope_role, report, sprint_seq, disposition
+                 FROM events e WHERE sprint_id = $1 AND evidence_level = 'claim'
+                   AND (report_type<>'guardrail_review' OR EXISTS (
+                     SELECT 1 FROM assignment_heads h WHERE h.repo_id=e.scope_repo AND h.role=e.scope_role
+                       AND h.assignment_id=e.assignment_id AND h.generation=e.generation))
+                 ORDER BY scope_repo,scope_role,assignment_id,generation,event_id,
+                   CASE WHEN report_type='guardrail_review' THEN event_revision ELSE sprint_seq END DESC
+               ) revisions WHERE disposition='current'
                ORDER BY task_id, scope_role, sprint_seq DESC) t ORDER BY sprint_seq",
             &[&id],
         )?
@@ -2420,20 +2428,33 @@ fn agent_identity(who: &Caller, scope: &str) -> Result<(String, String), Resp> {
     }
 }
 
-fn receipt(row: &postgres::Row, head: Option<&(String, u64)>) -> Value {
+fn receipt(
+    tx: &mut Transaction,
+    repo: &str,
+    row: &postgres::Row,
+    head: Option<&(String, u64)>,
+) -> Result<Value, Resp> {
     let disposition: String = row.get("disposition");
     let aid: String = row.get("assignment_id");
     let generation = u64::try_from(row.get::<_, i64>("generation")).unwrap_or_default();
     // re-evaluated at response time (PR #10 N3): current only while that (assignment,
     // generation) is still the head
-    let counts =
+    let mut counts =
         disposition == "current" && head.is_some_and(|(a, g)| *a == aid && *g == generation);
-    json!({"event_id": row.get::<_, String>("event_id"),
+    if counts && row.get::<_, &str>("report_type") == "guardrail_review" {
+        counts =
+            crate::review_store::current_claim(tx, repo, row.get("sprint_id"), row.get("task_id"))?
+                .is_some_and(|winner| {
+                    winner.get::<_, &str>(2) == row.get::<_, &str>("event_id")
+                        && winner.get::<_, i64>(3) == row.get::<_, i64>("event_revision")
+                });
+    }
+    Ok(json!({"event_id": row.get::<_, String>("event_id"),
            "event_revision": row.get::<_, i64>("event_revision"),
            "stored_at": row.get::<_, String>("stored_at"), "evidence_level": "claim",
            "disposition": disposition, "assignment_id": aid, "generation": generation,
            "attributed_target_sha": row.get::<_, String>("attributed_sha"),
-           "counts_for_current_judgment": counts})
+           "counts_for_current_judgment": counts}))
 }
 
 fn stored_claim(
@@ -2448,7 +2469,7 @@ fn stored_claim(
     };
     Ok(tx.query_opt(
         "SELECT report, event_id, event_revision, iso(stored_at) AS stored_at, disposition,
-                assignment_id, generation, attributed_sha
+                assignment_id, generation, attributed_sha, report_type, sprint_id, task_id
          FROM events WHERE scope_repo = $1 AND scope_role = $2 AND event_id = $3 AND event_revision = $4",
         &[&repo, &role, &eid, &erev],
     )?)
@@ -2468,7 +2489,7 @@ fn submit_report(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
             let Some(row) = stored else {
                 return Err(problem(500, "INTERNAL", "replay without a stored row"));
             };
-            return ok(200, receipt(&row, book.current.as_ref()));
+            return ok(200, receipt(tx, &repo, &row, book.current.as_ref())?);
         }
         ClaimDisposition::Current { target_sha } => {
             let (a, g) = book.current.clone().unwrap_or_default();
@@ -2534,7 +2555,7 @@ fn submit_report(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
     )?;
     let row = stored_claim(tx, &repo, &role, &body)?
         .ok_or_else(|| problem(500, "INTERNAL", "stored claim not readable"))?;
-    ok(202, receipt(&row, book.current.as_ref()))
+    ok(202, receipt(tx, &repo, &row, book.current.as_ref())?)
 }
 
 fn validate_repro(v: &Value) -> Result<(), Resp> {
@@ -2653,6 +2674,13 @@ fn submit_repro(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
         }
         ReproDisposition::Queue { target_sha } => {
             validate_repro(&body)?;
+            if !crate::repro::current(tx, &repo, &body)? {
+                return Err(problem(
+                    409,
+                    "STALE_ASSIGNMENT",
+                    "the review candidate has changed",
+                ));
+            }
             let id = body["request_id"].as_str().unwrap_or_default();
             tx.execute(
                 "INSERT INTO repro_requests (repo_id, request_id, body, state, target_sha)
@@ -2880,6 +2908,10 @@ pub(crate) fn issue_assignment(
         lock(tx, &format!("scope:{repo}:development"))?;
     }
     lock(tx, &format!("scope:{repo}:{role}"))?;
+    if role == "development" {
+        // An observed departure also fences Guardrail admissions.
+        lock(tx, &format!("scope:{repo}:guardrail"))?;
+    }
     // the registry lock keeps the revision checks below stable until commit (review 1e98f17 F5)
     // and serializes all assignments, so one assignment_id raced by two roles (F6) cannot
     // both pass the unused-id check. Order: scope → registry.
@@ -3126,6 +3158,34 @@ pub(crate) fn issue_assignment(
             "bind limits before execution",
         ));
     };
+    if role == "guardrail"
+        && let Some(state) = crate::review_store::load(tx, &repo, &sprint_id, &task_id)?
+    {
+        use crate::review_lifecycle::ReviewPhase;
+        if state.phase() == ReviewPhase::TimedOut
+            && guardrail_actor.is_none_or(|who| who.kind != Kind::Service)
+        {
+            return Err(problem(
+                403,
+                "SCOPE_DENIED",
+                "review replacements require a service principal",
+            ));
+        }
+        // A request before explicit invalidation cannot spend the one
+        // decision for this ceiling with an obsolete ownership message.
+        if issued > ceiling
+            && state.head_departed()
+            && matches!(state.phase(), ReviewPhase::Pending | ReviewPhase::Approved)
+        {
+            return Err(one(
+                409,
+                "OWNERSHIP_CONFLICT",
+                "target_sha",
+                "the reviewed head has changed",
+                "invalidate the previous review before requesting a new assignment",
+            ));
+        }
+    }
     if issued > ceiling {
         // one decision request per (task, role, ceiling): a ceiling raised by a newer
         // revision and reached again asks again (review 1e98f17 F6)
@@ -3186,8 +3246,18 @@ pub(crate) fn issue_assignment(
     }
     // Ownership CAS and prerequisites already passed. A review phase can veto
     // issuance, but must not suppress G5's one-time decision on exhaustion.
-    if role == "guardrail" {
-        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha, &aid)?;
+    if role == "guardrail"
+        && let Some(handoff) = crate::review_store::check_assignment(
+            tx,
+            &repo,
+            &sprint_id,
+            &task_id,
+            &sha,
+            &body,
+            &ctx.policy.digest,
+        )?
+    {
+        history(tx, issuer, "guardrail.handoff", &handoff)?;
     }
     let eligible_at = if guardrail_actor.is_none() {
         Some(
@@ -3982,9 +4052,11 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
                     "this judgment_id was used for another request", "use a new judgment_id"))
         };
     }
-    // stable heads while judging (lock order: development, then guardrail)
+    // Serialize the CI and review reads with all their writers. READ
+    // COMMITTED otherwise permits a mix that never held at one time.
     lock(tx, &format!("scope:{repo}:development"))?;
     lock(tx, &format!("scope:{repo}:guardrail"))?;
+    lock(tx, &format!("delivery-evidence:{repo}"))?;
     let Some(rev) = latest_revision(tx, &sprint_id)? else {
         return Err(one(
             422,
@@ -4056,7 +4128,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
         &head_sha,
         pull_request,
         &mut used,
-    )?;
+    )? && crate::github_write::judgment_checks(tx, ctx, &repo, &head_sha, pull_request)?;
     // G3 review inputs (N4): the guardrail claim must be the *current* guardrail
     // (assignment, generation) at judgment time and for this task
     let mut reviews: Vec<(String, String)> = Vec::new();
@@ -4786,6 +4858,13 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
     // a takeover answers a delivery of this assignment and generation (02-05 step 4): a
     // request alone is never a takeover, and a takeover without a delivery is refused
     if phase == "takeover" {
+        if role == "guardrail" && !crate::repro::current(tx, repo, &cp)? {
+            return Err(problem(
+                409,
+                "STALE_ASSIGNMENT",
+                "the review candidate has changed",
+            ));
+        }
         if let Some(expected) = cp.get("expected_checkpoint_sha256") {
             let stored = latest
                 .as_ref()
@@ -5216,7 +5295,18 @@ pub(crate) fn compare_checkpoint(
         &[&repo, &role],
     )?;
     let head = head.map(|h| (h.get::<_, String>(0), h.get::<_, i64>(1)));
-    let (decision, reasons) = judge_resume(central.as_ref(), head.as_ref(), local.as_ref());
+    let handoff = if role == "guardrail"
+        && let (Some(cp), Some((id, _))) = (&central, &head)
+        && cp["assignment_id"] != id.as_str()
+        && cp["phase"] == "after_run"
+    {
+        tx.query_one("SELECT EXISTS (SELECT 1 FROM history WHERE action='guardrail.handoff' AND subject=$1)",
+            &[&json!({"repo_id":repo,"assignment_id":id,"seq":cp["seq"],"checkpoint_sha256":cp["checkpoint_sha256"]})])?.get(0)
+    } else {
+        false
+    };
+    let (decision, reasons) =
+        judge_resume_inner(central.as_ref(), head.as_ref(), local.as_ref(), handoff);
     // 02-05 step 7: the GitHub record as the final basis (development) and the review target
     // (guardrail)
     let (decision, reasons, github) = github_gate(
@@ -5543,6 +5633,15 @@ pub fn judge_resume(
     head: Option<&(String, i64)>,
     local: Result<&Value, &String>,
 ) -> (&'static str, Vec<String>) {
+    judge_resume_inner(central, head, local, false)
+}
+
+fn judge_resume_inner(
+    central: Option<&Value>,
+    head: Option<&(String, i64)>,
+    local: Result<&Value, &String>,
+    handoff: bool,
+) -> (&'static str, Vec<String>) {
     let s = match local {
         Err(e) => return ("not_observed", vec![format!("supervisor status: {e}")]),
         Ok(s) => s,
@@ -5586,6 +5685,14 @@ pub fn judge_resume(
     let Some((aid, generation)) = head else {
         return reconcile("no current assignment for this repo and role".into());
     };
+    if handoff {
+        // The local digest and sequence match the closed checkpoint pinned
+        // at issuance. Only a fresh session may be started over it.
+        return (
+            "stale_generation",
+            vec!["completed Guardrail task handed off to a new assignment".into()],
+        );
+    }
     let cgen = c["generation"].as_i64().unwrap_or(-1);
     // an older generation whose last run did not finish is a run to reconcile, not merely stale:
     // its children, external requests and session record were never observed (§6), so no new

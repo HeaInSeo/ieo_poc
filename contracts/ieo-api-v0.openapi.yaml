@@ -551,6 +551,10 @@ paths:
         never re-queued, even after the assignment moved on); different content → 409 `EVENT_CONTENT_CONFLICT`.
         A new request must name the current `assignment_id`/`generation` and that assignment's `target_sha`
         (from the coordinator DB), else 409 `STALE_ASSIGNMENT`: a new stale request would start new work.
+        After an observed departure from the review candidate, a new takeover or reproduction is
+        refused even before formal invalidation. The queue checks eligibility at reservation and
+        again at start. A stale queued request becomes `rejected_stale_generation`. An admitted
+        attempt can still report its terminal checkpoint, and the prior receipt remains readable.
         The coordinator runs the bundle on a coordinator-owned, credential-less, single-use runner at
         `target_sha` (network blocked by default, time/resource caps) and returns raw logs to the
         Guardrail input location (01-02 contract §2.1). `request_id` is the idempotency key.
@@ -865,7 +869,10 @@ paths:
         checkpoint (sequence, SHA-256) with the central record, and the central record with the
         current assignment. `decision`: `resume_allowed`, `no_checkpoint`, `already_running`,
         `stale_generation`, `external_reconciliation_required` or `not_observed`, with `reasons`.
-        `stale_generation` is an older generation of the same assignment whose last run finished
+        A Guardrail handoff recorded at issuance also returns `stale_generation` for a completed
+        predecessor on another task. It requires a matching checkpoint sequence and digest on
+        both sides, an idle role and an unchanged target. Only a fresh session may start.
+        In the same assignment, `stale_generation` is an older generation whose last run finished
         (`after_run`); one whose last run did not finish is `external_reconciliation_required`
         (0.11.0, 02-05 step 3 review c11e734 M-1).
         0.15.0 (02-05 step 7): for development, `resume_allowed` also needs the GitHub head of the assignment's
@@ -998,7 +1005,7 @@ paths:
         by another delivery, or one the budget ledger already holds → 409 `ATTEMPT_ID_CONFLICT`); (2) the resume
         judgment of compareCheckpoint:
         `no_checkpoint` → `start`, `resume_allowed` → `reconnect` (`new_session: true` asks for `start` on
-        `resume_allowed`, and on `stale_generation` only when that older generation's last run finished
+        `resume_allowed`, and on `stale_generation` only when the predecessor's last run finished
         (`after_run`); an older generation whose last run did not finish is judged
         `external_reconciliation_required`); `already_running`, `external_reconciliation_required`,
         `not_observed`, `stale_target` and `stale_generation` without `new_session` call nothing
@@ -1456,6 +1463,8 @@ paths:
         Issuing a Guardrail timeout replacement also records a review transition. This requires a
         service principal with the above scope. A user attempting the replacement receives 403
         `SCOPE_DENIED` without consuming an assignment, generation or replacement allowance.
+        For new replacement requests this check precedes the cumulative ceiling decision (G5).
+        A denied caller cannot create a decision or enqueue a notification.
         Same (assignment_id, generation) and same body → 200 `already_issued` with `is_current` (historical
         re-query, never a re-activation); different body → 409 `EVENT_CONTENT_CONFLICT`.
         The revision must exist (422 `UNKNOWN_SPRINT_REVISION`), target this repo (422 `REPO_MISMATCH`), be the
@@ -1473,11 +1482,20 @@ paths:
         `OWNERSHIP_CONFLICT`. Generation 0 needs an unused assignment_id; generation n>0 must follow the head
         (same assignment_id, n-1, same sprint and task) — else 409 `OWNERSHIP_CONFLICT` / 422.
         A pending Guardrail review must finish or be fenced before another task can take over
-        its role head (409 `OWNERSHIP_CONFLICT`), even before its first checkpoint.
+        its role head (409 `OWNERSHIP_CONFLICT`), even before its first checkpoint. Expiry of
+        that review uses the original task's latest development candidate if development has moved
+        on. An approved reviewer is retained until the task has a matching accepted judgment.
+        After the reviewed head changes, an over-budget request while the old review is still
+        pending or approved returns 409 `OWNERSHIP_CONFLICT`. Invalidate it before requesting
+        a new assignment. The first eligible over-budget request records the revocation in G5.
         Guardrail only: after timeout or invalidation revoked the role head, explicit
         `expected_current: null` can continue the last revoked identity at n+1 for an eligible
         replacement or an explicitly invalidated new candidate. A prior role checkpoint requires
-        the same assignment ID, including when issuing a correction after rejection. This never restores
+        the same assignment ID for a correction or replacement on that task. For another task,
+        a fresh ID at generation zero is allowed after the prior review is approved and accepted
+        under the current policy. If there is a checkpoint, the current reviewer's last takeover
+        must have an accepted delivery and a matching, untampered `after_run` checkpoint.
+        Issuance records its sequence and digest for a new session. This never restores
         the revoked generation or bypasses the review, delivery, reconciliation, recovery approval
         or cumulative budget checks.
         Prerequisites need verified verdicts under the pinned policy, judged against a revision whose definition of
@@ -1641,7 +1659,12 @@ paths:
       operationId: recordVerdict
       summary: Judge one task from evidence and current claims; verdict, outbox entry and judgment row commit together
       description: |
-        Required scope `judge:verify` held by a service principal (policy G3). The head SHA is the target_sha the
+        Required scope `judge:verify` held by a service principal (policy G3).
+        CI and review evidence are held stable together until the judgment commits. When
+        `required_checks` is configured, each named source must have successful latest PR CI at
+        that head, including when merge evidence was collected externally. Before a coordinator
+        merge, a different head observed on the bound PR fences the old approval durably.
+        Returning to the prior SHA does not restore it. The head SHA is the target_sha the
         coordinator recorded for the current development assignment of that task (409 `NO_CURRENT_ASSIGNMENT`
         otherwise, policy G2). Inputs: CI/run evidence at the head; review inputs = the latest guardrail_review
         claim of the guardrail's *current* (assignment, generation) at judgment time for that task, plus GitHub
@@ -2070,7 +2093,9 @@ components:
           description: SHA recorded for that assignment in the coordinator DB (never taken from the claim body).
           type: string
         counts_for_current_judgment:
-          description: Evaluated at response time (a replay after the assignment moved on returns false).
+          description: |
+            Evaluated at response time. A replay after the assignment moved on returns false.
+            A superseded Guardrail review revision also returns false, including on initial late receipt.
           type: boolean
     ReproRequest:
       type: object
@@ -2120,7 +2145,9 @@ components:
                   evidence_level: { const: verified }
                   channel: { const: coordinator_to_client }
         latest_claims:
-          description: Latest agent claims, kept separate so a client cannot mistake them for verdicts.
+          description: |
+            Latest agent claims. For Guardrail reviews, select the highest revision per event in
+            the current assignment generation before ordering distinct reports by receipt sequence.
           type: array
           items:
             allOf:

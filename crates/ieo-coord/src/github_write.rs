@@ -64,6 +64,70 @@ fn positive(value: &Value, field: &str, minimum: i64) -> Result<i64, Resp> {
         .ok_or_else(|| problem(400, "SCHEMA_VIOLATION", &format!("invalid {field}")))
 }
 
+fn required_sources(settings: &Value) -> Result<Vec<String>, Resp> {
+    settings["required_checks"]
+        .as_array()
+        .filter(|items| !items.is_empty())
+        .and_then(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .filter(|name| !name.is_empty() && name.len() <= 512)
+                        .map(str::to_owned)
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| {
+            problem(
+                503,
+                "GITHUB_WRITE_DISABLED",
+                "merge requires configured CI evidence sources",
+            )
+        })
+}
+
+fn required_ci_passed(
+    tx: &mut Transaction,
+    repo: &str,
+    sha: &str,
+    pr: i64,
+    required_checks: &[String],
+) -> Result<bool, Resp> {
+    Ok(tx.query_one(
+            "SELECT NOT EXISTS (SELECT 1 FROM unnest($4::text[]) required(source_ref)
+               WHERE (SELECT body->>'conclusion' FROM evidence
+                      WHERE repo_id=$1 AND sha=$2 AND kind='ci_run'
+                        AND NOT (body ? 'application_delivery_id') AND body->>'pull_request'=$3::bigint::text AND body->>'source_ref'=required.source_ref
+                      ORDER BY seq DESC LIMIT 1) IS DISTINCT FROM 'success')",
+            &[&repo, &sha, &pr, &required_checks],
+        )?.get(0))
+}
+
+/// A recorded external merge must satisfy the same configured CI sources
+/// as a merge made by this coordinator. Unconfigured tasks retain G3.
+pub(crate) fn judgment_checks(
+    tx: &mut Transaction,
+    ctx: &Ctx,
+    repo: &str,
+    sha: &str,
+    pr: Option<i64>,
+) -> Result<bool, Resp> {
+    let Some(settings) = ctx
+        .github_writes
+        .as_ref()
+        .and_then(|config| config.repos.get(repo))
+    else {
+        return Ok(true);
+    };
+    if settings.get("required_checks").is_none() {
+        return Ok(true);
+    }
+    let Some(pr) = pr else { return Ok(false) };
+    let sources = required_sources(settings)?;
+    required_ci_passed(tx, repo, sha, pr, &sources)
+}
+
 fn authorize(
     tx: &mut Transaction,
     candidate: Candidate<'_>,
@@ -154,14 +218,7 @@ fn authorize(
             });
         let live_claim = crate::review_store::current_claim(tx, repo, sprint, task)?
             .is_some_and(|row| row.get::<_, &str>(0) == sha && row.get::<_, &str>(1) == "approve");
-        let required_pass: bool = tx.query_one(
-            "SELECT NOT EXISTS (SELECT 1 FROM unnest($4::text[]) required(source_ref)
-               WHERE (SELECT body->>'conclusion' FROM evidence
-                      WHERE repo_id=$1 AND sha=$2 AND kind='ci_run'
-                        AND body->>'pull_request'=$3::bigint::text AND body->>'source_ref'=required.source_ref
-                      ORDER BY seq DESC LIMIT 1) IS DISTINCT FROM 'success')",
-            &[&repo, &sha, &pr, &required_checks],
-        )?.get(0);
+        let required_pass = required_ci_passed(tx, repo, sha, pr, required_checks)?;
         if target != sha
             || pr_changes_requested
             || rejected
@@ -334,6 +391,18 @@ fn execute_remote(
             |bundle| push_commit(config, slug, token, branch, sha, bundle),
         );
     }
+    let Some(observed) = current["head"]["sha"].as_str().filter(|s| is_sha(s)) else {
+        return (
+            409,
+            json!({"outcome":"refused","reason":"missing_pull_request_head"}),
+        );
+    };
+    if observed != sha {
+        return (
+            409,
+            json!({"outcome":"refused","reason":"observed_head_changed","observed_head":observed}),
+        );
+    }
     let sent = request("PUT", &format!("/pulls/{pr}/merge"))
         .send_json(json!({"sha":sha,"merge_method":"merge"}));
     match sent {
@@ -467,26 +536,7 @@ pub(crate) fn execute(
                 )
             })?;
         let required_checks = if merging {
-            settings["required_checks"]
-                .as_array()
-                .filter(|items| !items.is_empty())
-                .and_then(|items| {
-                    items
-                        .iter()
-                        .map(|item| {
-                            item.as_str()
-                                .filter(|name| !name.is_empty() && name.len() <= 512)
-                                .map(str::to_owned)
-                        })
-                        .collect::<Option<Vec<_>>>()
-                })
-                .ok_or_else(|| {
-                    problem(
-                        503,
-                        "GITHUB_WRITE_DISABLED",
-                        "merge requires configured CI evidence sources",
-                    )
-                })?
+            required_sources(settings)?
         } else {
             Vec::new()
         };
@@ -573,6 +623,13 @@ pub(crate) fn execute(
                     json!({"outcome":"refused","reason":"authorization_changed"}),
                 ),
             };
+        // Persist the observation with the refusal, under the same two
+        // role locks as authorization. A later GET of A cannot erase B.
+        if merging && result["reason"] == "observed_head_changed" {
+            let mut observed = reserved["candidate"].clone();
+            observed["target_sha"] = result["observed_head"].clone();
+            crate::review_store::observe_development(tx, &who.name, &observed)?;
+        }
         tx.execute(
             "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2 AND result IS NULL",
             &[&repo, &key, &result],
