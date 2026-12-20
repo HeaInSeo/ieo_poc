@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review13-correction-20261220` · 원장 SHA-256 `79841238176a267ab76dcb39138d0ec36b4f99456e04130112b30e3df892ccff`
+계획 v1.3.3 · snapshot `p07-review14-correction-20261220` · 원장 SHA-256 `05bbb7ca1c257c7e34a8bece87bcd3a86092d7febc0c2b4242d739eb9ee4d328`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW13.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW14.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -352,6 +352,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW13.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW13.md","reports/tasks/04-07/p07/evidence/review13-chain_e2e.txt","reports/tasks/04-07/p07/evidence/review13-coordinator.txt","reports/tasks/04-07/p07/evidence/review13-delivery_e2e.txt","reports/tasks/04-07/p07/evidence/review13-hashes.txt","reports/tasks/04-07/p07/evidence/review13-ieo_coord.txt","reports/tasks/04-07/p07/evidence/review13-recovery_e2e.txt","reports/tasks/04-07/p07/evidence/review13-repro_worker.txt","reports/tasks/04-07/p07/evidence/review13-review_lifecycle.txt","reports/tasks/04-07/p07/evidence/review13-version_reconcile.txt"] |
+
+#### 회차 P07-REVIEW14-REPRO-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW14-REPRO-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | c1e3ef4 교정 전 대조. 병합 경쟁 후 승인 재사용·증거 시점·브랜치 이탈·인계 만료·타 작업 이동 후 회수·G5·늦은 보고 7건 실패. |
+| candidate_sha | c1e3ef4a91394ed9e5dab0f881453d0d7cc69b1c |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW14.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW14.md","reports/tasks/04-07/p07/evidence/review14-before.txt"] |
+
+#### 회차 P07-REVIEW14-FIX-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW14-FIX-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. c1e3ef4의 제14차 지적 7건을 격리 재현하고 승인된 교정 1회 사용. 46aa849 코디네이터 통합 203건·단위 14건 통과, X-06 별도 환경 2건 제외. P07 결과 색인 23건. 14차 반려 이력 보존. |
+| candidate_sha | 46aa8491fad8b4a9098a1a1a9f9bae3a18901340 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW14.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW14.md","reports/tasks/04-07/p07/evidence/review14-after.txt","reports/tasks/04-07/p07/evidence/review14-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
