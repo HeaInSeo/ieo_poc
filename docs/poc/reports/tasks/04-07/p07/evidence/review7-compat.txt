@@ -1,0 +1,53 @@
+BEGIN;
+CREATE TEMP TABLE history(seq bigint, action text,subject jsonb);
+CREATE TEMP TABLE role_deliveries(delivery_id text,seq int,attempt_id text,repo_id text default 'repo-a',role text default 'guardrail',assignment_id text default 'G1',generation bigint default 0,target_sha text default 'h');
+CREATE TEMP TABLE role_delivery_results(delivery_id text,n int,outcome text);
+CREATE TEMP TABLE role_takeovers(delivery_id text, seq int, session_id text,repo_id text default 'repo-a',role text default 'guardrail',assignment_id text default 'G1',generation bigint default 0);
+CREATE TEMP TABLE role_first_actions(attempt_id text,session_id text,repo_id text default 'repo-a',role text default 'guardrail',assignment_id text default 'G1',generation bigint default 0,current_assignment bool default true);
+CREATE FUNCTION pg_temp.activity(text,text,bigint,text) RETURNS text AS $query$
+    SELECT CASE WHEN acted THEN 'InProgress' WHEN claimed THEN 'Claimed' ELSE 'Unclaimed' END FROM (
+WITH attempts AS (
+         SELECT t.seq AS takeover_seq, a.attempt_id IS NOT NULL AS acted,
+                row_number() OVER (ORDER BY h.seq DESC NULLS LAST, d.seq DESC) AS admission_rank
+         FROM role_deliveries d
+         LEFT JOIN history h ON h.action='guardrail.budget_admitted'
+           AND h.subject->>'delivery_id'=d.delivery_id
+         LEFT JOIN role_takeovers t ON t.delivery_id=d.delivery_id
+           AND t.repo_id=d.repo_id AND t.role=d.role
+           AND t.assignment_id=d.assignment_id AND t.generation=d.generation
+         LEFT JOIN role_first_actions a ON a.repo_id=t.repo_id AND a.role=t.role
+           AND a.assignment_id=t.assignment_id AND a.generation=t.generation
+           AND a.session_id=t.session_id AND a.attempt_id=d.attempt_id AND a.current_assignment
+         WHERE d.repo_id=$1 AND d.role='guardrail' AND d.assignment_id=$2
+           AND d.generation=$3 AND d.target_sha=$4
+           AND coalesce((SELECT outcome FROM role_delivery_results r WHERE r.delivery_id=d.delivery_id
+                         ORDER BY n DESC LIMIT 1), 'unknown') IN ('accepted', 'unknown')
+         )
+         SELECT takeover_seq IS NOT NULL, acted FROM attempts
+         ORDER BY (admission_rank=1 AND takeover_seq IS NULL) DESC,
+                  takeover_seq DESC NULLS LAST LIMIT 1
+    ) AS sample(claimed,acted)
+$query$ LANGUAGE sql;
+CREATE TEMP VIEW state AS SELECT pg_temp.activity('repo-a','G1',0,'h') AS activity;
+INSERT INTO role_deliveries(delivery_id,seq,attempt_id) VALUES ('D1',1,'a1'),('D2',2,'a2');
+INSERT INTO role_delivery_results VALUES ('D1',1,'accepted'),('D2',1,'accepted');
+INSERT INTO role_takeovers(delivery_id,seq,session_id) VALUES ('D2',1,'shared'),('D1',3,'shared');
+INSERT INTO role_first_actions(attempt_id,session_id) VALUES ('a2','shared');
+SELECT 'legacy_reverse_no_action',activity FROM state;
+INSERT INTO role_first_actions(attempt_id,session_id) VALUES ('a1','shared');
+SELECT 'legacy_reverse_action',activity FROM state;
+INSERT INTO role_deliveries(delivery_id,seq,attempt_id) VALUES ('D3',3,'a3');
+INSERT INTO role_delivery_results VALUES ('D3',1,'accepted');
+SELECT 'legacy_latest_unclaimed',activity FROM state;
+INSERT INTO role_deliveries(delivery_id,seq,attempt_id) VALUES ('D4',4,'a4'),('D5',5,'a5');
+INSERT INTO role_delivery_results VALUES ('D4',1,'accepted'),('D5',1,'unknown'),('D5',2,'not_called');
+INSERT INTO history SELECT x,'guardrail.budget_admitted',jsonb_build_object('delivery_id','D'||x) FROM generate_series(4,5) x;
+INSERT INTO role_takeovers(delivery_id,seq,session_id) VALUES ('D4',5,'shared');
+SELECT 'mixed_history_not_called',activity FROM state;
+ROLLBACK;
+
+-- psql output
+legacy_reverse_no_action|Claimed
+legacy_reverse_action|InProgress
+legacy_latest_unclaimed|Unclaimed
+mixed_history_not_called|Claimed

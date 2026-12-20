@@ -1,0 +1,15 @@
+running 1 test
+test p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage ...
+thread 'p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage' (657278) panicked at crates/ieo-coord/tests/chain_e2e.rs:1493:9:
+assertion `left == right` failed: other id status=201
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 1.75s

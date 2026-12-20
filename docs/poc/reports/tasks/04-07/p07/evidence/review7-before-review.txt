@@ -1,0 +1,14 @@
+running 1 test
+test p07_fourth_rejection_records_one_limit_decision ... P07 G5 revised_ceiling=4 issuance=409 option="상한 변경 후 재개" resume=null
+
+thread 'p07_fourth_rejection_records_one_limit_decision' (690854) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2251:9:
+["정지 유지: 추가 세대를 발급하지 않는다. 현재 담당은 유지된다.","상한 변경 후 재개: 사용자가 새 상한을 승인해 새 명세 revision으로 등록하면 재개한다."]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    p07_fourth_rejection_records_one_limit_decision
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 4.74s

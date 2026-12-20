@@ -1,0 +1,59 @@
+running 13 tests
+test github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=9580411c5f6fc63da13fed1ac378aad0382b6b0d 5bbd7927cfe5278fa6eda0a90990251d5875323b refs/heads/topic/test
+P07 case=head-race approved_sha=5bbd7927cfe5278fa6eda0a90990251d5875323b actual_head=9580411c5f6fc63da13fed1ac378aad0382b6b0d successful_merges=0
+P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event=verdict-repo-b-p06-b-done receiver={"head_sha":"5bbd7927cfe5278fa6eda0a90990251d5875323b","merged_sha":"4444444444444444444444444444444444444444","pr":7}
+P06 timeline request=merge-lost proof_release_barrier=2026-12-19 14:04:03.839099+00 receipt_observed=2026-12-19 14:04:03.95649+00 elapsed_ms=374 takeover_count=1 takeover={"assigned_at":"2026-12-19 14:04:03.992968+00","assignment_id":"P06-A2","checkpoint_sha256":"0fa55538b489010827ef7998231bbb74cef3b2a288105f18210cc29e016bb9b1","delivery_id":"D-t-repo-a-development-P06-A2-0-1","generation":0,"reported_by":"sup-dev-a","seq":1,"session_id":"p06-resumed-role","taken_at":"2026-12-19 14:04:04.200177+00"}
+P06 request=merge-lost confirmed=true elapsed_ms=374 additional_writes=0 successor=1 driver=review_lifecycle_test_pid:699131 admission=coordinator_event event="verdict-repo-a-merge-reconciled" receipt={"head_sha":"5bbd7927cfe5278fa6eda0a90990251d5875323b","merged_sha":"4444444444444444444444444444444444444444","outcome":"merged","reconciled":true}
+ok
+test historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle ... ok
+test p07_fourth_rejection_records_one_limit_decision ... P07 G5 revised_ceiling=4 issuance=409 option="검토 정책 재결정" resume="명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
+P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3
+ok
+test p07_only_current_unwithdrawn_independent_approval_allows_judgment ... P07 case=p07-original-approved head=1111111111111111111111111111111111111111 verdict=accepted event="verdict-repo-a-p07-original-approved"
+P07 case=p07-old-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-old-approval"
+P07 case=p07-self-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-self-approval"
+P07 case=p07-current-approval head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-current-approval"
+P07 case=p07-withdrawn-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-withdrawn-approval"
+P07 case=p07-correction-approved head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-correction-approved"
+ok
+test p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover ... P07 timeout after_run successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout after_run successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout error successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout error successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate after_run successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate after_run successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate error successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate error successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+ok
+test p07_pending_review_fences_fast_forward_and_forced_head_changes ... P07 invalidation gap force=false repro=409 previous_head=0 old_report=preserved_late
+P07 force=false before=e9fc5932c9f4c0c219c12bff448d701e0769b337 after=dce04281a39d3ff7d51a4ba8e9c5483a78f271bd push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+P07 invalidation gap force=true repro=409 previous_head=0 old_report=preserved_late
+P07 force=true before=3e0b0a1c1a8135bf6d3698815f8d6bdcbc90a178 after=9c0dba7a989c302a458aae6328734c74342fb2e1 push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+ok
+test p07_review_revisions_are_local_to_the_candidate_and_generation ... P07 verdict=approve same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200
+P07 verdict=reject same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200
+ok
+test p07_review_timeout_uses_current_takeover_and_first_action_across_restart ... P07 late activity=Claimed cases=6 replay=stable
+P07 timeout decision=review-timeout-2aec52970a9513e32301786208e5348fedde17fc354457efb8b50a56a712b3ad outbox=1 replay=stable
+P07 activity=Claimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+P07 late activity=InProgress cases=6 replay=stable
+P07 activity=InProgress warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=accepted_after_current_evidence
+P07 late activity=Unclaimed cases=6 replay=stable
+P07 timeout decision=review-timeout-2aec52970a9513e32301786208e5348fedde17fc354457efb8b50a56a712b3ad outbox=1 replay=stable
+P07 activity=Unclaimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+ok
+test p07_timeout_serializes_delivery_result_and_activity ... P07 D2_not_called=before activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=after activity=InProgress timeout=1 revoked=1 replay=200
+P07 concurrent_wait=delivery_lock
+P07 D2_not_called=concurrent activity=InProgress timeout=1 revoked=1 replay=200
+ok
+test pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded ... ok
+test review_transitions_use_current_assignments_and_preserve_late_reports ... ok
+test timed_out_review_can_invalidate_and_reassign_a_new_head ... ok
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... P07 decision after second timeout = "review-timeout-cac2025effbce46605eb30dae4385367ab3c116a2cf55aa2534aed6e91376f20"
+P07 after second timeout issued=2 active=0 replacements=1 G3=409
+P07 consecutive heads A,B refused C assigned unauthorized=true
+ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 50.94s

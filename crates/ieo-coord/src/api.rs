@@ -3026,7 +3026,18 @@ pub(crate) fn issue_assignment(
             ));
         }
     } else {
-        let follows = book.current == Some((aid.clone(), generation - 1));
+        let follows = book.current == Some((aid.clone(), generation - 1))
+            || (role == "guardrail"
+                && book.current.is_none()
+                && body.get("expected_current") == Some(&Value::Null)
+                && crate::review_store::follows_revocation(
+                    tx,
+                    &repo,
+                    &sprint_id,
+                    &task_id,
+                    &aid,
+                    i64_of(generation - 1),
+                )?);
         if !follows {
             return Err(one(
                 409,
@@ -3173,6 +3184,11 @@ pub(crate) fn issue_assignment(
                               "attempts_issued": issued, "ceiling": ceiling}),
         );
     }
+    // Ownership CAS and prerequisites already passed. A review phase can veto
+    // issuance, but must not suppress G5's one-time decision on exhaustion.
+    if role == "guardrail" {
+        crate::review_store::check_assignment(tx, &repo, &sprint_id, &task_id, &sha, &aid)?;
+    }
     let eligible_at = if guardrail_actor.is_none() {
         Some(
             tx.query_one("SELECT iso(clock_timestamp())", &[])?
@@ -3280,6 +3296,68 @@ fn limit_decision_request(
 ) -> Result<Value, Resp> {
     let at = now(tx)?;
     let mut r = base_report(spec, sprint_id, sprint_rev, task_id, repo, &at);
+    r["event_id"] = json!(format!("limit-{sprint_id}-{task_id}-{role}-c{ceiling}"));
+    r["phase"] = json!("교정");
+    // Raising the sprint ceiling never resets the independent review
+    // lineage. Read it under the assignment scope lock before advising a user.
+    let review = crate::review_store::load(tx, repo, sprint_id, task_id)?;
+    let limit = review
+        .as_ref()
+        .and_then(|state| state.exhausted_review_limit());
+    // G5 supersedes the timeout report in the latest verified view. Preserve
+    // the revocation even when the independent review cap was also reached.
+    if review
+        .as_ref()
+        .is_some_and(|state| state.timeout_blocks_replacement())
+    {
+        let mut resume = String::from(
+            "명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다.",
+        );
+        if let Some(n) = limit {
+            resume.push_str(&format!(
+                " 독립 검토 {n}회 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다."
+            ));
+        }
+        r["resume_condition"] = json!(resume);
+        return decision_report(
+            r,
+            task_id,
+            format!(
+                "{task_id}의 {role} 누적 배정 한도(교정 {ceiling}회)에 도달했고 독립 검토가 만료됐다. 정지를 유지할까?"
+            ),
+            [
+                (
+                    "정지 유지",
+                    "만료된 검토 배정의 권한을 이미 회수했다. 동일 후보에 대체 검토자를 추가 배정하지 않는다.",
+                ),
+                ("새 후보의 검토 조건 재확인", &resume),
+            ],
+            "명세 상한 변경으로 회수된 검토 권한을 복원하거나 동일 후보에 추가 검토를 허용할 수 없다.",
+        );
+    }
+    if let Some(limit) = limit {
+        r["resume_condition"] = json!(
+            "명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
+        );
+        return decision_report(
+            r,
+            task_id,
+            format!(
+                "{task_id}의 {role} 누적 배정 한도(교정 {ceiling}회)와 독립 검토 {limit}회 한도에 모두 도달했다. 정지를 유지할까?"
+            ),
+            [
+                (
+                    "정지 유지",
+                    "현재 배정을 유지하고 추가 세대 발급을 보류한다.",
+                ),
+                (
+                    "검토 정책 재결정",
+                    "추가 검토에는 검토 정책 변경에 대한 별도 승인이 필요하다. 명세 상한만 올려도 검토 횟수는 초기화되지 않는다.",
+                ),
+            ],
+            "누적 배정 한도와 독립 검토 한도는 별개다. 결정 요청으로 새 권한을 부여하지 않는다.",
+        );
+    }
     let question = format!(
         "{task_id}의 {role} 시도가 누적 상한 {ceiling}회(교정)에 도달했다. 어떻게 진행할까?"
     );
@@ -3293,8 +3371,22 @@ fn limit_decision_request(
             "사용자가 새 상한을 승인해 새 명세 revision으로 등록하면 재개한다.",
         ),
     ];
-    r["event_id"] = json!(format!("limit-{sprint_id}-{task_id}-{role}-c{ceiling}"));
-    r["phase"] = json!("교정");
+    decision_report(
+        r,
+        task_id,
+        question,
+        options,
+        "판정 정책 G4/G5: 상한 도달 시 자동으로 계속하지 않는다.",
+    )
+}
+
+fn decision_report(
+    mut r: Value,
+    task_id: &str,
+    question: String,
+    options: [(&str, &str); 2],
+    rationale: &str,
+) -> Result<Value, Resp> {
     r["operational_state"] = json!("사람 결정 대기");
     r["affected_tasks"] = json!([task_id]);
     r["next_action"] = json!("사용자 결정 대기");
@@ -3307,7 +3399,7 @@ fn limit_decision_request(
     r["body"] = json!({"question": question,
                        "options": options.iter().map(|(l, i)| json!({"label": l, "impact": i})).collect::<Vec<_>>(),
                        "recommendation": "정지 유지",
-                       "rationale": "판정 정책 G4/G5: 상한 도달 시 자동으로 계속하지 않는다.",
+                       "rationale": rationale,
                        "deadline_at": null, "no_deadline_reason": "상한 도달 처리는 기한을 두지 않는다(정책 G5).",
                        "default_action": "정지 유지"});
     let problems = validate_report(&r);
@@ -3319,6 +3411,77 @@ fn limit_decision_request(
         ));
     }
     Ok(r)
+}
+
+/// Owned by the timeout transaction, so a replay returns the original decision
+/// and cannot enqueue a second notification or reset a PR's replacement count.
+pub(crate) fn review_timeout_decision(
+    tx: &mut Transaction,
+    request: &Value,
+) -> Result<Value, Resp> {
+    let repo = str_field(request, "repo_id", 256)?;
+    let sprint = str_field(request, "sprint_id", 256)?;
+    let task = str_field(request, "task_id", 32)?;
+    let assignment = str_field(request, "assignment_id", 128)?;
+    let head = str_field(request, "head_sha", 64)?;
+    let transition = str_field(request, "event_id", 128)?;
+    let generation = u64_field(request, "generation")?;
+    let row = tx.query_one(
+        "SELECT s.spec, a.sprint_revision, a.policy_digest
+         FROM assignments a JOIN sprint_revisions s ON (s.sprint_id,s.revision)=(a.sprint_id,a.sprint_revision)
+         WHERE a.assignment_id=$1 AND a.generation=$2 AND a.repo_id=$3 AND a.role='guardrail'
+            AND a.sprint_id=$4 AND a.task_id=$5 AND a.target_sha=$6",
+        &[&assignment, &i64_of(generation), &repo, &sprint, &task, &head],
+    )?;
+    let mut r = base_report(&row.get(0), sprint, row.get(1), task, repo, &now(tx)?);
+    let key = sha256_hex(&json!([repo, sprint, task, transition]).to_string());
+    r["event_id"] = json!(format!("review-timeout-{key}"));
+    r["phase"] = json!("독립 검토");
+    r["assignment_id"] = json!(assignment);
+    r["generation"] = json!(generation);
+    r["evidence"] = json!([
+        format!("review-transition:{transition}"),
+        format!("head:{head}"),
+        format!("PR:{}", request["pull_request"])
+    ]);
+    r["resume_condition"] = json!(
+        "동일 후보의 자동 대체는 중단한다. 새 개발 head의 변경 확인과 이전 검토 무효화 후 남은 예산 안에서만 새 후보를 배정한다. 상한 변경은 별도 승인과 정책 반영이 필요하다."
+    );
+    let question = format!(
+        "{task} PR #{}의 독립 검토가 만료됐고 자동 대체가 불가능합니다. 정지를 유지할까요?",
+        request["pull_request"]
+    );
+    let report = decision_report(
+        r,
+        task,
+        question,
+        [
+            ("정지 유지", "현 후보의 추가 검토 배정과 승인을 보류한다."),
+            (
+                "검토 계획 재결정",
+                "후속 후보 또는 상한 변경을 검토한다. 결정만으로 실행 권한을 발급하지 않는다.",
+            ),
+        ],
+        "검토 기한이 만료됐고 PR의 대체 또는 검토 한도가 소진됐다.",
+    )?;
+    let seq = insert_event(
+        tx,
+        &NewEvent {
+            sprint_id: sprint,
+            scope_repo: repo,
+            scope_role: "coordinator",
+            report: &report,
+            disposition: None,
+            assignment: Some((assignment, generation)),
+            attributed_sha: Some(head),
+            policy_digest: Some(row.get(2)),
+        },
+    )?;
+    tx.execute(
+        "INSERT INTO outbox (sprint_id,sprint_seq,destination) VALUES ($1,$2,'client')",
+        &[&sprint, &seq],
+    )?;
+    Ok(report)
 }
 
 // ---------------------------------------------------------------------------
@@ -4366,8 +4529,10 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
     let first_action = checkpoint_first_action(&cp["first_action"])
         .map_err(|m| bad("checkpoint_json.first_action", m))?;
     let sha = hex::encode(Sha256::digest(raw.as_bytes()));
-    if role == "development" && phase == "takeover" {
-        lock(tx, &format!("scope:{repo}:development"))?;
+    // Guardrail revocation, replacement and checkpoint classification must
+    // see the same role head through commit. Always take scope before checkpoint.
+    if role == "guardrail" || phase == "takeover" {
+        lock(tx, &format!("scope:{repo}:{role}"))?;
     }
     lock(tx, &format!("checkpoint:{repo}:{role}"))?;
     let latest = latest_row(tx, repo, role)?;
@@ -4428,7 +4593,20 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
         "SELECT assignment_id, generation FROM assignment_heads WHERE repo_id = $1 AND role = $2",
         &[&repo, &role],
     )?;
-    let Some(h) = head else {
+    let head = head.map(|r| (r.get::<_, String>(0), r.get::<_, i64>(1)));
+    let is_current = head
+        .as_ref()
+        .is_some_and(|(a, g)| a == &aid && *g == i64_of(generation));
+    // Only the run whose takeover is still open may close that checkpoint.
+    // Revocation can leave the Guardrail pointer empty until the next issue.
+    let closing = phase != "takeover" && latest.as_ref().is_some_and(|l| l["phase"] == "takeover");
+    let continues = closing
+        && latest.as_ref().is_some_and(|l| {
+            l["session_id"] == session.as_str()
+                && l["assignment_id"] == aid.as_str()
+                && l["generation"].as_u64() == Some(generation)
+        });
+    if head.is_none() && !(role == "guardrail" && continues) {
         return Err(one(
             409,
             "NO_CURRENT_ASSIGNMENT",
@@ -4436,21 +4614,11 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
             "no current assignment for this repo and role",
             "assign first",
         ));
-    };
-    let (h_aid, h_gen): (String, i64) = (h.get(0), h.get(1));
-    let is_current = aid == h_aid && i64_of(generation) == h_gen;
-    // a run that started under the then-current assignment ends under it: its later
-    // checkpoints (after_run, error) continue the stored takeover of the same session and are
-    // recorded as no longer current, so a reassignment during a run does not leave the role
-    // with a checkpoint nobody can record (review 48b1d0e M-1). A takeover must be current.
-    let continues = phase != "takeover"
-        && latest.as_ref().is_some_and(|l| {
-            l["phase"] == "takeover"
-                && l["session_id"] == session.as_str()
-                && l["assignment_id"] == aid.as_str()
-                && l["generation"].as_u64() == Some(generation)
-        });
-    if !is_current && !continues {
+    }
+    if !is_current
+        && !continues
+        && let Some((h_aid, h_gen)) = head
+    {
         let stale = aid == h_aid && i64_of(generation) < h_gen;
         return Err(one(
             409,
@@ -4463,6 +4631,29 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
             &format!("checkpoint {aid}/{generation} is not the current assignment {h_aid}/{h_gen}"),
             "reconnect under the current assignment",
         ));
+    }
+    // A reconnect may reuse a session. Check the delivery and attempt of
+    // this exact takeover, even if a successor is already current.
+    if role == "guardrail" && closing {
+        let linked = continues
+            && tx
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM role_takeovers t
+               JOIN role_deliveries d USING (delivery_id,repo_id,role,assignment_id,generation)
+             WHERE t.repo_id=$1 AND t.role='guardrail' AND t.seq=$2
+               AND t.delivery_id=$3 AND d.attempt_id=$4)",
+                    &[&repo, &i64_of(last_seq), &delivery_id, &attempt_id],
+                )?
+                .get::<_, bool>(0);
+        if !linked {
+            return Err(one(
+                409,
+                "CHECKPOINT_MISMATCH",
+                "checkpoint_json.delivery_id",
+                "the closing checkpoint does not match the latest Guardrail takeover",
+                "reconcile the original delivery and attempt",
+            ));
+        }
     }
     // what the named assignment binds: issued for this repo and role, its sprint revision,
     // spec digest and target SHA
@@ -5554,6 +5745,9 @@ fn record_first_action(tx: &mut Transaction, who: &Caller, repo: &str, role: &st
     let kind = body["kind"].as_str().unwrap_or_default();
     if kind != "tool_use" && kind != "text" {
         return Err(bad_field("kind", "kind is tool_use or text"));
+    }
+    if role == "guardrail" {
+        lock(tx, &format!("scope:{repo}:{role}"))?;
     }
     lock(tx, &format!("checkpoint:{repo}:{role}"))?;
     let receipt = |r: &postgres::Row| {

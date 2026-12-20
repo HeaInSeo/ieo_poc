@@ -1,0 +1,22 @@
+running 2 tests
+
+thread 'p07_review_revisions_are_local_to_the_candidate_and_generation' (1548956) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2075:9:
+assertion `left == right` failed: {"code":"REVIEW_REPORT_MISMATCH","message":"review verdict needs a matching claimed report"}
+  left: 409
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover' (1548955) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2003:17:
+assertion `left == right` failed: after_run timeout issued=false (409, Object {"rejections": Array [Object {"code": String("NO_CURRENT_ASSIGNMENT"), "correction": String("assign first"), "field": String("checkpoint_json.assignment_id"), "message": String("no current assignment for this repo and role"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+test p07_review_revisions_are_local_to_the_candidate_and_generation ... FAILED
+test p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover ... FAILED
+
+failures:
+
+failures:
+    p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover
+    p07_review_revisions_are_local_to_the_candidate_and_generation
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 9 filtered out; finished in 4.08s

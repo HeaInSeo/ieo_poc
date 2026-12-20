@@ -108,34 +108,54 @@ impl Drop for Coord {
 
 /// The role service behind an HTTP port.
 struct Role {
-    _svc: Arc<Mutex<Arc<Service>>>,
+    svc: Arc<Service>,
+    pause_status: Arc<Mutex<Option<std::sync::mpsc::Sender<tiny_http::Request>>>>,
     port: u16,
 }
 
 impl Role {
     fn new(cfg: Config) -> Role {
-        let svc = Arc::new(Mutex::new(Arc::new(Service::new(cfg))));
+        let svc = Arc::new(Service::new(cfg));
+        let pause_status = Arc::new(Mutex::new(
+            None::<std::sync::mpsc::Sender<tiny_http::Request>>,
+        ));
+        let gate = Arc::clone(&pause_status);
         let server = tiny_http::Server::http("127.0.0.1:0").expect("bind");
         let port = server.server_addr().to_ip().expect("ip").port();
         let h = Arc::clone(&svc);
         std::thread::spawn(move || {
-            for mut req in server.incoming_requests() {
-                let bearer = req
-                    .headers()
-                    .iter()
-                    .find(|x| x.field.equiv("Authorization"))
-                    .and_then(|x| x.value.as_str().strip_prefix("Bearer ").map(str::to_string));
-                let mut body = Vec::new();
-                let _ = req.as_reader().read_to_end(&mut body);
-                let s = Arc::clone(&h.lock().expect("svc"));
-                let r = s.handle(req.method().as_str(), req.url(), bearer.as_deref(), &body);
-                let _ = req.respond(
-                    tiny_http::Response::from_data(serde_json::to_vec(&r.body).unwrap_or_default())
-                        .with_status_code(r.status),
-                );
+            for req in server.incoming_requests() {
+                // Hand only the selected GET to the test thread. The same
+                // supervisor serves every other request in the meantime.
+                if req.url() == "/v0/role/status"
+                    && req.method() == &tiny_http::Method::Get
+                    && let Some(held) = gate.lock().unwrap().take()
+                {
+                    held.send(req).expect("status receiver");
+                    continue;
+                }
+                Self::respond(&h, req);
             }
         });
-        Role { _svc: svc, port }
+        Role {
+            svc,
+            pause_status,
+            port,
+        }
+    }
+    fn respond(s: &Arc<Service>, mut req: tiny_http::Request) {
+        let bearer = req
+            .headers()
+            .iter()
+            .find(|x| x.field.equiv("Authorization"))
+            .and_then(|x| x.value.as_str().strip_prefix("Bearer ").map(str::to_string));
+        let mut body = Vec::new();
+        let _ = req.as_reader().read_to_end(&mut body);
+        let r = s.handle(req.method().as_str(), req.url(), bearer.as_deref(), &body);
+        let _ = req.respond(
+            tiny_http::Response::from_data(serde_json::to_vec(&r.body).unwrap_or_default())
+                .with_status_code(r.status),
+        );
     }
     fn call(&self, method: &str, path: &str, body: &Value) -> (u16, Value) {
         http(self.port, Some(ADAPTER), None, method, path, Some(body)).expect("role answered")
@@ -191,6 +211,14 @@ act() {{ printf '{{"type":"assistant","message":{{"id":"m-%s-%s","content":[{{"t
 case "$prompt" in
   *NOACT*|*PRE*) ;;
   *TEXT*) printf '{{"type":"assistant","message":{{"id":"m-%s-%s","content":[{{"type":"text","text":"hello"}}],%s}}}}\n' "$sid" "$i" "$u";;
+  *WAITACT*)
+    n=0
+    until test -f "$f-release"; do
+      n=$((n+1))
+      test "$n" -lt 400 || exit 1
+      sleep 0.05
+    done
+    act;;
   *LATEACT*) sleep 2; act; sleep 2;;
   *) act;;
 esac
@@ -246,19 +274,19 @@ fn sid(name: &str) -> String {
 
 #[test]
 fn the_chain_links_delivery_takeover_and_first_action() {
-    e2e("http", false);
+    e2e("http", false, None);
 }
 
 /// The supervisor reaches the coordinator over gRPC (takeover, first action, own assignment);
 /// deliveries and the chain are HTTP only.
 #[test]
 fn the_chain_links_delivery_takeover_and_first_action_over_grpc() {
-    e2e("grpc", false);
+    e2e("grpc", false, None);
 }
 
 #[test]
 fn p02_supervisor_applies_the_approved_document_before_completion() {
-    e2e("http", true);
+    e2e("http", true, None);
 }
 
 const TABLES: [&str; 7] = [
@@ -271,7 +299,14 @@ const TABLES: [&str; 7] = [
     "history",
 ];
 
-fn e2e(transport: &str, p02: bool) {
+#[test]
+fn p07_replacement_reaches_the_supervisor_once() {
+    for phase in ["after_run", "takeover", "error"] {
+        e2e("http", false, Some(phase));
+    }
+}
+
+fn e2e(transport: &str, p02: bool, p07: Option<&str>) {
     let Ok(base) = std::env::var("IEO_TEST_DB_URL") else {
         assert!(
             std::env::var("CI").is_err(),
@@ -281,7 +316,7 @@ fn e2e(transport: &str, p02: bool) {
         return;
     };
     let cfg: postgres::Config = base.parse().expect("IEO_TEST_DB_URL");
-    let label = if p02 { "p02" } else { transport };
+    let label = p07.unwrap_or(if p02 { "p02" } else { transport });
     let dbname = format!("ieo_t_chain_{label}_{}", std::process::id());
     let mut admin = cfg.connect(NoTls).expect("connect");
     let _ = admin.batch_execute(&format!("DROP DATABASE IF EXISTS {dbname} WITH (FORCE)"));
@@ -299,6 +334,9 @@ fn e2e(transport: &str, p02: bool) {
         {"name": "operator", "token_sha256": digest(&tok("operator")), "kind": "service", "scopes": ["roles:control"], "repo_ids": ["repo-a"]},
         {"name": "operator-b", "token_sha256": digest(&tok("operator-b")), "kind": "service", "scopes": ["roles:control"], "repo_ids": ["repo-b"]},
         {"name": "sup-dev", "token_sha256": digest(&tok("sup")), "kind": "agent", "scopes": ["checkpoint:report"], "repo_ids": ["repo-a"], "role": "development"},
+        {"name": "gr", "token_sha256": digest(&tok("gr")), "kind": "agent", "scopes": ["agent:report"], "repo_ids":["repo-a"],"role":"guardrail"},
+        {"name": "gr-sup", "token_sha256": digest(&tok("gr-sup")), "kind": "agent", "scopes": ["checkpoint:report"], "repo_ids":["repo-a"],"role":"guardrail"},
+        {"name": "recovery-user", "token_sha256": digest(&tok("recovery-user")), "kind": "user", "scopes": ["roles:control"], "repo_ids":["repo-a"]},
         {"name": "dev", "token_sha256": digest(&tok("dev")), "kind": "agent", "scopes": ["agent:report"], "repo_ids": ["repo-a"], "role": "development"},
         {"name": "judge", "token_sha256": digest(&tok("judge")), "kind": "service", "scopes": ["judge:verify"], "repo_ids": ["repo-a"]},
         {"name": "ingest", "token_sha256": digest(&tok("ingest")), "kind": "service", "scopes": ["evidence:ingest"], "repo_ids": ["repo-a"]}]});
@@ -339,11 +377,18 @@ fn e2e(transport: &str, p02: bool) {
     .expect("t");
     std::fs::create_dir_all(groot.join("cred")).expect("cred");
     std::fs::write(groot.join("cred/adapter.sha256"), digest(ADAPTER)).expect("a");
+    let guard_central = if p07.is_some() {
+        std::fs::write(groot.join("cred/oauth_token"), "synthetic-only").unwrap();
+        std::fs::write(groot.join("cred/coordinator_token"), tok("gr-sup")).unwrap();
+        json!({"url":format!("http://127.0.0.1:{port}"),"token_file":groot.join("cred/coordinator_token"),"transport":"http"})
+    } else {
+        json!("local_only")
+    };
     let guard = Role::new(
         Config::from_json(&json!({"role": "guardrail", "repo": "repo-a",
             "state": groot.join("state"), "etc": groot.join("etc"), "cred": groot.join("cred"),
-            "claude": "/nonexistent", "budget": "02-04", "quota_group_id": "anthropic-shared-0104",
-            "checkpoint_central": "local_only",
+            "claude": if p07.is_some() {claude.as_path()} else {Path::new("/nonexistent")}, "budget": "02-04", "quota_group_id": "anthropic-shared-0104",
+            "checkpoint_central": guard_central,
             "share": {"max_runs": 2, "total_seconds": 4_800, "billable_tokens": 500_000,
                       "cache_read_tokens": 5_000_000}}))
         .expect("guardrail config"),
@@ -361,6 +406,7 @@ fn e2e(transport: &str, p02: bool) {
                             "profile_revision": 1},
             "guardrail": {"url": format!("http://127.0.0.1:{}", guard.port),
                           "adapter_token_file": dir.join("adapter_token"),
+                          "quota_group_id":"anthropic-shared-0104",
                           "image_digest": "sha256:img", "profile_id": "guard-profile",
                           "profile_revision": 1},
             "budget_plan": {"budget": "02-04", "ledger_dir": ledger,
@@ -551,6 +597,17 @@ fn e2e(transport: &str, p02: bool) {
         )
     };
     assert_eq!(assign(0, Value::Null).0, 201);
+    if let Some(phase) = p07 {
+        replacement(phase, &mut coord, &guard, &tok, &db, &dir, &settled);
+        coord.stop();
+        drop(guard);
+        drop(role);
+        std::fs::remove_dir_all(&dir).unwrap();
+        admin
+            .batch_execute(&format!("DROP DATABASE {dbname} WITH (FORCE)"))
+            .unwrap();
+        return;
+    }
     // 02-05 step 7: the evidence service's record of the assigned branch at the target SHA
     // (trusted input, fixed here): the GitHub basis of every development resume below
     let (st, b) = c(
@@ -1326,4 +1383,658 @@ fn p02_application(
     assert_eq!(judge("p02-accepted")["outcome"], "accepted");
     assert_eq!(completed(), 1);
     assert_eq!(dependent(6, 1).0, 201);
+}
+
+fn expire_review(db: &mut postgres::Client) {
+    db.batch_execute(
+        "BEGIN;
+        ALTER TABLE review_transitions DISABLE TRIGGER review_transitions_append_only;
+        UPDATE review_transitions SET recorded_at=clock_timestamp()-interval '61 minutes';
+        ALTER TABLE review_transitions ENABLE TRIGGER review_transitions_append_only; COMMIT;",
+    )
+    .unwrap();
+}
+
+fn replacement(
+    phase: &str,
+    coord: &mut Coord,
+    guard: &Role,
+    tok: &impl Fn(&str) -> String,
+    db: &impl Fn() -> postgres::Client,
+    dir: &Path,
+    settled: &impl Fn(&str) -> Value,
+) {
+    let port = coord.port;
+    let post = |who: &str, path: &str, key: Option<&str>, body: &Value| {
+        http(port, Some(&tok(who)), key, "POST", path, Some(body)).expect("HTTP response")
+    };
+    let assign = |id: &str, generation: i64| {
+        post(
+            "assigner",
+            "/v0/coordinator/assignments",
+            None,
+            &json!({
+        "repo_id":"repo-a","role":"guardrail","assignment_id":id,"generation":generation,
+        "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":SHA1,"expected_current":null}),
+        )
+    };
+    let transition =
+        |body: &Value| post("assigner", "/v0/coordinator/review-transitions", None, body);
+    let deliver = |key: &str, body: &Value| {
+        post(
+            "operator",
+            "/v0/repos/repo-a/roles/guardrail/deliveries",
+            Some(key),
+            body,
+        )
+    };
+    let observed = |attempt: &str| {
+        let status = guard.wait(attempt);
+        assert_eq!(status["last"]["exit_code"], 0);
+        assert_eq!(settled(attempt)["attempt_id"], attempt);
+    };
+    let cp_path = dir.join("guard/state/checkpoint.json");
+    let cp = || serde_json::from_slice::<Value>(&std::fs::read(&cp_path).unwrap()).unwrap();
+    assert_eq!(assign("G1", 0).0, 201);
+    let mut event = json!({"event_id":"submit","action":"submit","repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01",
+        "head_sha":SHA1,"pull_request":7,"assignment_id":"G1","generation":0});
+    assert_eq!(transition(&event).0, 201);
+    let request = |name: &str, generation: i64| {
+        json!({"assignment_id":"G1","generation":generation,
+        "attempt_id":name,"session_id":sid(name),"prompt":"synthetic review","new_session":true})
+    };
+    if matches!(
+        phase,
+        "reverse_claimed" | "reverse_action" | "reverse_unclaimed"
+    ) {
+        let unclaimed = phase == "reverse_unclaimed";
+        let claimed = phase == "reverse_claimed";
+        let (tx, rx) = std::sync::mpsc::channel();
+        *guard.pause_status.lock().unwrap() = Some(tx);
+        let mut d1 = request("requested-first", 0);
+        let mut d2 = request("requested-second", 0);
+        if claimed {
+            d1["prompt"] = json!("WAITACT");
+        } else if !unclaimed {
+            d2["prompt"] = json!("NOACT");
+        }
+        let operator = tok("operator");
+        let pending = std::thread::spawn(move || {
+            http(
+                port,
+                Some(&operator),
+                Some("p07-request-first"),
+                "POST",
+                "/v0/repos/repo-a/roles/guardrail/deliveries",
+                Some(&d1),
+            )
+            .expect("D1 response")
+        });
+        let paused = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("D1 status after commit");
+        assert_eq!(
+            db().query_one(
+                "SELECT attempt_id FROM role_deliveries WHERE role='guardrail'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, String>(0),
+            "requested-first"
+        );
+        let second = deliver("p07-request-second", &d2);
+        assert_eq!(second.1["result"]["outcome"], "accepted", "{second:?}");
+        observed("requested-second");
+        assert_eq!(cp()["phase"], "after_run");
+        if unclaimed {
+            // The supervisor accepts D1, but its asynchronous takeover fails.
+            db().batch_execute(
+                "CREATE FUNCTION refuse_takeover() RETURNS trigger LANGUAGE plpgsql AS
+                $$ BEGIN RAISE EXCEPTION 'fixture takeover refused'; END $$;
+                CREATE TRIGGER refuse_takeover BEFORE INSERT ON role_takeovers
+                FOR EACH ROW EXECUTE FUNCTION refuse_takeover();",
+            )
+            .unwrap();
+        }
+        Role::respond(&guard.svc, paused);
+        let first = pending.join().unwrap();
+        assert_eq!(first.1["result"]["outcome"], "accepted", "{first:?}");
+        let marker = dir.join(format!("cum-{}", sid("requested-first")));
+        if claimed {
+            let start = Instant::now();
+            while !marker.exists() {
+                assert!(
+                    start.elapsed() < Duration::from_secs(10),
+                    "D1 did not start"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(cp()["phase"], "takeover");
+        } else if unclaimed {
+            assert_eq!(guard.wait("requested-first")["last"]["spawned"], false);
+            settled("requested-first");
+            assert!(!marker.exists());
+        } else {
+            observed("requested-first");
+        }
+        let rows = db()
+            .query(
+                "SELECT d.attempt_id,coalesce(t.seq,0),a.attempt_id IS NOT NULL FROM role_deliveries d
+            LEFT JOIN role_takeovers t USING(delivery_id)
+            LEFT JOIN role_first_actions a ON a.attempt_id=d.attempt_id AND a.current_assignment
+            WHERE d.role='guardrail' ORDER BY d.seq",
+                &[],
+            )
+            .unwrap();
+        let order: Vec<(String, i64, bool)> = rows
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (
+                    "requested-first".into(),
+                    if unclaimed { 0 } else { 3 },
+                    !claimed && !unclaimed
+                ),
+                ("requested-second".into(), 1, claimed || unclaimed)
+            ]
+        );
+        expire_review(&mut db());
+        event["event_id"] = json!("reverse-expiry");
+        event["action"] = json!("timeout");
+        let expiry = transition(&event);
+        if claimed {
+            std::fs::write(
+                dir.join(format!("cum-{}-release", sid("requested-first"))),
+                b"release",
+            )
+            .unwrap();
+            observed("requested-first");
+        }
+        assert_eq!(expiry.0, 201, "{expiry:?}");
+        assert_eq!(expiry.1["replacement_candidate"], true);
+        coord.stop();
+        coord.start();
+        assert_eq!(transition(&event), (200, expiry.1.clone()));
+        let expected = if unclaimed {
+            "Unclaimed"
+        } else if claimed {
+            "Claimed"
+        } else {
+            "InProgress"
+        };
+        println!(
+            "P07 requests=D1,D2 takeovers=D2@1,D1@{} current_action={} expiry={} replay=200",
+            order[0].1, order[0].2, expiry.1["review_activity"]
+        );
+        assert_eq!(expiry.1["review_activity"], expected, "{order:?}");
+        return;
+    }
+    if matches!(phase, "takeover_first" | "revoke_first") {
+        event["event_id"] = json!("expire");
+        event["action"] = json!("timeout");
+        let assigner = tok("assigner");
+        let expiry = || {
+            http(
+                port,
+                Some(&assigner),
+                None,
+                "POST",
+                "/v0/coordinator/review-transitions",
+                Some(&event),
+            )
+            .unwrap()
+        };
+        guard_race(phase == "takeover_first", guard, db, dir, expiry);
+        return;
+    }
+    let first = deliver("p07-first", &request("original", 0));
+    assert_eq!(first.1["result"]["outcome"], "accepted", "{first:?}");
+    observed("original");
+    assert_eq!(cp()["phase"], "after_run");
+    let after_approval = matches!(phase, "approved_change" | "approved_change_timeout");
+    if after_approval || matches!(phase, "corrected" | "corrected_timeout") {
+        // Keep the previous real checkpoint. Change the development head and
+        // request the next assignment BEFORE recording the change in review.
+        let mut report = common::report("guardrail", "first-review", "G1", 0, "01-01", SHA1);
+        if !after_approval {
+            report["body"]["verdict"] = json!("reject");
+            report["body"]["findings"] = json!([{"finding_id":"F1","violated_condition":"fixture",
+                "reproduction":{"command":"fixture","input":"fixture"},"expected":"yes","actual":"no",
+                "severity":"P2","confidence":"reproduced","original_log_ref":"logs/1.txt"}]);
+        }
+        report["evidence"] = json!([
+            format!("ieo-delivery:{}", first.1["delivery_id"].as_str().unwrap()),
+            "ieo-attempt:original"
+        ]);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &report).0, 202);
+        let mut verdict = event.clone();
+        verdict["action"] = if after_approval {
+            json!("approve")
+        } else {
+            json!("reject")
+        };
+        verdict["event_id"] = json!("resolve-original");
+        verdict["report_id"] = json!("first-review");
+        verdict["report_revision"] = json!(1);
+        let resolved = transition(&verdict);
+        if after_approval {
+            assert_eq!(resolved.1["approved_head"], SHA1, "{resolved:?}");
+            event["action"] = json!("head_changed");
+        } else {
+            assert_eq!(resolved.1["phase"], "Correction");
+        }
+        let issue = |role: &str, id: &str, generation: i64, expected: Value| {
+            post(
+                "assigner",
+                "/v0/coordinator/assignments",
+                None,
+                &json!({"repo_id":"repo-a","role":role,"assignment_id":id,"generation":generation,
+              "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":common::SHA2,"expected_current":expected}),
+            )
+        };
+        assert_eq!(
+            issue(
+                "development",
+                "A1",
+                1,
+                json!({"assignment_id":"A1","generation":0})
+            )
+            .0,
+            201
+        );
+        let old = json!({"assignment_id":"G1","generation":0});
+        let wrong = issue("guardrail", "G2", 0, old.clone());
+        assert_eq!(wrong.0, 409, "other id status={}", wrong.0);
+        assert_eq!(issue("guardrail", "G1", 1, old).0, 201);
+        event["event_id"] = json!("submit-correction");
+        event["generation"] = json!(1);
+        event["head_sha"] = json!(common::SHA2);
+        let submitted = transition(&event);
+        assert_eq!(submitted.1["phase"], "Pending", "{submitted:?}");
+        assert_eq!(submitted.1["unauthorized_head_change"], after_approval);
+        assert_eq!(submitted.1["approved_head"], Value::Null);
+        let expired = matches!(phase, "corrected_timeout" | "approved_change_timeout");
+        let generation = if expired {
+            let mut hold = request("hold", 1);
+            hold["new_session"] = json!(false);
+            assert_eq!(
+                deliver("p07-hold-correction", &hold).1["result"]["outcome"],
+                "not_called"
+            );
+            expire_review(&mut db());
+            event["event_id"] = json!("expire-correction");
+            event["action"] = json!("timeout");
+            let timeout = transition(&event);
+            assert_eq!(timeout.1["review_activity"], "Unclaimed", "{timeout:?}");
+            assert_eq!(timeout.1["replacement_candidate"], true);
+            coord.stop();
+            coord.start();
+            assert_eq!(issue("guardrail", "G2", 0, Value::Null).0, 409);
+            let next = issue("guardrail", "G1", 2, Value::Null);
+            assert_eq!(next.0, 201, "{next:?}");
+            2
+        } else {
+            1
+        };
+        let next = request("correction", generation);
+        let sent = deliver("p07-correction", &next);
+        assert_eq!(sent.1["result"]["outcome"], "accepted", "{sent:?}");
+        assert_eq!(sent.1["result"]["op"], "start");
+        observed("correction");
+        let last = cp();
+        assert_eq!(last["target_sha"], common::SHA2);
+        assert_eq!(last["generation"], generation);
+        assert_eq!(last["phase"], "after_run");
+        assert_eq!(last["delivery_id"], sent.1["delivery_id"]);
+        let mut r = common::report(
+            "guardrail",
+            "correction-verdict",
+            "G1",
+            generation as u64,
+            "01-01",
+            common::SHA2,
+        );
+        r["evidence"] = json!([
+            format!("ieo-delivery:{}", last["delivery_id"].as_str().unwrap()),
+            "ieo-attempt:correction"
+        ]);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &r).0, 202);
+        event["event_id"] = json!("accept-correction");
+        event["action"] = json!("approve");
+        event["generation"] = json!(generation);
+        event["report_id"] = json!("correction-verdict");
+        event["report_revision"] = json!(1);
+        let approved = transition(&event);
+        assert_eq!(approved.1["phase"], "Approved", "{approved:?}");
+        assert_eq!(approved.1["unauthorized_head_change"], after_approval);
+        let merge_head = if after_approval {
+            Value::Null
+        } else {
+            json!(common::SHA2)
+        };
+        assert_eq!(approved.1["approved_head"], merge_head, "{approved:?}");
+        coord.stop();
+        coord.start();
+        assert_eq!(
+            deliver("p07-correction", &next).1["delivery_id"],
+            sent.1["delivery_id"]
+        );
+        let counts = db()
+            .query_one(
+                "SELECT (SELECT issued FROM task_attempts WHERE role='guardrail'),
+            (SELECT count(*) FROM role_takeovers),(SELECT count(*) FROM role_first_actions),
+            (SELECT count(*) FROM review_transitions WHERE request->>'action'='replace')",
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            (0..4).map(|i| counts.get::<_, i64>(i)).collect::<Vec<_>>(),
+            [generation + 1, 2, 2, i64::from(expired)]
+        );
+        println!(
+            "P07 {phase} foreign_id=409 original=G1/0 corrected=G1/{generation} corrected_takeovers=1 corrected_actions=1 merge_head={merge_head}"
+        );
+        return;
+    }
+    if phase != "after_run" {
+        // Model a lost termination / failed run with a reconciled no-call ledger
+        // entry, exactly as in the existing recovery fixture.
+        db().batch_execute("INSERT INTO role_deliveries (delivery_id,repo_id,role,request_id,body,
+          assignment_id,generation,attempt_id,session_id,logical_name,coordinator_record,target_sha,requested_by)
+          SELECT 'D-p07-crash',repo_id,role,'fixture-crash','{}',assignment_id,generation,'fixture-crash',
+                 session_id,logical_name,coordinator_record,target_sha,requested_by FROM role_deliveries
+                 WHERE attempt_id='original';
+          INSERT INTO role_delivery_results(delivery_id,n,decision,reasons,op,outcome)
+          VALUES ('D-p07-crash',1,'resume_allowed','[]','reconnect','accepted');").unwrap();
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(dir.join("ledger/records.jsonl"))
+            .unwrap();
+        writeln!(
+            f,
+            "{}",
+            json!({"format":"ieo-role-run/v0","attempt_id":"fixture-crash","role":"guardrail",
+                   "model_request":false,"reason":"synthetic no-call receipt"})
+        )
+        .unwrap();
+        for step in ["takeover", "error"] {
+            let mut c = cp();
+            let seq = c["seq"].as_u64().unwrap() + 1;
+            c["seq"] = json!(seq);
+            c["phase"] = json!(step);
+            c["attempt_id"] = json!("fixture-crash");
+            c["delivery_id"] = json!("D-p07-crash");
+            c["first_action"] = Value::Null;
+            c["expected_checkpoint_sha256"] = json!(hex::encode(Sha256::digest(
+                std::fs::read(&cp_path).unwrap()
+            )));
+            let raw = serde_json::to_string_pretty(&c).unwrap();
+            let reply = post(
+                "gr-sup",
+                "/v0/repos/repo-a/roles/guardrail/checkpoints",
+                None,
+                &json!({"seq":seq,"checkpoint_json":raw}),
+            );
+            assert_eq!(reply.0, 201, "{reply:?}");
+            std::fs::write(&cp_path, &raw).unwrap();
+            std::fs::write(
+                dir.join(format!("guard/state/checkpoints/{seq:020}.json")),
+                raw,
+            )
+            .unwrap();
+            if step == phase {
+                break;
+            }
+        }
+    }
+    expire_review(&mut db());
+    event["event_id"] = json!("expire");
+    event["action"] = json!("timeout");
+    assert_eq!(transition(&event).1["replacement_candidate"], true);
+    coord.stop();
+    coord.start();
+    assert_eq!(assign("G1", 0).1["is_current"], false);
+    assert_eq!(assign("G1", 2).0, 409);
+    assert_eq!(assign("G2", 0).0, 409);
+    assert_eq!(assign("G2", 1).0, 409);
+    let successor = assign("G1", 1);
+    assert_eq!(successor.0, 201, "{successor:?}");
+    assert_eq!(assign("G1", 1).0, 200);
+    let mut next = request("successor", 1);
+    let mut probe = request("hold", 1);
+    probe["new_session"] = json!(phase != "after_run");
+    let refusal = deliver("p07-refusal", &probe);
+    assert_eq!(refusal.1["result"]["outcome"], "not_called", "{refusal:?}");
+    assert_eq!(guard.status()["last"]["attempt_id"], "original");
+    let decision = if phase == "after_run" {
+        assert_eq!(refusal.1["result"]["decision"], "stale_generation");
+        "stale_generation"
+    } else {
+        assert_eq!(
+            refusal.1["result"]["decision"],
+            "external_reconciliation_required"
+        );
+        let target = json!({"assignment_id":"G1","generation":1,"checkpoint_seq":cp()["seq"],
+             "checkpoint_sha256":hex::encode(Sha256::digest(std::fs::read(&cp_path).unwrap())),
+             "reason":"synthetic reconciled fixture"});
+        let approve = |who| {
+            post(
+                who,
+                "/v0/repos/repo-a/roles/guardrail/recoveries",
+                Some("p07-recovery"),
+                &target,
+            )
+        };
+        assert_eq!(approve("operator").0, 403);
+        let approved = approve("recovery-user");
+        assert_eq!(approved.1["state"], "approved", "{approved:?}");
+        next["recovery_id"] = approved.1["recovery_id"].clone();
+        "recovery_allowed"
+    };
+    let (st, sent) = deliver("p07-successor", &next);
+    assert_eq!(st, 201, "{sent}");
+    assert_eq!(sent["result"]["decision"], decision, "{sent}");
+    assert_eq!(sent["result"]["outcome"], "accepted", "{sent}");
+    assert_eq!(sent["result"]["op"], "start");
+    observed("successor");
+    let last = cp();
+    assert_eq!(last["generation"], 1);
+    assert_eq!(last["phase"], "after_run");
+    assert_eq!(last["delivery_id"], sent["delivery_id"]);
+    assert_eq!(last["session_id"], sid("successor"));
+    let mut review = common::report("guardrail", "replacement-verdict", "G1", 1, "01-01", SHA1);
+    review["evidence"] = json!([
+        format!("ieo-delivery:{}", sent["delivery_id"].as_str().unwrap()),
+        "ieo-attempt:successor"
+    ]);
+    assert_eq!(post("gr", "/v0/agent/reports", None, &review).0, 202);
+    event["action"] = json!("approve");
+    event["event_id"] = json!("accept-current");
+    event["report_id"] = review["event_id"].clone();
+    event["report_revision"] = json!(1);
+    event["generation"] = json!(1);
+    let approved = transition(&event);
+    assert_eq!(approved.1["approved_head"], SHA1, "{approved:?}");
+    coord.stop();
+    coord.start();
+    assert_eq!(transition(&event), (200, approved.1));
+    let replay = deliver("p07-successor", &next);
+    assert_eq!(replay.0, 200, "{replay:?}");
+    assert_eq!(sent["delivery_id"], replay.1["delivery_id"]);
+    let rows = db()
+        .query_one(
+            "SELECT
+        (SELECT count(*) FROM role_takeovers WHERE generation=1),
+        (SELECT count(*) FROM role_first_actions WHERE generation=1),
+        (SELECT count(*) FROM review_transitions WHERE request->>'action'='replace'),
+        (SELECT count(*) FROM role_recovery_uses),
+        (SELECT issued FROM task_attempts WHERE role='guardrail')",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        (0..5).map(|i| rows.get::<_, i64>(i)).collect::<Vec<_>>(),
+        [1, 1, 1, i64::from(phase != "after_run"), 2]
+    );
+    let ledger = std::fs::read_to_string(dir.join("ledger/records.jsonl")).unwrap();
+    assert_eq!(
+        ledger
+            .lines()
+            .filter(|l| serde_json::from_str::<Value>(l).unwrap()["attempt_id"] == "successor")
+            .count(),
+        1
+    );
+    println!(
+        "P07 previous={phase} G1/0->G1/1 hold=not_called decision={decision} start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1"
+    );
+}
+
+#[test]
+fn p07_timeout_uses_takeover_order_claimed() {
+    e2e("http", false, Some("reverse_claimed"));
+}
+
+#[test]
+fn p07_timeout_uses_takeover_order_in_progress() {
+    e2e("http", false, Some("reverse_action"));
+}
+
+#[test]
+fn p07_timeout_uses_takeover_order_unclaimed() {
+    e2e("http", false, Some("reverse_unclaimed"));
+}
+
+#[test]
+fn p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage() {
+    for case in ["approved_change", "approved_change_timeout"] {
+        e2e("http", false, Some(case));
+    }
+}
+
+#[test]
+fn p07_correction_keeps_the_guardrail_checkpoint_lineage() {
+    for case in ["corrected", "corrected_timeout"] {
+        e2e("http", false, Some(case));
+    }
+}
+
+#[test]
+fn p07_guardrail_takeover_and_revocation_are_serialized() {
+    for case in ["revoke_first", "takeover_first"] {
+        e2e("http", false, Some(case));
+    }
+}
+
+// Hold the first transaction after its decision but before commit. The other
+// transaction must wait on the role scope. Observe the locks, never infer order
+// from a sleep. The supervisor calls the real checkpoint endpoint asynchronously.
+fn guard_race(
+    takeover_first: bool,
+    guard: &Role,
+    db: &impl Fn() -> postgres::Client,
+    dir: &Path,
+    expire: impl FnOnce() -> (u16, Value) + Send,
+) {
+    let mut gate = db();
+    let mut watch = db();
+    let record = json!({"generation":0,"assignment_id":"G1","sprint_id":"POC-01",
+        "sprint_revision":5,"spec_digest":spec()["digest"],"image_digest":"sha256:img",
+        "profile_id":"guard-profile","profile_revision":1});
+    gate.execute("INSERT INTO role_deliveries(delivery_id,repo_id,role,request_id,body,
+        assignment_id,generation,attempt_id,session_id,logical_name,coordinator_record,target_sha,requested_by)
+        VALUES ('D-race','repo-a','guardrail','race-key','{}','G1',0,'race',$1,'guard',$2,$3,'fixture')",
+        &[&sid("race"),&record,&SHA1]).unwrap();
+    gate.batch_execute(
+        "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome,op)
+        VALUES ('D-race',1,'[]','accepted','start')",
+    )
+    .unwrap();
+    expire_review(&mut gate);
+    gate.batch_execute(
+        "CREATE FUNCTION pause_first() RETURNS trigger LANGUAGE plpgsql AS
+        $$ BEGIN PERFORM pg_advisory_xact_lock(40701); RETURN NULL; END $$;",
+    )
+    .unwrap();
+    let point = if takeover_first {
+        "INSERT ON role_takeovers"
+    } else {
+        "DELETE ON assignment_heads"
+    };
+    gate.batch_execute(&format!(
+        "CREATE TRIGGER pause_first AFTER {point} FOR EACH ROW EXECUTE FUNCTION pause_first()"
+    ))
+    .unwrap();
+    gate.query_one("SELECT pg_advisory_lock(40701)", &[])
+        .unwrap();
+    let start = || {
+        let (st,v)=guard.call("POST","/v0/role/start",&json!({"attempt_id":"race","session_id":sid("race"),
+            "coordinator":record,"delivery_id":"D-race","target_sha":SHA1,"prompt":"synthetic",
+            "limits":{"timeout_ms":20_000,"billable_room":100_000,"cache_read_room":100_000,"grace_ms":1_000}}));
+        assert_eq!(st, 202, "{v}");
+    };
+    let mut waiting = |first: bool| {
+        let t = Instant::now();
+        loop {
+            if watch.query_one("SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype='advisory'
+                AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                AND CASE WHEN $1 THEN objid=40701 ELSE
+                (classid::bigint<<32 | objid::bigint)=hashtextextended('scope:repo-a:guardrail',0) END)",
+                &[&first]).unwrap().get::<_,bool>(0) {return true;}
+            if t.elapsed() > Duration::from_secs(4) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let (serialized, timeout) = std::thread::scope(|scope| {
+        if takeover_first {
+            start();
+            assert!(waiting(true));
+        }
+        let expiry = scope.spawn(expire);
+        if !takeover_first {
+            assert!(waiting(true));
+            start();
+        }
+        let serialized = waiting(false);
+        gate.query_one("SELECT pg_advisory_unlock(40701)", &[])
+            .unwrap();
+        (serialized, expiry.join().unwrap())
+    });
+    let end = guard.wait("race");
+    let spawned = dir.join(format!("cum-{}", sid("race"))).exists();
+    let row = gate
+        .query_one(
+            "SELECT (SELECT count(*) FROM role_takeovers),
+        (SELECT count(*) FROM assignment_heads WHERE role='guardrail'),
+        (SELECT count(*) FROM role_checkpoints WHERE phase='after_run' AND NOT current_assignment)",
+            &[],
+        )
+        .unwrap();
+    let n = row.get::<_, i64>(0);
+    println!(
+        "P07 takeover_first={takeover_first} serialized={serialized} takeover={n} spawned={spawned} activity={}",
+        timeout.1["review_activity"]
+    );
+    assert_eq!(timeout.0, 201, "{timeout:?}");
+    assert_eq!(row.get::<_, i64>(1), 0);
+    assert_eq!(n, i64::from(takeover_first));
+    assert_eq!(spawned, takeover_first);
+    assert!(serialized);
+    if takeover_first {
+        assert!(matches!(
+            timeout.1["review_activity"].as_str(),
+            Some("Claimed" | "InProgress")
+        ));
+        assert_eq!(end["last"]["exit_code"], 0);
+        assert_eq!(row.get::<_, i64>(2), 1);
+    } else {
+        assert_eq!(timeout.1["review_activity"], "Unclaimed");
+        assert_eq!(end["last"]["spawned"], false);
+        assert_eq!(end["last"]["stop"], "CentralRefused");
+        assert!(!dir.join("guard/state/checkpoint.json").exists());
+    }
 }
