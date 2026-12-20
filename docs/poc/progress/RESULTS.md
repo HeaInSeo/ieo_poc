@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review10-correction-20261220` · 원장 SHA-256 `669545ab444cddb8a04d08907b5b6131db742844151861aeb7762b3f3988c198`
+계획 v1.3.3 · snapshot `p07-review11-correction-20261220` · 원장 SHA-256 `35b7e0f09b7492bc6d471b25d3115e2902df933614b8a2f6019ad5b155f5654a`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,9 +56,9 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 권한 회수·종료 기록·교정본 배정과 늦은 판정의 격리 검증 · 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW4.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW11.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -184,6 +184,146 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
 | verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt","reports/tasks/04-07/p07/evidence/review4-lifecycle.txt","reports/tasks/04-07/p07/evidence/review4-chain.txt","reports/tasks/04-07/p07/evidence/review4-recovery.txt","reports/tasks/04-07/p07/evidence/review4-coordinator.txt","reports/tasks/04-07/p07/evidence/review4-delivery.txt","reports/tasks/04-07/p07/evidence/review4-unit.txt","reports/tasks/04-07/p07/evidence/review4-race.txt"] |
+
+#### 회차 P07-REVIEW6-REPRO-20261219 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW6-REPRO-20261219 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | ab02e07 교정 전 대조. 승인 후 체크포인트·마지막 반려 결정·만료 경합. |
+| candidate_sha | ab02e07b7bf29f3c05c2bc99e517d71b5f30d906 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW6.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW6.md","reports/tasks/04-07/p07/evidence/review6-before-chain.txt","reports/tasks/04-07/p07/evidence/review6-before-review.txt"] |
+
+#### 회차 P07-REVIEW6-FIX-20261219 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW6-FIX-20261219 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. 5차 중단·6차 반려 이력 보존. 승인 후 체크포인트, 네 번째 반려 뒤 G5 결정, 만료·미호출 확정 경합 3건 실패 재현 후 통과. 격리 통합 112/112, 정책 단위 5/5, 경합 추가 5/5. |
+| candidate_sha | 5f04c26c1e1ed8eeb9df2c5f8302a3946f5e5887 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW6.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW6.md","reports/tasks/04-07/p07/evidence/review6-chain.txt","reports/tasks/04-07/p07/evidence/review6-coordinator.txt","reports/tasks/04-07/p07/evidence/review6-delivery.txt","reports/tasks/04-07/p07/evidence/review6-fixtures.txt","reports/tasks/04-07/p07/evidence/review6-focused.txt","reports/tasks/04-07/p07/evidence/review6-initial-fixture.txt","reports/tasks/04-07/p07/evidence/review6-lifecycle.txt","reports/tasks/04-07/p07/evidence/review6-race.txt","reports/tasks/04-07/p07/evidence/review6-recovery.txt","reports/tasks/04-07/p07/evidence/review6-unit.txt"] |
+
+#### 회차 P07-REVIEW7-REPRO-20261219 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW7-REPRO-20261219 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 5f04c26 교정 전 대조. 한도 안내와 인수 순서 역전. |
+| candidate_sha | 5f04c26c1e1ed8eeb9df2c5f8302a3946f5e5887 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW7.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW7.md","reports/tasks/04-07/p07/evidence/review7-before-chain.txt","reports/tasks/04-07/p07/evidence/review7-before-review.txt"] |
+
+#### 회차 P07-REVIEW7-FIX-20261219 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW7-FIX-20261219 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. 5f04c26 7차 반려 원본 보존. 검토 한도 재개 안내와 전송 순서 역전의 세 상태를 재현해 교정했다. 격리 통합 115/115, 정책 단위 5/5, 역전 반복 15/15, 기존·혼합 이력 SQL 4/4. |
+| candidate_sha | 86c315a20566c5cdd823137ec5cc85f154372637 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW7.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW7.md","reports/tasks/04-07/p07/evidence/review7-chain.txt","reports/tasks/04-07/p07/evidence/review7-compat.txt","reports/tasks/04-07/p07/evidence/review7-coordinator.txt","reports/tasks/04-07/p07/evidence/review7-delivery.txt","reports/tasks/04-07/p07/evidence/review7-fixtures.txt","reports/tasks/04-07/p07/evidence/review7-focused.txt","reports/tasks/04-07/p07/evidence/review7-lifecycle.txt","reports/tasks/04-07/p07/evidence/review7-race.txt","reports/tasks/04-07/p07/evidence/review7-recovery.txt","reports/tasks/04-07/p07/evidence/review7-unit.txt"] |
+
+#### 회차 P07-REVIEW8-REPRO-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW8-REPRO-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 86c315a 교정 전 대조. 만료와 배정 상한이 겹친 G5 안내. |
+| candidate_sha | 86c315a20566c5cdd823137ec5cc85f154372637 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW8.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW8.md","reports/tasks/04-07/p07/evidence/review8-before.txt"] |
+
+#### 회차 P07-REVIEW8-FIX-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW8-FIX-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. 86c315a 8차 반려 원본 보존. 대체 검토 만료와 배정 상한이 겹칠 때 잘못된 재개 안내를 재현하고 교정했다. 격리 통합 117/117, 검토 정책 단위 6/6. |
+| candidate_sha | 809c4c3ac23e4d12c67113e9a1ce83136fec93d2 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW8.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW8.md","reports/tasks/04-07/p07/evidence/review8-chain.txt","reports/tasks/04-07/p07/evidence/review8-coordinator.txt","reports/tasks/04-07/p07/evidence/review8-delivery.txt","reports/tasks/04-07/p07/evidence/review8-hashes.txt","reports/tasks/04-07/p07/evidence/review8-invalidation.txt","reports/tasks/04-07/p07/evidence/review8-lifecycle.txt","reports/tasks/04-07/p07/evidence/review8-recovery.txt","reports/tasks/04-07/p07/evidence/review8-setup.txt","reports/tasks/04-07/p07/evidence/review8-unit.txt"] |
+
+#### 회차 P07-REVIEW10-REPRO-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW10-REPRO-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 809c4c3 교정 전 대조. head·보고 순서·PR 대체·체크포인트와 통지. |
+| candidate_sha | 809c4c3ac23e4d12c67113e9a1ce83136fec93d2 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW10.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW10.md","reports/tasks/04-07/p07/evidence/review10-before.txt"] |
+
+#### 회차 P07-REVIEW10-FIX-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW10-FIX-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. 809c4c3의 전체 독립 검토 10차 반려 7건을 묶어 교정 1회 사용. 같은 시험 8건의 교정 전 실패와 교정 뒤 통과 확인. 격리 통합 124/124, 검토 정책 단위 6/6. |
+| candidate_sha | 7eb3cf25cb8ceb5ccebb28593493ace9180642e5 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW10.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW10.md","reports/tasks/04-07/p07/evidence/review10-after.txt","reports/tasks/04-07/p07/evidence/review10-chain_e2e.txt","reports/tasks/04-07/p07/evidence/review10-coordinator.txt","reports/tasks/04-07/p07/evidence/review10-delivery_e2e.txt","reports/tasks/04-07/p07/evidence/review10-hashes.txt","reports/tasks/04-07/p07/evidence/review10-ieo_coord.txt","reports/tasks/04-07/p07/evidence/review10-recovery_e2e.txt","reports/tasks/04-07/p07/evidence/review10-review_lifecycle.txt"] |
+
+#### 회차 P07-REVIEW11-REPRO-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW11-REPRO-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 7eb3cf2 교정 전 대조. 보고 판정·중간 head 변경·미인수 검토·회수·잠금 7건 실패와 서비스 전용 대조 1건 통과. |
+| candidate_sha | 7eb3cf25cb8ceb5ccebb28593493ace9180642e5 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW11.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW11.md","reports/tasks/04-07/p07/evidence/review11-before.txt"] |
+
+#### 회차 P07-REVIEW11-FIX-20261220 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW11-FIX-20261220 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. 7eb3cf2의 11차 반려 9건을 묶어 교정 1회 사용. 5f7139d의 격리 통합 132/132, 정책 단위 6/6. P07 결과 색인에 6·7·8·10·11차 실패 대조와 교정 시험의 원본을 연결했다. |
+| candidate_sha | 5f7139d52d87708141d5de8160354b18ac756556 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW11.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW11.md","reports/tasks/04-07/p07/evidence/review11-chain_e2e.txt","reports/tasks/04-07/p07/evidence/review11-coordinator.txt","reports/tasks/04-07/p07/evidence/review11-delivery_e2e.txt","reports/tasks/04-07/p07/evidence/review11-hashes.txt","reports/tasks/04-07/p07/evidence/review11-ieo_coord.txt","reports/tasks/04-07/p07/evidence/review11-recovery_e2e.txt","reports/tasks/04-07/p07/evidence/review11-review_lifecycle.txt"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 

@@ -1,0 +1,55 @@
+running 8 tests
+test p07_r11_development_returns_to_reviewed_sha ...
+thread 'p07_r11_development_returns_to_reviewed_sha' (1722958) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3178:13:
+assertion `left == right` failed: {"approved_head":"1111111111111111111111111111111111111111","developer_push_allowed":false,"outcome":"recorded","phase":"Approved","pull_request":7,"replacement_candidate":false,"unauthorized_head_change":false}
+  left: String("recorded")
+ right: "preserved_late"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r11_different_events_cannot_reopen_a_stale_verdict ...
+thread 'p07_r11_different_events_cannot_reopen_a_stale_verdict' (1723113) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3150:13:
+assertion `left == right` failed: (201, Object {"approved_head": Null, "developer_push_allowed": Bool(true), "outcome": String("recorded"), "phase": String("Correction"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: (201, "")
+ right: (409, "REVIEW_REPORT_MISMATCH")
+FAILED
+test p07_r11_fourth_invalidation_reports_review_exhaustion ...
+thread 'p07_r11_fourth_invalidation_reports_review_exhaustion' (1723135) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3414:10:
+exhaustion decision
+FAILED
+test p07_r11_g5_after_invalidation_reports_revocation ...
+thread 'p07_r11_g5_after_invalidation_reports_revocation' (1723152) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3475:13:
+[{"impact":"추가 세대를 발급하지 않는다. 현재 담당은 유지된다.","label":"정지 유지"},{"impact":"사용자가 새 상한을 승인해 새 명세 revision으로 등록하면 재개한다.","label":"상한 변경 후 재개"}]
+FAILED
+test p07_r11_issuance_serializes_with_final_delivery_fence ...
+thread 'p07_r11_issuance_serializes_with_final_delivery_fence' (1723256) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3540:5:
+assertion `left == right` failed: (500, Object {"code": String("INTERNAL"), "message": String("database error: db error")})
+  left: 500
+ right: 201
+FAILED
+test p07_r11_latest_rejection_overrides_approval_once ...
+thread 'p07_r11_latest_rejection_overrides_approval_once' (1723285) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3303:5:
+assertion `left == right` failed: (409, Object {"code": String("REVIEW_TRANSITION_DENIED"), "message": String("WrongPhase")})
+  left: Null
+ right: "Correction"
+FAILED
+test p07_r11_new_task_cannot_strand_pending_review ...
+thread 'p07_r11_new_task_cannot_strand_pending_review' (1723306) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3275:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G2"), "attempts_issued": Number(1), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+  left: 201
+ right: 409
+FAILED
+test p07_r11_replacement_requires_service_even_with_assign_scope ... P07 R11-8 user_with_assign=403 no_effect=1 service=201
+ok
+
+failures:
+
+failures:
+    p07_r11_development_returns_to_reviewed_sha
+    p07_r11_different_events_cannot_reopen_a_stale_verdict
+    p07_r11_fourth_invalidation_reports_review_exhaustion
+    p07_r11_g5_after_invalidation_reports_revocation
+    p07_r11_issuance_serializes_with_final_delivery_fence
+    p07_r11_latest_rejection_overrides_approval_once
+    p07_r11_new_task_cannot_strand_pending_review
+
+test result: FAILED. 1 passed; 7 failed; 0 ignored; 0 measured; 20 filtered out; finished in 13.90s
