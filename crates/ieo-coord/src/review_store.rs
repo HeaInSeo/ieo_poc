@@ -159,6 +159,65 @@ fn late_attempt(
     })
 }
 
+/// Within one authority, first resolve revisions of each event. Only then
+/// compare independent events by durable append order. An old revision that
+/// arrived late cannot supersede its own correction.
+fn latest_claim(
+    tx: &mut Transaction,
+    repo: &str,
+    assignment: &str,
+    generation: i64,
+    head: &str,
+    event: Option<&str>,
+) -> Result<Option<postgres::Row>, crate::api::Resp> {
+    Ok(tx.query_opt(
+        "SELECT attributed_sha, report->'body'->>'verdict', event_id, event_revision
+         FROM (
+           SELECT DISTINCT ON (event_id) event_id, event_revision, attributed_sha,
+                  report_type, report, disposition, sprint_seq
+           FROM events WHERE scope_repo=$1 AND scope_role='guardrail'
+             AND assignment_id=$2 AND generation=$3 AND attributed_sha=$4
+             AND ($5::text IS NULL OR event_id=$5)
+           ORDER BY event_id, event_revision DESC
+         ) latest
+         WHERE report_type='guardrail_review' AND ($5::text IS NOT NULL OR disposition='current')
+         ORDER BY sprint_seq DESC LIMIT 1",
+        &[&repo, &assignment, &generation, &head, &event],
+    )?)
+}
+
+/// Judgment and merge must use the same current Guardrail claim. Historical
+/// claims may still substantiate a late transition but never grant authority.
+pub(crate) fn current_claim(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+) -> Result<Option<postgres::Row>, crate::api::Resp> {
+    let Some(row) = tx.query_opt(
+        "SELECT a.assignment_id, a.generation, a.target_sha
+         FROM assignment_heads h JOIN assignments a USING(repo_id,role,assignment_id,generation)
+         WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2 AND a.task_id=$3",
+        &[&repo, &sprint, &task],
+    )?
+    else {
+        return Ok(None);
+    };
+    latest_claim(tx, repo, row.get(0), row.get(1), row.get(2), None)
+}
+
+// Both the timeout and the later reservation hold the repository's role
+// scope locks. Another task can spend this PR's allowance between them.
+fn replacement_used(tx: &mut Transaction, repo: &str, pr: i64) -> Result<bool, crate::api::Resp> {
+    Ok(tx
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM review_transitions WHERE repo_id=$1
+           AND request->>'pull_request'=$2::bigint::text AND request->>'action'='replace')",
+            &[&repo, &pr],
+        )?
+        .get(0))
+}
+
 fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assignment: bool) -> R {
     need_client_scope(who, "coordinator:assign", false)?;
     if who.kind != Kind::Service {
@@ -279,6 +338,13 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
             "the task is already bound to another pull request",
         ));
     }
+    if action == "replace" && replacement_used(tx, repo, pull_request)? {
+        return Err(problem(
+            409,
+            "REVIEW_REPLACEMENT_EXHAUSTED",
+            "the replacement for this pull request was already issued",
+        ));
+    }
     if matches!(action, "submit" | "head_changed" | "reassign")
         && crate::github_write::has_unresolved(tx, repo, pull_request)?
     {
@@ -335,17 +401,8 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                 )
             })?;
         report_ref = Some((report, revision));
-        let matched: bool = tx
-            .query_one(
-                "SELECT EXISTS (SELECT 1 FROM events WHERE scope_repo=$1 AND scope_role='guardrail'
-              AND assignment_id=$2 AND generation=$3 AND event_id=$4 AND attributed_sha=$5
-              AND report_type='guardrail_review' AND report->'body'->>'verdict'=$6
-              AND event_revision=$7 AND event_revision = (SELECT max(later.event_revision) FROM events later
-                WHERE later.scope_repo=$1 AND later.scope_role='guardrail' AND later.event_id=$4
-                  AND later.assignment_id=$2 AND later.generation=$3 AND later.attributed_sha=$5))",
-                &[&repo, &assignment, &generation, &report, &head, &action, &revision],
-            )?
-            .get(0);
+        let matched = latest_claim(tx, repo, assignment, generation, head, Some(report))?
+            .is_some_and(|row| row.get::<_, &str>(1) == action && row.get::<_, i64>(3) == revision);
         if !matched {
             return Err(problem(
                 409,
@@ -391,9 +448,10 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     }
     let current = current
         && (!verdict
-            || active_assignment(tx, repo, sprint, task)?.is_some_and(|(id, prior_generation)| {
-                id == assignment && prior_generation == generation
-            }));
+            || (active_assignment(tx, repo, sprint, task)?.is_some_and(
+                |(id, prior_generation)| id == assignment && prior_generation == generation,
+            ) && crate::api::development_head(tx, repo, sprint, task)?
+                .is_some_and(|row| row.get::<_, &str>(0) == head)));
     let mut replacement_candidate = false;
     let mut timeout_activity = None;
     if action == "timeout" {
@@ -406,19 +464,23 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                 "timeout must reference the active review",
             ));
         }
-        let time_and_budget = tx.query_one(
-            "SELECT coalesce(extract(epoch FROM clock_timestamp() - max(recorded_at))::double precision, 0),
-                    EXISTS (SELECT 1 FROM review_transitions WHERE repo_id=$1
-                      AND request->>'pull_request'=$4::bigint::text AND request->>'action'='replace')
+        let time = tx.query_one(
+            "SELECT coalesce(extract(epoch FROM clock_timestamp() - max(recorded_at))::double precision, 0)
              FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
                AND response->>'outcome'='recorded'
                AND request->>'action' IN ('submit','head_changed','reassign','replace')",
-            &[&repo, &sprint, &task, &pull_request],
+            &[&repo, &sprint, &task],
         )?;
         let activity = review_activity(tx, repo, assignment, generation, head)?;
         timeout_activity = Some(activity);
-        let elapsed = time_and_budget.get::<_, f64>(0).max(0.0) as u64;
-        match state.timeout(elapsed, 1800, 3600, activity, time_and_budget.get(1)) {
+        let elapsed = time.get::<_, f64>(0).max(0.0) as u64;
+        match state.timeout(
+            elapsed,
+            1800,
+            3600,
+            activity,
+            replacement_used(tx, repo, pull_request)?,
+        ) {
             Some(ReviewTimeout::ReplacementCandidate(_)) => replacement_candidate = true,
             Some(ReviewTimeout::Blocked(_)) => {}
             pending => {
@@ -516,11 +578,21 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     }
     if let Some(activity) = timeout_activity {
         response["review_activity"] = json!(format!("{activity:?}"));
-        if state.phase() == ReviewPhase::Blocked {
-            let decision = crate::api::review_timeout_decision(tx, &request)?;
-            response["decision_event_id"] = decision["event_id"].clone();
-            response["next_owner"] = decision["next_owner"].clone();
-            response["resume_condition"] = decision["resume_condition"].clone();
+    }
+    // The independent review cap may bind before the sprint assignment
+    // ceiling. Do not wait for a fifth issuance (or a G5 request) to notify.
+    if state.phase() == ReviewPhase::Blocked
+        && result.is_ok()
+        && (action == "timeout" || (action == "reject" && state.exhausted_review_limit().is_some()))
+    {
+        let decision = crate::api::review_stop_decision(tx, &request)?;
+        for key in ["decision_event_id", "next_owner", "resume_condition"] {
+            let field = if key == "decision_event_id" {
+                "event_id"
+            } else {
+                key
+            };
+            response[key] = decision[field].clone();
         }
     }
     if response["outcome"] == "preserved_late"
@@ -568,7 +640,7 @@ pub(crate) fn follows_revocation(
 
 /// A fresh assignment must not act as an early or extra replacement. Both
 /// scope locks are held. Only an actual new development head may supersede
-/// a pending review. After a timeout block it also needs explicit invalidation.
+/// a pending or approved review. After a timeout block it also needs explicit invalidation.
 pub(crate) fn check_assignment(
     tx: &mut Transaction,
     repo: &str,
@@ -577,32 +649,28 @@ pub(crate) fn check_assignment(
     head: &str,
     assignment: &str,
 ) -> Result<(), crate::api::Resp> {
+    // The supervisor checks the persisted checkpoint even before open or
+    // submit. Reject an incompatible identity before it displaces the owner.
+    lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
+    if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?
+        && cp["assignment_id"] != assignment
+    {
+        return Err(crate::api::one(
+            409,
+            "OWNERSHIP_CONFLICT",
+            "assignment_id",
+            "the Guardrail checkpoint belongs to another assignment",
+            "use the next authorized generation of the same assignment or reconcile the checkpoint",
+        ));
+    }
     let Some(mut state) = load(tx, repo, sprint, task)? else {
         return Ok(());
     };
     let phase = state.phase();
-    if matches!(
+    if !matches!(
         phase,
-        ReviewPhase::TimedOut
-            | ReviewPhase::Blocked
-            | ReviewPhase::Pending
-            | ReviewPhase::Correction
-            | ReviewPhase::Approved
+        ReviewPhase::Blocked | ReviewPhase::Pending | ReviewPhase::Approved
     ) {
-        lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
-        if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?
-            && cp["assignment_id"] != assignment
-        {
-            return Err(crate::api::one(
-                409,
-                "OWNERSHIP_CONFLICT",
-                "assignment_id",
-                "the Guardrail checkpoint belongs to another assignment",
-                "use the next authorized generation of the same assignment or reconcile the checkpoint",
-            ));
-        }
-    }
-    if !matches!(phase, ReviewPhase::Blocked | ReviewPhase::Pending) {
         return Ok(());
     }
     let row = tx.query_one(
@@ -625,7 +693,7 @@ pub(crate) fn check_assignment(
     if current_dev
         && !already_issued
         && match phase {
-            ReviewPhase::Pending => state
+            ReviewPhase::Pending | ReviewPhase::Approved => state
                 .observe_head_change(head, state.review_round() + 1)
                 .is_ok(),
             ReviewPhase::Blocked if invalidated => state

@@ -1438,7 +1438,10 @@ fn replacement(
     assert_eq!(assign("G1", 0).0, 201);
     let mut event = json!({"event_id":"submit","action":"submit","repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01",
         "head_sha":SHA1,"pull_request":7,"assignment_id":"G1","generation":0});
-    assert_eq!(transition(&event).0, 201);
+    let before_submit = matches!(phase, "pre_open" | "post_open");
+    if !before_submit {
+        assert_eq!(transition(&event).0, 201);
+    }
     let request = |name: &str, generation: i64| {
         json!({"assignment_id":"G1","generation":generation,
         "attempt_id":name,"session_id":sid(name),"prompt":"synthetic review","new_session":true})
@@ -1594,6 +1597,52 @@ fn replacement(
     assert_eq!(first.1["result"]["outcome"], "accepted", "{first:?}");
     observed("original");
     assert_eq!(cp()["phase"], "after_run");
+    if before_submit {
+        if phase == "post_open" {
+            let mut open = event.clone();
+            open["action"] = json!("open");
+            open["assignment_id"] = json!("A1");
+            open["event_id"] = json!("bind");
+            let bound = transition(&open);
+            assert_eq!(bound.0, 201, "{bound:?}");
+        }
+        coord.stop();
+        coord.start();
+        let issue = |id, generation| {
+            post(
+                "assigner",
+                "/v0/coordinator/assignments",
+                None,
+                &json!({"repo_id":"repo-a","role":"guardrail","assignment_id":id,"generation":generation,
+            "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":SHA1,
+            "expected_current":{"assignment_id":"G1","generation":0}}),
+            )
+        };
+        let incompatible = issue("G2", 0);
+        assert_eq!(incompatible.0, 409, "{phase} {incompatible:?}");
+        assert_eq!(
+            db().query_one(
+                "SELECT issued FROM task_attempts WHERE role='guardrail'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+            1
+        );
+        assert_eq!(issue("G1", 1).0, 201);
+        event["generation"] = json!(1);
+        assert_eq!(transition(&event).0, 201);
+        let successor = deliver("p07-pre-submit", &request("continued", 1));
+        assert_eq!(
+            successor.1["result"]["outcome"], "accepted",
+            "{successor:?}"
+        );
+        observed("continued");
+        assert_eq!(cp()["generation"], 1);
+        assert_eq!(cp()["session_id"], sid("continued"));
+        println!("P07 R10-4 {phase} incompatible=409 same_id_successor=201 after_run=1");
+        return;
+    }
     let after_approval = matches!(phase, "approved_change" | "approved_change_timeout");
     if after_approval || matches!(phase, "corrected" | "corrected_timeout") {
         // Keep the previous real checkpoint. Change the development head and
@@ -1905,6 +1954,16 @@ fn p07_timeout_uses_takeover_order_in_progress() {
 #[test]
 fn p07_timeout_uses_takeover_order_unclaimed() {
     e2e("http", false, Some("reverse_unclaimed"));
+}
+
+#[test]
+fn p07_r10_checkpoint_before_open() {
+    e2e("http", false, Some("pre_open"));
+}
+
+#[test]
+fn p07_r10_checkpoint_after_open() {
+    e2e("http", false, Some("post_open"));
 }
 
 #[test]

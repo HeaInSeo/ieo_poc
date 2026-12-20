@@ -3304,6 +3304,25 @@ fn limit_decision_request(
     let limit = review
         .as_ref()
         .and_then(|state| state.exhausted_review_limit());
+    if review
+        .as_ref()
+        .is_some_and(|state| state.phase() == crate::review_lifecycle::ReviewPhase::TimedOut)
+    {
+        let resume = "만료된 검토 권한을 회수했다. 사용자가 승인한 배정 상한을 명세에 반영하고 현재 head와 배정 자격, PR별 대체 미사용과 남은 검토 횟수·예산을 재확인한다.";
+        r["resume_condition"] = json!(resume);
+        return decision_report(
+            r,
+            task_id,
+            format!(
+                "{task_id}의 {role} 배정 상한(교정 {ceiling}회)에 도달했고 첫 검토가 만료됐다. 정지를 유지할까?"
+            ),
+            [
+                ("정지 유지", "회수한 권한을 복원하지 않는다."),
+                ("대체 배정 조건 재확인", resume),
+            ],
+            "만료 시점에 대체가 가능했어도 배정 상한과 PR의 남은 대체 횟수를 발급 시 다시 확인한다.",
+        );
+    }
     // G5 supersedes the timeout report in the latest verified view. Preserve
     // the revocation even when the independent review cap was also reached.
     if review
@@ -3413,12 +3432,9 @@ fn decision_report(
     Ok(r)
 }
 
-/// Owned by the timeout transaction, so a replay returns the original decision
+/// Owned by the transition transaction, so a replay returns the original decision
 /// and cannot enqueue a second notification or reset a PR's replacement count.
-pub(crate) fn review_timeout_decision(
-    tx: &mut Transaction,
-    request: &Value,
-) -> Result<Value, Resp> {
+pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Result<Value, Resp> {
     let repo = str_field(request, "repo_id", 256)?;
     let sprint = str_field(request, "sprint_id", 256)?;
     let task = str_field(request, "task_id", 32)?;
@@ -3435,7 +3451,6 @@ pub(crate) fn review_timeout_decision(
     )?;
     let mut r = base_report(&row.get(0), sprint, row.get(1), task, repo, &now(tx)?);
     let key = sha256_hex(&json!([repo, sprint, task, transition]).to_string());
-    r["event_id"] = json!(format!("review-timeout-{key}"));
     r["phase"] = json!("독립 검토");
     r["assignment_id"] = json!(assignment);
     r["generation"] = json!(generation);
@@ -3444,26 +3459,50 @@ pub(crate) fn review_timeout_decision(
         format!("head:{head}"),
         format!("PR:{}", request["pull_request"])
     ]);
-    r["resume_condition"] = json!(
-        "동일 후보의 자동 대체는 중단한다. 새 개발 head의 변경 확인과 이전 검토 무효화 후 남은 예산 안에서만 새 후보를 배정한다. 상한 변경은 별도 승인과 정책 반영이 필요하다."
-    );
-    let question = format!(
-        "{task} PR #{}의 독립 검토가 만료됐고 자동 대체가 불가능합니다. 정지를 유지할까요?",
-        request["pull_request"]
-    );
-    let report = decision_report(
-        r,
-        task,
-        question,
-        [
-            ("정지 유지", "현 후보의 추가 검토 배정과 승인을 보류한다."),
-            (
-                "검토 계획 재결정",
-                "후속 후보 또는 상한 변경을 검토한다. 결정만으로 실행 권한을 발급하지 않는다.",
+    let report = if request["action"] == "reject" {
+        r["event_id"] = json!(format!("review-limit-{key}"));
+        r["resume_condition"] = json!(
+            "명세의 배정 예산이 남아도 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정 자격과 잔여 예산을 다시 확인한다."
+        );
+        decision_report(
+            r,
+            task,
+            format!(
+                "{task} PR #{}의 마지막 독립 검토에서 반려됐다. 정지를 유지할까?",
+                request["pull_request"]
             ),
-        ],
-        "검토 기한이 만료됐고 PR의 대체 또는 검토 한도가 소진됐다.",
-    )?;
+            [
+                ("정지 유지", "추가 검토와 승인을 보류한다."),
+                (
+                    "검토 정책 재결정",
+                    "검토 정책 변경에는 별도 승인과 정책 반영이 필요하다.",
+                ),
+            ],
+            "독립 검토 한도를 소진했다. 남은 배정 횟수로 검토 횟수를 늘릴 수 없다.",
+        )?
+    } else {
+        r["event_id"] = json!(format!("review-timeout-{key}"));
+        r["resume_condition"] = json!(
+            "동일 후보의 자동 대체는 중단한다. 새 개발 head의 변경 확인과 이전 검토 무효화 후 남은 예산 안에서만 새 후보를 배정한다. 상한 변경은 별도 승인과 정책 반영이 필요하다."
+        );
+        let question = format!(
+            "{task} PR #{}의 독립 검토가 만료됐고 자동 대체가 불가능합니다. 정지를 유지할까요?",
+            request["pull_request"]
+        );
+        decision_report(
+            r,
+            task,
+            question,
+            [
+                ("정지 유지", "현 후보의 추가 검토 배정과 승인을 보류한다."),
+                (
+                    "검토 계획 재결정",
+                    "후속 후보 또는 상한 변경을 검토한다. 결정만으로 실행 권한을 발급하지 않는다.",
+                ),
+            ],
+            "검토 기한이 만료됐고 PR의 대체 또는 검토 한도가 소진됐다.",
+        )?
+    };
     let seq = insert_event(
         tx,
         &NewEvent {
@@ -3824,6 +3863,34 @@ pub(crate) fn ci_ok(
     Ok(all)
 }
 
+pub(crate) fn development_head(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint_id: &str,
+    task_id: &str,
+) -> Result<Option<postgres::Row>, Resp> {
+    // G2: use the active development assignment for this task when present.
+    // After development moves on, the task's last durable assignment is the
+    // head for judgment and review verdicts. Its history sequence reflects assignment order
+    // under the role lock, even when request timestamps arrive out of order.
+    Ok(tx.query_opt(
+        "SELECT a.target_sha, a.assignment_id, a.generation, a.sprint_revision
+         FROM assignments a
+         LEFT JOIN assignment_heads active ON
+             (active.repo_id, active.role, active.assignment_id, active.generation) =
+             (a.repo_id, a.role, a.assignment_id, a.generation)
+         LEFT JOIN history h ON h.action='assignment.issued'
+             AND h.subject->>'repo_id'=a.repo_id AND h.subject->>'role'=a.role
+             AND h.subject->>'assignment_id'=a.assignment_id
+             AND h.subject->>'generation'=a.generation::text
+         WHERE a.repo_id=$1 AND a.role='development' AND a.sprint_id=$2 AND a.task_id=$3
+           AND (active.assignment_id IS NOT NULL OR h.seq IS NOT NULL)
+         ORDER BY (active.assignment_id IS NOT NULL) DESC, h.seq DESC NULLS LAST
+         LIMIT 1",
+        &[&repo, &sprint_id, &task_id],
+    )?)
+}
+
 fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     need_client_scope(who, "judge:verify", false)?;
     if who.kind != Kind::Service {
@@ -3896,26 +3963,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
             "fix task_id",
         ));
     }
-    // G2: use the active development assignment for this task when present.
-    // After development moves on, the task's last durable assignment is the
-    // head for judgment only. Its history sequence reflects assignment order
-    // under the role lock, even when request timestamps arrive out of order.
-    let head = tx.query_opt(
-        "SELECT a.target_sha, a.assignment_id, a.generation, a.sprint_revision
-         FROM assignments a
-         LEFT JOIN assignment_heads active ON
-             (active.repo_id, active.role, active.assignment_id, active.generation) =
-             (a.repo_id, a.role, a.assignment_id, a.generation)
-         LEFT JOIN history h ON h.action='assignment.issued'
-             AND h.subject->>'repo_id'=a.repo_id AND h.subject->>'role'=a.role
-             AND h.subject->>'assignment_id'=a.assignment_id
-             AND h.subject->>'generation'=a.generation::text
-         WHERE a.repo_id=$1 AND a.role='development' AND a.sprint_id=$2 AND a.task_id=$3
-           AND (active.assignment_id IS NOT NULL OR h.seq IS NOT NULL)
-         ORDER BY (active.assignment_id IS NOT NULL) DESC, h.seq DESC NULLS LAST
-         LIMIT 1",
-        &[&repo, &sprint_id, &task_id],
-    )?;
+    let head = development_head(tx, &repo, &sprint_id, &task_id)?;
     let Some(head) = head else {
         return Err(one(
             409,
@@ -3958,18 +4006,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // G3 review inputs (N4): the guardrail claim must be the *current* guardrail
     // (assignment, generation) at judgment time and for this task
     let mut reviews: Vec<(String, String)> = Vec::new();
-    let gr = load_book(tx, &repo, "guardrail")?;
-    if let Some((ga, gg)) = &gr.current
-        && let Some(r) = tx.query_opt(
-            "SELECT e.attributed_sha, e.report->'body'->>'verdict', e.event_id
-             FROM events e JOIN assignments a ON a.assignment_id = e.assignment_id AND a.generation = e.generation
-             WHERE e.scope_repo = $1 AND e.scope_role = 'guardrail' AND e.report_type = 'guardrail_review'
-               AND e.disposition = 'current' AND e.assignment_id = $2 AND e.generation = $3
-               AND a.sprint_id = $4 AND a.task_id = $5
-             ORDER BY e.stored_at DESC, e.sprint_seq DESC LIMIT 1",
-            &[&repo, ga, &i64_of(*gg), &sprint_id, &task_id],
-        )?
-    {
+    if let Some(r) = crate::review_store::current_claim(tx, &repo, &sprint_id, &task_id)? {
         reviews.push((r.get(0), r.get(1)));
         used.push(format!("claim:{}", r.get::<_, String>(2)));
     }

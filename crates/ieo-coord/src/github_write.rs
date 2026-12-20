@@ -152,15 +152,8 @@ fn authorize(
             .is_some_and(|row| {
                 row.get::<_, &str>(0) == "CHANGES_REQUESTED" || row.get::<_, &str>(1) != sha
             });
-        let live_claim = tx.query_opt(
-            "SELECT e.report->'body'->>'verdict' FROM events e
-             JOIN assignment_heads h ON h.repo_id=e.scope_repo AND h.role=e.scope_role
-               AND h.assignment_id=e.assignment_id AND h.generation=e.generation
-             WHERE e.scope_repo=$1 AND e.scope_role='guardrail' AND e.sprint_id=$2 AND e.task_id=$3
-               AND e.attributed_sha=$4 AND e.disposition='current' AND e.report_type='guardrail_review'
-             ORDER BY e.sprint_seq DESC LIMIT 1",
-            &[&repo, &sprint, &task, &sha],
-        )?.is_some_and(|row| row.get::<_, Option<String>>(0).as_deref() == Some("approve"));
+        let live_claim = crate::review_store::current_claim(tx, repo, sprint, task)?
+            .is_some_and(|row| row.get::<_, &str>(0) == sha && row.get::<_, &str>(1) == "approve");
         let required_pass: bool = tx.query_one(
             "SELECT NOT EXISTS (SELECT 1 FROM unnest($4::text[]) required(source_ref)
                WHERE (SELECT body->>'conclusion' FROM evidence

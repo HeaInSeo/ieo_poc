@@ -511,8 +511,9 @@ paths:
         attributed to that assignment and the SHA recorded for it in the coordinator DB, excluded from the
         current judgment, and the old assignment is not reactivated (§1.9). A claim naming an assignment
         never issued to this (repo, role) → 409 `STALE_ASSIGNMENT`, state unchanged.
-        For review transitions the latest revision of an event is selected within its assignment,
-        generation and attributed SHA. A late claim from another generation cannot supersede it.
+        Review transitions, judgment and merge select the highest revision of each event within its
+        assignment, generation and attributed SHA before comparing distinct claims by append order.
+        A late claim from another generation cannot supersede it.
         A stored claim is never a completion verdict.
       requestBody:
         required: true
