@@ -3072,6 +3072,17 @@ fn r11_fixture() -> Option<(
     tempfile::TempDir,
     tiny_http::Server,
 )> {
+    github_review_fixture(true)
+}
+
+fn github_review_fixture(
+    merged: bool,
+) -> Option<(
+    Env,
+    ieo_coord::github_write::Config,
+    tempfile::TempDir,
+    tiny_http::Server,
+)> {
     base_config()?;
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("fixture");
@@ -3095,7 +3106,12 @@ fn r11_fixture() -> Option<(
             .0,
         201
     );
-    r11_evidence(&e, SHA1, "original");
+    if merged {
+        r11_evidence(&e, SHA1, "original");
+    } else {
+        full_evidence(&e, SHA1, "original");
+        assert_eq!(evidence(&e,"pr-ci","ci_run",json!({"sha":SHA1,"source_ref":"fixture/check","conclusion":"success","pull_request":7})).0,201);
+    }
     Some((e, config, dir, receiver))
 }
 
@@ -4557,4 +4573,565 @@ fn p07_r14_departed_claims_are_history_even_before_revocation() {
             assert_eq!(receipt["attributed_target_sha"], SHA1);
         }
     }
+}
+
+// A closed PR must still retire a known stale approval. A response for
+// another PR or another branch must never retire this PR's approval.
+#[test]
+fn p07_r15_closed_pull_preserves_only_bound_departures() {
+    use std::time::Duration;
+    let Some((mut e, config, _dir, receiver)) = r11_fixture() else {
+        return;
+    };
+    r10_verdict(&e, "pass", SHA1, 0, false);
+    assert_eq!(
+        evidence(
+            &e,
+            "previous-a",
+            "branch_head",
+            json!({"sha":SHA1,"ref":"refs/heads/p07","source_ref":"prior"})
+        )
+        .0,
+        201
+    );
+    let server = std::thread::spawn(move || {
+        let (mut gets, mut puts) = (0, 0);
+        while let Some(req) = receiver.recv_timeout(Duration::from_secs(2)).unwrap() {
+            let data = if req.method() == &tiny_http::Method::Get {
+                assert!(req.url().ends_with("/pulls/7"));
+                gets += 1;
+                json!({"number":if gets==1{8}else{7},"state":if gets<=3{"closed"}else{"open"},
+                    "merged":false,"head":{"repo":{"full_name":"example/fixture"},"ref":if gets==2{"elsewhere"}else{"p07"},
+                    "sha":if gets<=3{SHA2}else{SHA1}},"base":{"repo":{"full_name":"example/fixture"},"ref":"main"}})
+            } else {
+                puts += 1;
+                json!({"merged":true,"sha":MERGE})
+            };
+            req.respond(tiny_http::Response::from_string(data.to_string()))
+                .unwrap();
+        }
+        (gets, puts)
+    });
+    let send = |e: &Env, key| {
+        e.post_k(
+            "judge",
+            "/v0/coordinator/github/merge",
+            key,
+            &json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","head_sha":SHA1,
+        "pull_request":7,"assignment_id":"D1","generation":0}),
+        )
+    };
+    let count = |e: &Env| {
+        e.db().query_one("SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed' AND request->>'head_sha'=$1",&[&SHA2]).unwrap().get::<_,i64>(0)
+    };
+    for key in ["other-pr", "other-branch"] {
+        assert_eq!(send(&e, key).0, 409);
+        assert_eq!(count(&e), 0);
+    }
+    let first = send(&e, "closed-b");
+    e.reopen_github_server(config);
+    let next = send(&e, "open-a");
+    let calls = server.join().unwrap();
+    println!(
+        "P07 R15-1 closed={} reopened={} GET/PUT={calls:?} departures={}",
+        first.0,
+        next.0,
+        count(&e)
+    );
+    assert_eq!((first.0, next.0, calls, count(&e)), (409, 409, (3, 0), 1));
+    assert_eq!(judge(&e, "reopened", "01-01").1["outcome"], "not_accepted");
+    assert_eq!(
+        e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("release", "invalidate", SHA1, 0)
+        )
+        .0,
+        201
+    );
+    let issue = || assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null));
+    assert_eq!(issue().0, 409);
+    assert_eq!(
+        evidence(
+            &e,
+            "back-to-a",
+            "branch_head",
+            json!({"sha":SHA1,"ref":"refs/heads/p07","source_ref":"fresh"})
+        )
+        .0,
+        201
+    );
+    assert_eq!(issue().0, 201);
+}
+
+#[test]
+fn p07_r15_reassignment_needs_current_branch_at_issue_and_transition() {
+    for returned in [true, false] {
+        let Some((mut e, config, _dir, _receiver)) = r11_fixture() else {
+            return;
+        };
+        let branch = |e: &Env, id, sha| {
+            assert_eq!(
+                evidence(
+                    e,
+                    id,
+                    "branch_head",
+                    json!({"sha":sha,"ref":"refs/heads/p07","source_ref":id})
+                )
+                .0,
+                201
+            )
+        };
+        branch(&e, "depart", SHA2);
+        let invalidate =
+            |e: &Env, id, sha| e.post("assigner", REVIEW, &r10_event(id, "invalidate", sha, 0));
+        assert_eq!(invalidate(&e, "invalidate", SHA1).0, 201);
+        e.reopen_github_server(config.clone());
+        let issue = |e: &Env, sha| assign(e, "guardrail", "G1", 1, "01-01", sha, json!(null));
+        let held = issue(&e, SHA1);
+        println!("P07 R15-2 observed=B still_assigned=A issue={}", held.0);
+        assert_eq!(held.0, 409);
+        assert_eq!(
+            e.db()
+                .query_one(
+                    "SELECT issued FROM task_attempts WHERE role='guardrail'",
+                    &[]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            1
+        );
+        let sha = if returned {
+            branch(&e, "return", SHA1);
+            SHA1
+        } else {
+            r11_develop(&e, 1, SHA2);
+            assert_eq!(invalidate(&e, "match-b", SHA2).0, 201);
+            SHA2
+        };
+        assert_eq!(issue(&e, sha).0, 201);
+        let event = r10_event("fresh", "reassign", sha, 1);
+        branch(&e, "moved-again", SHA3);
+        e.reopen_github_server(config);
+        assert_eq!(e.post("assigner", REVIEW, &event).0, 409);
+        branch(&e, "back-again", sha);
+        let fresh = e.post("assigner", REVIEW, &event);
+        assert_eq!(fresh.1["phase"], "Pending", "{fresh:?}");
+        assert_eq!(fresh.1["unauthorized_head_change"], true);
+        println!(
+            "P07 R15-2 return_to_A={returned} issue=201 changed_before_transition=409 confirmed=201"
+        );
+    }
+}
+
+#[test]
+fn p07_r15_authorized_correction_retires_prior_claim_and_reproduction() {
+    let Some(mut e) = start() else { return };
+    r10_start(&e, 3);
+    let queue = |e: &Env, id| {
+        e.post("gr-a","/v0/agent/repro-requests",
+        &json!({"request_id":id,"repo_id":"repo-a","assignment_id":"G1","generation":0,
+        "target_sha":SHA1,"bundle_digest":"a".repeat(64),"command":["fixture"],"expected":"fixture"}))
+    };
+    assert_eq!(queue(&e, "queued-a").0, 202);
+    assert_eq!(
+        r10_verdict(&e, "reject", SHA1, 0, true)["phase"],
+        "Correction"
+    );
+    r11_develop(&e, 1, SHA2);
+    e.reopen_server(None);
+    let report = |e: &Env, id| {
+        e.post(
+            "gr-a",
+            "/v0/agent/reports",
+            &r10_claim(id, "G1", 0, SHA1, 1, true),
+        )
+    };
+    let late = report(&e, "late-a");
+    let denied = queue(&e, "new-a-after-correction");
+    println!(
+        "P07 R15-3 before_new_review queue={} report={} current={}",
+        denied.0, late.1["disposition"], late.1["counts_for_current_judgment"]
+    );
+    assert_eq!(denied.0, 409);
+    assert_eq!(late.1["disposition"], "preserved_late");
+    assert_eq!(
+        report(&e, "claim-reject").1["counts_for_current_judgment"],
+        false
+    );
+    assert_eq!(
+        e.get("alice", "/v0/sprints/POC-01/state").1["latest_claims"],
+        json!([])
+    );
+    assert!(
+        !judge(&e, "in-correction", "01-01").1["facts"]["inputs"]
+            .to_string()
+            .contains("claim:")
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    let runner = ieo_supervisor::repro::Runner::new(
+        tmp.path(),
+        tmp.path(),
+        tmp.path(),
+        format!("sha256:{}", "1".repeat(64)),
+    )
+    .unwrap();
+    ieo_coord::repro::tick(&mut e.db(), "repo-a", &runner).unwrap();
+    assert_eq!(
+        queue(&e, "queued-a").1["state"],
+        "rejected_stale_generation"
+    );
+    assert_eq!(
+        e.db()
+            .query_one(
+                "SELECT count(*) FROM repro_requests WHERE run_key IS NOT NULL",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+    assert_eq!(
+        assign(
+            &e,
+            "guardrail",
+            "G1",
+            1,
+            "01-01",
+            SHA2,
+            json!({"assignment_id":"G1","generation":0})
+        )
+        .0,
+        201
+    );
+    let next = e.post(
+        "assigner",
+        REVIEW,
+        &r10_event("corrected", "submit", SHA2, 1),
+    );
+    assert_eq!(next.1["unauthorized_head_change"], false, "{next:?}");
+    e.reopen_server(None);
+    assert_eq!(report(&e, "after-b").1["disposition"], "preserved_late");
+    assert_eq!(
+        r10_verdict(&e, "approve-b", SHA2, 1, false)["approved_head"],
+        SHA2
+    );
+    r11_evidence(&e, SHA2, "corrected");
+    assert_eq!(judge(&e, "final-b", "01-01").1["outcome"], "accepted");
+    println!("P07 R15-3 stale=rejected_stale_generation runs=0 violation=false corrected=accepted");
+}
+
+#[test]
+fn p07_r15_judgment_and_reconciled_merge_use_one_snapshot() {
+    use std::time::{Duration, Instant};
+    let Some((e, _config, _dir, receiver)) = github_review_fixture(false) else {
+        return;
+    };
+    r10_verdict(&e, "approved", SHA1, 0, false);
+    // Lose the reply to an authorized conditional PUT. Use the real
+    // coordinator intent and leave no independent PR merge evidence.
+    std::thread::scope(|scope| {
+        let send =
+            scope.spawn(|| {
+                e.post_k("judge","/v0/coordinator/github/merge","merge-lost",
+          &json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","head_sha":SHA1,
+          "pull_request":7,"assignment_id":"D1","generation":0}))
+            });
+        let recv = || {
+            receiver
+                .recv_timeout(Duration::from_secs(8))
+                .unwrap()
+                .unwrap()
+        };
+        let get = recv();
+        assert_eq!(get.method(), &tiny_http::Method::Get);
+        assert!(get.url().ends_with("/pulls/7"));
+        let pull = json!({"number":7,"state":"open","head":{"repo":{"full_name":"example/fixture"},"ref":"p07","sha":SHA1},
+            "base":{"repo":{"full_name":"example/fixture"},"ref":"main"}});
+        get.respond(tiny_http::Response::from_string(pull.to_string()))
+            .unwrap();
+        let mut put = recv();
+        assert_eq!(put.method(), &tiny_http::Method::Put);
+        assert!(put.url().ends_with("/pulls/7/merge"));
+        let body: serde_json::Value = serde_json::from_reader(put.as_reader()).unwrap();
+        assert_eq!(body["sha"], SHA1);
+        put.respond(tiny_http::Response::from_string("truncated"))
+            .unwrap();
+        assert_eq!(send.join().unwrap().1["outcome"], "unknown");
+    });
+    let mut barrier = e.db();
+    // Pause the unresolved read inside its snapshot. The receipt query
+    // following it must not see a commit that this read cannot see.
+    barrier.batch_execute("ALTER TABLE github_write_intents RENAME TO original_intents;
+      CREATE FUNCTION pause_unknown() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$
+      BEGIN PERFORM pg_advisory_xact_lock(150004); RETURN true; END $$;
+      CREATE VIEW github_write_intents AS SELECT * FROM original_intents
+      WHERE CASE WHEN current_query() LIKE 'SELECT EXISTS(SELECT 1 FROM github_write_intents%' THEN pause_unknown() ELSE true END;
+      SELECT pg_advisory_lock(150004);").unwrap();
+    let server = std::thread::spawn(move || {
+        for (path, data) in [
+            (
+                "/pulls/7".to_string(),
+                json!({"number":7,"merged":true,"merge_commit_sha":MERGE,
+            "head":{"repo":{"full_name":"example/fixture"},"ref":"p07","sha":SHA1},
+            "base":{"repo":{"full_name":"example/fixture"},"ref":"main"}}),
+            ),
+            (
+                format!("/compare/{MERGE}...main"),
+                json!({"status":"identical","base_commit":{"sha":MERGE}}),
+            ),
+            (
+                format!("/git/commits/{MERGE}"),
+                json!({"sha":MERGE,"parents":[{"sha":SHA2},{"sha":SHA1}]}),
+            ),
+        ] {
+            let req = receiver
+                .recv_timeout(Duration::from_secs(12))
+                .unwrap()
+                .unwrap();
+            assert_eq!(req.method(), &tiny_http::Method::Get);
+            assert!(req.url().ends_with(&path));
+            req.respond(tiny_http::Response::from_string(data.to_string()))
+                .unwrap();
+        }
+    });
+    let (during, restored, blocked) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| judge(&e, "during-loss", "01-01"));
+        let start = Instant::now();
+        let waiting = |db: &mut postgres::Client, sql: &str| {
+            db.query_one(sql, &[]).unwrap().get::<_, bool>(0)
+        };
+        while !waiting(
+            &mut barrier,
+            "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database() AND pg_backend_pid()=ANY(pg_blocking_pids(pid)))",
+        ) {
+            assert!(
+                start.elapsed() < Duration::from_secs(6) && !first.is_finished(),
+                "missing snapshot barrier"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let second = scope.spawn(|| {
+            e.post(
+                "judge",
+                "/v0/coordinator/github/reconcile",
+                &json!({"repo_id":"repo-a","request_id":"merge-lost"}),
+            )
+        });
+        let mut blocked = false;
+        while !second.is_finished() && start.elapsed() < Duration::from_secs(8) {
+            if waiting(
+                &mut barrier,
+                "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database() AND cardinality(pg_blocking_pids(pid))>0 AND NOT pg_backend_pid()=ANY(pg_blocking_pids(pid)))",
+            ) {
+                blocked = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        barrier
+            .batch_execute("SELECT pg_advisory_unlock(150004)")
+            .unwrap();
+        (first.join().unwrap(), second.join().unwrap(), blocked)
+    });
+    server.join().unwrap();
+    let after = judge(&e, "restored", "01-01");
+    let receipt = |v: &serde_json::Value| {
+        v["facts"]["inputs"]
+            .to_string()
+            .contains("github-write:merge-lost")
+    };
+    println!(
+        "P07 R15-4 waited={blocked} during={} receipt={} after={} receipt={}",
+        during.1["outcome"],
+        receipt(&during.1),
+        after.1["outcome"],
+        receipt(&after.1)
+    );
+    assert_eq!(restored.1["outcome"], "merged", "{restored:?}");
+    assert_eq!(during.1["outcome"], "not_accepted");
+    assert!(during.1["merged_sha"].is_null() && !receipt(&during.1) && blocked);
+    assert_eq!(after.1["outcome"], "accepted", "{after:?}");
+    assert!(receipt(&after.1));
+}
+
+#[test]
+fn p07_r15_stopped_review_can_handoff_only_after_matching_end() {
+    for dependent in [true, false] {
+        let Some(mut e) = start() else { return };
+        let digest = if dependent {
+            let spec = ready_sprint(&e, 3);
+            for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+                assert_eq!(assign(&e, role, id, 0, "01-01", SHA1, json!(null)).0, 201);
+            }
+            assert_eq!(
+                e.post("assigner", REVIEW, &r10_event("first", "submit", SHA1, 0))
+                    .0,
+                201
+            );
+            spec["digest"].as_str().unwrap().to_owned()
+        } else {
+            r13_two_tasks(&e)
+        };
+        let next = |e: &Env| {
+            assign(
+                e,
+                "guardrail",
+                "G2",
+                0,
+                "01-02",
+                SHA2,
+                json!({"assignment_id":"G1","generation":3}),
+            )
+        };
+        for (i, sha) in [SHA1, SHA2, SHA3, "4444444444444444444444444444444444444444"]
+            .into_iter()
+            .enumerate()
+        {
+            let n = i as u64;
+            if n > 0 {
+                for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+                    assert_eq!(
+                        assign(
+                            &e,
+                            role,
+                            id,
+                            n,
+                            "01-01",
+                            sha,
+                            json!({"assignment_id":id,"generation":n-1})
+                        )
+                        .0,
+                        201
+                    );
+                }
+                assert_eq!(
+                    e.post(
+                        "assigner",
+                        REVIEW,
+                        &r10_event(&format!("s-{n}"), "submit", sha, n)
+                    )
+                    .0,
+                    201
+                );
+            }
+            let d = format!("D-t-limit-{n}");
+            let cp = |phase: &str, seq| {
+                checkpoint(
+                    seq,
+                    n,
+                    &digest,
+                    json!({"role":"guardrail","assignment_id":"G1",
+                "phase":phase,"session_id":format!("g-{n}"),"delivery_id":d,"target_sha":sha}),
+                )
+            };
+            let save = |e: &Env, seq, raw| {
+                e.post(
+                    "sup-gr-a",
+                    GUARD_CP,
+                    &json!({"seq":seq,"checkpoint_json":raw}),
+                )
+            };
+            let raw = cp("takeover", 2 * n + 1);
+            ensure_delivery(&e, raw.as_bytes());
+            e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ($1,1,'[]','accepted')",&[&d]).unwrap();
+            let take = save(&e, 2 * n + 1, raw);
+            assert_eq!(take.0, 201, "{take:?}");
+            let verdict = r10_verdict(&e, &format!("rejection-{n}"), sha, n, true);
+            if n == 3 {
+                assert_eq!(verdict["phase"], "Blocked");
+                assert_ne!(next(&e).0, 201);
+            }
+            let end = save(&e, 2 * n + 2, cp("after_run", 2 * n + 2));
+            assert_eq!(end.0, 201, "{end:?}");
+        }
+        e.reopen_server(None);
+        if !dependent {
+            // An end checkpoint alone is insufficient. The latest
+            // observation for that takeover must also be accepted.
+            let result = |n: i32, outcome: &str| {
+                e.db()
+                    .execute(
+                        "INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome)
+                    VALUES ('D-t-limit-3',$1,'[]',$2)",
+                        &[&n, &outcome],
+                    )
+                    .unwrap();
+            };
+            result(2, "unknown");
+            assert_eq!(next(&e).0, 409);
+            result(3, "accepted");
+            println!("P07 R15-5 unfinished=held latest_delivery_unknown=409");
+        }
+        let got = next(&e);
+        println!(
+            "P07 R15-5 stopped=4 checkpoints=8 dependent={dependent} next={}",
+            got.0
+        );
+        if dependent {
+            assert!(got.1.to_string().contains("PREREQUISITE_UNMET"), "{got:?}");
+            continue;
+        }
+        assert_eq!(got.0, 201, "{got:?}");
+        assert_eq!(next(&e).0, 200);
+        let row=e.db().query_one("SELECT (SELECT count(*) FROM role_checkpoints), (SELECT issued FROM task_attempts WHERE role='guardrail' AND task_id='01-01'), (SELECT count(*) FROM history WHERE action='guardrail.handoff'), (SELECT assignment_id FROM assignment_heads WHERE role='guardrail')",&[]).unwrap();
+        assert_eq!(
+            (
+                row.get::<_, i64>(0),
+                row.get::<_, i64>(1),
+                row.get::<_, i64>(2),
+                row.get::<_, &str>(3)
+            ),
+            (8, 4, 1, "G2")
+        );
+        assert_eq!(
+            judge(&e, "still-blocked", "01-01").1["outcome"],
+            "not_accepted"
+        );
+    }
+}
+
+#[test]
+fn p07_r15_approved_overflow_cannot_consume_revocation_notice() {
+    let Some(mut e) = start() else { return };
+    r11_replacement(&e, 1, &[SHA1]);
+    assert_eq!(
+        r10_verdict(&e, "approve", SHA1, 1, false)["phase"],
+        "Approved"
+    );
+    let early = assign(
+        &e,
+        "guardrail",
+        "G1",
+        2,
+        "01-01",
+        SHA1,
+        json!({"assignment_id":"G1","generation":1}),
+    );
+    r11_develop(&e, 1, SHA2);
+    let revoke = e.post(
+        "assigner",
+        REVIEW,
+        &r10_event("revoke", "invalidate", SHA2, 1),
+    );
+    assert_eq!(revoke.1["revoked_assignment"]["generation"], 1);
+    e.reopen_server(None);
+    let request = |e: &Env| assign(e, "guardrail", "G1", 2, "01-01", SHA2, json!(null));
+    let notice = request(&e);
+    println!("P07 R15-6 early={} after_revoke={}", early.0, notice.0);
+    assert_eq!((early.0, notice.0), (409, 202));
+    assert_eq!(request(&e).0, 409);
+    let stored = r10_decision(&e, notice.1["decision_event_id"].as_str().unwrap());
+    for section in [
+        &stored["body"]["options"],
+        &stored["decision"]["options"],
+        &stored["resume_condition"],
+    ] {
+        let message = section.to_string();
+        assert!(!message.contains("유지된다"));
+        for term in ["회수", "새 후보", "승인", "예산"] {
+            assert!(message.contains(term), "{message}");
+        }
+    }
+    r11_check_decision_counts(&e, 2);
 }

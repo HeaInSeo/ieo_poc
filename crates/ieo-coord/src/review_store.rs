@@ -100,13 +100,31 @@ pub(crate) fn observe_development(
     if !state.note_development_head(head) {
         return Ok(());
     }
-    let request = json!({
+    let mut request = json!({
         "action":"development_changed", "head_sha":head, "source":source,
         "pull_request":pull_request(tx,repo,sprint,task)?,
         "assignment_id":assignment["assignment_id"], "generation":assignment["generation"]
     });
+    if source.starts_with("merge:") || source.starts_with("branch_head:") {
+        // The branch evidence that arrived before a failed merge cannot
+        // prove a later return. Pin the observed ref and the high-water
+        // mark under the same evidence lock. Ingest appends its row next.
+        if let Some(row) = crate::api::development_head(tx, repo, sprint, task)?
+            && let Some(branch) = row.get::<_, Option<&str>>(4)
+        {
+            let seq: i64 = tx
+                .query_one(
+                    "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1
+                 AND kind='branch_head' AND body->>'ref'=$2",
+                    &[&repo, &branch],
+                )?
+                .get(0);
+            request["branch_ref"] = json!(branch);
+            request["prior_branch_seq"] = json!(seq);
+        }
+    }
     let response = json!({"outcome":"recorded", "phase":format!("{:?}",state.phase()),
-        "unauthorized_head_change":true, "approved_head":null});
+        "unauthorized_head_change":state.unauthorized_head_change(), "approved_head":null});
     tx.execute(
         "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response)
          VALUES ($1,$2,$3,'observed-' || gen_random_uuid()::text,$4,$5,$6)",
@@ -148,6 +166,55 @@ pub(crate) fn observe_branch(
                 &format!("branch_head:{id}"),
             )?;
         }
+    }
+    Ok(())
+}
+
+/// Invalidation is a release, not a new observation. Re-read the bound
+/// branch at both issuance and review start. The two can be separated by
+/// another ingest or a restart. Both role locks and the evidence lock are held.
+fn check_observed_candidate(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    head: &str,
+) -> Result<(), crate::api::Resp> {
+    let Some(dev) = crate::api::development_head(tx, repo, sprint, task)? else {
+        return Ok(());
+    };
+    let branch = dev.get::<_, Option<&str>>(4);
+    let departure = tx.query_opt(
+        "SELECT request FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+         AND response->>'outcome'='recorded'
+         AND request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
+         ORDER BY seq DESC LIMIT 1", &[&repo,&sprint,&task])?
+        .map(|r|r.get::<_,Value>(0)).filter(|v|v["action"]=="development_changed");
+    let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
+    let Some(reference) = pinned.or(branch) else {
+        return Ok(());
+    };
+    let observed = tx.query_opt(
+        "SELECT seq,sha FROM evidence WHERE repo_id=$1 AND kind='branch_head'
+         AND body->>'ref'=$2 ORDER BY seq DESC LIMIT 1",
+        &[&repo, &reference],
+    )?;
+    let current = if let Some(d) = departure.as_ref()
+        && let Some(prior) = d["prior_branch_seq"].as_i64()
+        && observed
+            .as_ref()
+            .is_none_or(|r| r.get::<_, i64>(0) <= prior)
+    {
+        d["head_sha"].as_str() == Some(head)
+    } else {
+        observed.is_none_or(|r| r.get::<_, &str>(1) == head)
+    };
+    if !current || branch != Some(reference) {
+        return Err(problem(
+            409,
+            "REVIEW_HEAD_MISMATCH",
+            "confirm the candidate on the bound branch before starting a new review",
+        ));
     }
     Ok(())
 }
@@ -512,6 +579,11 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         }
     }
     let mut state = load(tx, repo, sprint, task)?.unwrap_or_default();
+    if (state.head_departed() || state.invalidated())
+        && matches!(action, "submit" | "head_changed" | "reassign" | "replace")
+    {
+        check_observed_candidate(tx, repo, sprint, task, head)?;
+    }
     let prior_phase = state.phase();
     if matches!(action, "head_changed" | "reassign")
         && active_assignment(tx, repo, sprint, task)?
@@ -812,12 +884,20 @@ pub(crate) fn check_assignment(
     // Match the final delivery fence: authority row, evidence, checkpoint.
     // Never wait for the row while holding the checkpoint lock.
     let owner = tx.query_opt(
-        "SELECT a.sprint_id,a.task_id FROM assignment_heads h
+        "SELECT a.sprint_id,a.task_id,h.assignment_id,h.generation FROM assignment_heads h
          JOIN assignments a USING(assignment_id,generation)
          WHERE h.repo_id=$1 AND h.role='guardrail' FOR UPDATE OF h",
         &[&repo],
     )?;
     lock(tx, &format!("delivery-evidence:{repo}"))?;
+    // A plain assignment can intentionally name a different target for
+    // supervisor comparison. Only a fenced review needs return evidence.
+    if review
+        .as_ref()
+        .is_some_and(|s| s.head_departed() || s.invalidated())
+    {
+        check_observed_candidate(tx, repo, sprint, task, head)?;
+    }
     let mut completed_owner = false;
     if let Some(owner) = &owner {
         let other = (owner.get::<_, &str>(0), owner.get::<_, &str>(1));
@@ -826,6 +906,30 @@ pub(crate) fn check_assignment(
         {
             if prior.phase() == ReviewPhase::Approved {
                 completed_owner = completed_review(tx, repo, other.0, other.1, policy)?;
+            } else if prior.phase() == ReviewPhase::Blocked
+                && prior.exhausted_review_limit().is_some()
+                && !prior.invalidated()
+                && !prior.timeout_blocks_replacement()
+            {
+                // The fourth rejection is terminal, not acceptance. G1
+                // already checked the next task's prerequisites. Permit
+                // only the actual stopped owner to yield its closed slot.
+                completed_owner = tx
+                    .query_one(
+                        "SELECT coalesce((SELECT request->>'action'='reject'
+                      AND request->>'assignment_id'=$4 AND (request->>'generation')::bigint=$5
+                      AND response->>'phase'='Blocked' AND response ? 'decision_event_id'
+                      FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+                        AND response->>'outcome'='recorded' ORDER BY seq DESC LIMIT 1),false)",
+                        &[
+                            &repo,
+                            &other.0,
+                            &other.1,
+                            &owner.get::<_, &str>(2),
+                            &owner.get::<_, i64>(3),
+                        ],
+                    )?
+                    .get(0);
             }
             if prior.phase() == ReviewPhase::Pending
                 || (prior.phase() == ReviewPhase::Approved && !completed_owner)

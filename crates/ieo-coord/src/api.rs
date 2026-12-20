@@ -3185,11 +3185,9 @@ pub(crate) fn issue_assignment(
                 "review replacements require a service principal",
             ));
         }
-        // While the review can still expire, an early generation request
-        // cannot consume the single G5 notice needed after revocation.
-        if issued > ceiling
-            && (state.phase() == ReviewPhase::Pending
-                || (state.head_departed() && state.phase() == ReviewPhase::Approved))
+        // Pending and approved rounds still own the slot. An ineligible
+        // request cannot consume the one G5 notice needed on revocation.
+        if issued > ceiling && matches!(state.phase(), ReviewPhase::Pending | ReviewPhase::Approved)
         {
             return Err(one(
                 409,

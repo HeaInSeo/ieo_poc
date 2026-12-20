@@ -371,7 +371,9 @@ fn execute_remote(
             json!({"outcome":"refused", "reason":"pull_request_unreadable"}),
         );
     };
-    if current["state"] != "open"
+    // Validate identity before interpreting the observed SHA. A closed
+    // PR cannot be merged, but it can still prove that the head departed.
+    if current.get("number").is_some_and(|n| n != pr)
         || current["head"]["repo"]["full_name"] != slug
         || current["base"]["repo"]["full_name"] != slug
         || current["head"]["ref"] != branch
@@ -380,6 +382,21 @@ fn execute_remote(
         return (
             409,
             json!({"outcome":"refused", "reason":"pull_request_binding_mismatch"}),
+        );
+    }
+    if merging
+        && let Some(observed) = current["head"]["sha"].as_str().filter(|s| is_sha(s))
+        && observed != sha
+    {
+        return (
+            409,
+            json!({"outcome":"refused","reason":"observed_head_changed","observed_head":observed}),
+        );
+    }
+    if current["state"] != "open" {
+        return (
+            409,
+            json!({"outcome":"refused","reason":"pull_request_binding_mismatch"}),
         );
     }
     if !merging {
@@ -391,16 +408,10 @@ fn execute_remote(
             |bundle| push_commit(config, slug, token, branch, sha, bundle),
         );
     }
-    let Some(observed) = current["head"]["sha"].as_str().filter(|s| is_sha(s)) else {
+    if current["head"]["sha"] != sha {
         return (
             409,
             json!({"outcome":"refused","reason":"missing_pull_request_head"}),
-        );
-    };
-    if observed != sha {
-        return (
-            409,
-            json!({"outcome":"refused","reason":"observed_head_changed","observed_head":observed}),
         );
     }
     let sent = request("PUT", &format!("/pulls/{pr}/merge"))
@@ -785,6 +796,10 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         }
         json!({"outcome":"pushed","head_sha":sha,"reconciled":true})
     };
+    // Same order as execute: github-write before delivery-evidence.
+    // Do the remote reads first. Publish the receipt atomically with
+    // respect to both reads in judge (unresolved and merged).
+    lock(tx, &format!("delivery-evidence:{repo}"))?;
     tx.execute(
         "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2
            AND (result IS NULL OR result->>'outcome'='unknown')",

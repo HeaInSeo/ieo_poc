@@ -519,6 +519,8 @@ paths:
         A new Guardrail review for a departed head is preserved_late even before
         explicit revocation. Its original SHA and history remain available. From
         departure onward, receipts and latest_claims exclude that round from current use.
+        Moving to an authorized correction also retires the rejected candidate's
+        reports and reproduction authority immediately, without recording a violation.
         A late claim from another generation cannot supersede it.
         A stored claim is never a completion verdict.
       requestBody:
@@ -1490,16 +1492,26 @@ paths:
         on. An approved reviewer is retained until the task has a matching accepted judgment.
         When development has moved on, explicit invalidation still binds the original
         review identity and that task's last development head. It cannot revoke another task.
-        An over-budget request while a review is pending or while a departed approval
-        awaits invalidation returns 409 `OWNERSHIP_CONFLICT`. Resolve, expire or invalidate
-        the review first. The first eligible over-budget request after revocation
+        An over-budget Guardrail request while a review is pending or approved
+        returns 409 `OWNERSHIP_CONFLICT` without spending the G5 notice. Resolve,
+        expire or invalidate the review first. The first eligible over-budget request after revocation
         records the released ownership and next steps in the single G5 decision.
         Guardrail only: after timeout or invalidation revoked the role head, explicit
         `expected_current: null` can continue the last revoked identity at n+1 for an eligible
-        replacement or an explicitly invalidated new candidate. A prior role checkpoint requires
+        replacement or an explicitly invalidated new candidate. A release alone does
+        not confirm the branch returned. When replacing a departed or invalidated
+        review, check the bound branch at issuance and again at review start.
+        A conflicting observation prevents use of the candidate (409
+        `REVIEW_HEAD_MISMATCH`). Ordinary supervisor comparison assignments
+        without such a review retain their existing checks. A later merge conflict
+        supersedes earlier branch evidence until a fresh observation confirms the ref.
+        A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
         a fresh ID at generation zero is allowed after the prior review is approved and accepted
-        under the current policy. If there is a checkpoint, the current reviewer's last takeover
+        under the current policy. An independent task may also take over after
+        the fourth rejection stops the prior task. This keeps the prior task
+        blocked, preserves counts, decisions and checkpoints, and grants no
+        prerequisite credit. If there is a checkpoint, the current reviewer's last takeover
         must have an accepted delivery and a matching, untampered `after_run` checkpoint.
         Issuance records its sequence and digest for a new session. A replacement
         after expiry before takeover may inherit that same pin only as the immediate
@@ -1670,11 +1682,13 @@ paths:
       description: |
         Required scope `judge:verify` held by a service principal (policy G3).
         All evidence inputs including merge, main CI, outputs and followup receipts
-        are held stable together until the judgment commits. When
+        are held stable together until the judgment commits. Reconciliation
+        publishes a recovered receipt under the same lock, so unresolved status
+        and the merge receipt are read from one consistent state. When
         `required_checks` is configured, each named source must have successful latest PR CI at
         that head, including when merge evidence was collected externally. Before a coordinator
-        merge, a different head observed on the bound PR or recorded for the same
-        development branch fences the old approval durably. A conditional merge
+        merge, a different head observed on the bound PR (even if closed) or
+        recorded for the same development branch fences the old approval durably. A conditional merge
         conflict (HTTP 409) records a departure even if the new SHA was not returned.
         This prevents another merge with the old approval under a new request ID.
         Returning to the prior SHA does not restore it. The head SHA is the target_sha the
