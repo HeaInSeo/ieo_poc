@@ -1,0 +1,82 @@
+running 10 tests
+test p07_r13_approval_protected_until_task_completion ...
+thread 'p07_r13_approval_protected_until_task_completion' (1781832) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3908:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G2"), "attempts_issued": Number(1), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r13_closed_guardrail_handoff_to_next_task ...
+thread 'p07_r13_closed_guardrail_handoff_to_next_task' (1781873) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3933:5:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("use the next authorized generation of the same assignment or reconcile the checkpoint"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r13_departure_fences_takeover_and_repro_queue ... P07 R13-4 takeover=201 queue=202 replay=200 state="runner_failed"
+
+thread 'p07_r13_departure_fences_takeover_and_repro_queue' (1782042) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3815:5:
+assertion `left == right` failed
+  left: (201, 202, 200)
+ right: (409, 409, 200)
+FAILED
+test p07_r13_g5_before_invalidation_cannot_leave_stale_advice ... P07 R13-8 before=202 after=409 notice=null
+
+thread 'p07_r13_g5_before_invalidation_cannot_leave_stale_advice' (1782123) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4061:9:
+assertion failed: n["resume_condition"].as_str().unwrap_or_default().contains(term)
+FAILED
+test p07_r13_judgment_serializes_ci_and_review ... P07 R13-2 evidence_writer_admitted=true concurrent="accepted"
+
+thread 'p07_r13_judgment_serializes_ci_and_review' (1782177) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3705:5:
+assertion `left == right` failed
+  left: String("accepted")
+ right: "not_accepted"
+FAILED
+test p07_r13_late_revision_keeps_current_claim_and_receipt ...
+thread 'p07_r13_late_revision_keeps_current_claim_and_receipt' (1782213) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4131:9:
+assertion `left == right` failed
+  left: Number(2)
+ right: 3
+FAILED
+test p07_r13_merge_get_departure_survives_return_and_restart ... P07 R13-1 GET/PUT=(1, 1) statuses=200/200 recorded=0
+
+thread 'p07_r13_merge_get_departure_survives_return_and_restart' (1782229) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3632:5:
+assertion `left == right` failed
+  left: (200, 200, (1, 1), 0)
+ right: (409, 409, (1, 0), 1)
+FAILED
+test p07_r13_pending_can_expire_after_developer_moves ... P07 R13-5 3599=409 3600=409
+
+thread 'p07_r13_pending_can_expire_after_developer_moves' (1782332) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3889:5:
+assertion `left == right` failed
+  left: (409, "REVIEW_HEAD_MISMATCH")
+ right: (409, "REVIEW_TIMEOUT_NOT_DUE")
+FAILED
+test p07_r13_replacement_caller_checked_before_g5 ...
+thread 'p07_r13_replacement_caller_checked_before_g5' (1782405) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4095:9:
+assertion `left == right` failed
+  left: 202
+ right: 403
+FAILED
+test p07_r13_required_ci_cannot_be_substituted ... P07 R13-3 missing="accepted" complete="accepted"
+
+thread 'p07_r13_required_ci_cannot_be_substituted' (1782423) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3752:5:
+assertion `left == right` failed
+  left: String("accepted")
+ right: "not_accepted"
+FAILED
+
+failures:
+
+failures:
+    p07_r13_approval_protected_until_task_completion
+    p07_r13_closed_guardrail_handoff_to_next_task
+    p07_r13_departure_fences_takeover_and_repro_queue
+    p07_r13_g5_before_invalidation_cannot_leave_stale_advice
+    p07_r13_judgment_serializes_ci_and_review
+    p07_r13_late_revision_keeps_current_claim_and_receipt
+    p07_r13_merge_get_departure_survives_return_and_restart
+    p07_r13_pending_can_expire_after_developer_moves
+    p07_r13_replacement_caller_checked_before_g5
+    p07_r13_required_ci_cannot_be_substituted
+
+test result: FAILED. 0 passed; 10 failed; 0 ignored; 0 measured; 28 filtered out; finished in 11.18s

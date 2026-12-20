@@ -1,0 +1,17 @@
+running 1 test
+test queued_reproduction_is_isolated_and_reconciled_without_another_start ...
+thread 'queued_reproduction_is_isolated_and_reconciled_without_another_start' (1809520) panicked at crates/ieo-coord/tests/repro_worker.rs:165:5:
+assertion `left == right` failed: {"exit_code":2,"finished_at":"2026-12-20T20:47:35.211280235+09:00","raw_log_refs":["/v0/agent/repro-logs/ieo-repro-7af2b322-ed2f-493a-a223-6f50e016159e/stdout","/v0/agent/repro-logs/ieo-repro-7af2b322-ed2f-493a-a223-6f50e016159e/stderr"],"request_id":"repro-success","runner_image_digest":"sha256:6880d90c0623e6e55560894ff82266f5a06c0f7b1c9ee7f6e2def900d9bc2956","state":"finished","target_sha":"11dc88f315df1f1b5d82cd71ef8facacbbf098c8"} tar: /inputs/source.tar: Cannot open: Permission denied
+tar: Error is not recoverable: exiting now
+
+  left: Number(2)
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    queued_reproduction_is_isolated_and_reconciled_without_another_start
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.66s
