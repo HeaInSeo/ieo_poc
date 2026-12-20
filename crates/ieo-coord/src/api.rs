@@ -3118,6 +3118,9 @@ pub(crate) fn issue_assignment(
         // A P02 change bars older verdicts even if the task definition itself is unchanged.
         // Labels and bookkeeping (status, evidence, estimate, references) never void a verdict
         // (review 4bc8081 R1). A task missing from either revision compares as NULL: unmet.
+        // Pick the last verdict before filtering for success or policy.
+        // A stopped or withdrawn review fences the old acceptance even
+        // before a new judgment arrives. Skip late reports on replay.
         let met: bool = tx
             .query_one(
                 "SELECT EXISTS (
@@ -3126,6 +3129,18 @@ pub(crate) fn issue_assignment(
                    JOIN LATERAL (SELECT spec FROM sprint_revisions l WHERE l.sprint_id = j.sprint_id
                                  ORDER BY l.revision DESC LIMIT 1) lr ON true
                    WHERE j.task_id = $1 AND j.policy_digest = $2 AND ($3 = false OR j.outcome = 'accepted')
+                     AND NOT EXISTS (
+                         SELECT 1 FROM judgments newer
+                         WHERE (newer.repo_id,newer.sprint_id,newer.task_id)=(j.repo_id,j.sprint_id,j.task_id)
+                           AND newer.event_seq > j.event_seq)
+                     AND coalesce((
+                         SELECT r.response->>'phase' <> 'Blocked' AND
+                           (NOT $3 OR (r.response->>'phase'='Approved'
+                             AND r.response->>'approved_head' IS NOT DISTINCT FROM j.head_sha))
+                         FROM review_transitions r
+                         WHERE (r.repo_id,r.sprint_id,r.task_id)=(j.repo_id,j.sprint_id,j.task_id)
+                           AND r.response->>'outcome'<>'preserved_late'
+                         ORDER BY r.seq DESC LIMIT 1),true)
                      AND NOT EXISTS (
                          SELECT 1 FROM evidence change
                          WHERE change.repo_id=j.repo_id AND change.kind='document_change'
@@ -4611,8 +4626,9 @@ pub(crate) fn latest_row(
 /// cannot exist (the sequence is contiguous); a later one than the next → 409
 /// `CHECKPOINT_SEQUENCE_GAP`. Its identity must match the current assignment of this repo and
 /// role (generation, sprint revision and digest, target SHA) and never go below the last stored
-/// generation — except the later checkpoints of a run whose takeover was recorded under the
-/// then-current assignment: they are stored with `current_assignment = false`.
+/// generation within an assignment. A new Guardrail identity can restart the generation
+/// counter over its pinned terminal checkpoint. An in-flight run can close its takeover
+/// with `current_assignment = false`.
 fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str, req: &Req) -> R {
     need_role(role)?;
     need_reporter(who, repo, role)?;
@@ -4756,8 +4772,16 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
             "report the missing checkpoints first, in order",
         ));
     }
-    if let Some(g) = latest.as_ref().and_then(|l| l["generation"].as_u64())
+    // Sequences belong to the role, generations to the assignment. The
+    // pin only discharges the numeric comparison. Still require the current
+    // owner, bound revision, live candidate and matching attempt below.
+    if let Some(previous) = &latest
+        && let Some(g) = previous["generation"].as_u64()
         && generation < g
+        && !(role == "guardrail"
+            && phase == "takeover"
+            && previous["assignment_id"] != aid.as_str()
+            && crate::review_store::pinned_handoff(tx, repo, &aid, previous)?)
     {
         return Err(one(
             409,

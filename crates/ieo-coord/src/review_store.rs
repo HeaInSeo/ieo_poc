@@ -82,7 +82,7 @@ pub(crate) fn load(
 }
 
 /// Journal the first observed departure in the transaction recording
-/// issuance, branch evidence or a failed conditional merge. Both role
+/// issuance, branch evidence, a confirmed push or merge observation. Both role
 /// locks are held. A return to the old SHA cannot undo the observation.
 pub(crate) fn observe_development(
     tx: &mut Transaction,
@@ -105,7 +105,10 @@ pub(crate) fn observe_development(
         "pull_request":pull_request(tx,repo,sprint,task)?,
         "assignment_id":assignment["assignment_id"], "generation":assignment["generation"]
     });
-    if source.starts_with("merge:") || source.starts_with("branch_head:") {
+    if source.starts_with("merge:")
+        || source.starts_with("push:")
+        || source.starts_with("branch_head:")
+    {
         // The branch evidence that arrived before a failed merge cannot
         // prove a later return. Pin the observed ref and the high-water
         // mark under the same evidence lock. Ingest appends its row next.
@@ -853,6 +856,53 @@ fn completed_review(
         .get(0))
 }
 
+// A terminal timeout or invalidation removes the owner. A vacant slot
+// alone proves nothing. Tie the last issuance, stop and revocation to the
+// exact identity that wrote the checkpoint. Never restore its pointer.
+fn stopped_after_revocation(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    cp: &Value,
+) -> Result<bool, crate::api::Resp> {
+    let Some(last) = tx.query_opt(
+        "SELECT subject FROM history WHERE action='assignment.issued'
+         AND subject->>'repo_id'=$1 AND subject->>'role'='guardrail' ORDER BY seq DESC LIMIT 1",
+        &[&repo],
+    )?
+    else {
+        return Ok(false);
+    };
+    let issued: Value = last.get(0);
+    let other = str_field(&issued, "sprint_id", 256)?;
+    let prior_task = str_field(&issued, "task_id", 32)?;
+    let id = str_field(&issued, "assignment_id", 128)?;
+    let Some(generation) = issued["generation"].as_i64() else {
+        return Ok(false);
+    };
+    if (other, prior_task) == (sprint, task)
+        || cp["assignment_id"] != id
+        || cp["generation"] != generation
+        || !load(tx, repo, other, prior_task)?.is_some_and(|s| {
+            s.phase() == ReviewPhase::Blocked && s.exhausted_review_limit().is_some()
+        })
+        || !follows_revocation(tx, repo, other, prior_task, id, generation)?
+    {
+        return Ok(false);
+    }
+    Ok(tx
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM review_transitions
+         WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 AND response->>'phase'='Blocked'
+           AND response ? 'decision_event_id' AND response->>'outcome'='recorded'
+           AND request->>'action' IN ('timeout','invalidate')
+           AND request->>'assignment_id'=$4 AND (request->>'generation')::bigint=$5)",
+            &[&repo, &other, &prior_task, &id, &generation],
+        )?
+        .get(0))
+}
+
 /// A fresh assignment must not act as an early or extra replacement. Both
 /// scope locks are held. Only an actual new development head may supersede
 /// a pending or approved review. After a timeout block it also needs explicit invalidation.
@@ -951,15 +1001,30 @@ pub(crate) fn check_assignment(
     if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?
         && cp["assignment_id"] != assignment
     {
-        let closed = completed_owner && candidate["generation"]==0
-            && cp["phase"]=="after_run" && cp["current_assignment"]==true
-            && cp["tamper_recorded"]==false
+        let closed = candidate["generation"]==0
+            && cp["phase"]=="after_run" && cp["tamper_recorded"]==false
+            && (match &owner {
+                Some(h) => completed_owner && cp["current_assignment"]==true
+                    && cp["assignment_id"]==h.get::<_,&str>(2) && cp["generation"]==h.get::<_,i64>(3),
+                None => stopped_after_revocation(tx,repo,sprint,task,&cp)?,
+            })
             && tx.query_one("SELECT EXISTS (
-              SELECT 1 FROM assignment_heads h JOIN role_takeovers t USING(repo_id,role,assignment_id,generation)
+              SELECT 1 FROM role_takeovers t
               JOIN role_checkpoints c USING(repo_id,role,assignment_id,generation,session_id)
-              WHERE h.repo_id=$1 AND h.role='guardrail' AND c.seq=$2 AND t.seq+1=c.seq
+              JOIN role_deliveries d USING(repo_id,role,assignment_id,generation,delivery_id)
+              WHERE t.repo_id=$1 AND t.role='guardrail' AND c.seq=$2 AND t.seq+1=c.seq
                 AND c.checkpoint->>'delivery_id'=t.delivery_id
-                AND (SELECT outcome FROM role_delivery_results WHERE delivery_id=t.delivery_id ORDER BY n DESC LIMIT 1)='accepted')",
+                AND c.checkpoint->>'attempt_id'=d.attempt_id
+                AND (SELECT outcome FROM role_delivery_results WHERE delivery_id=t.delivery_id ORDER BY n DESC LIMIT 1)='accepted'
+                AND NOT EXISTS (
+                  SELECT 1 FROM role_deliveries pending
+                  LEFT JOIN LATERAL (SELECT outcome FROM role_delivery_results
+                    WHERE delivery_id=pending.delivery_id ORDER BY n DESC LIMIT 1) result ON true
+                  WHERE (pending.repo_id,pending.role,pending.assignment_id,pending.generation)
+                      = (t.repo_id,t.role,t.assignment_id,t.generation)
+                    AND (coalesce(result.outcome,'unknown')='unknown'
+                      OR (result.outcome='accepted' AND NOT EXISTS
+                          (SELECT 1 FROM role_takeovers WHERE delivery_id=pending.delivery_id)))))",
               &[&repo,&cp["seq"].as_i64()])?.get::<_,bool>(0);
         // A first review may time out before it can write its own
         // takeover. The prior task still owns the last checkpoint. Only

@@ -556,8 +556,8 @@ paths:
         never re-queued, even after the assignment moved on); different content → 409 `EVENT_CONTENT_CONFLICT`.
         A new request must name the current `assignment_id`/`generation` and that assignment's `target_sha`
         (from the coordinator DB), else 409 `STALE_ASSIGNMENT`: a new stale request would start new work.
-        After an observed departure from the review candidate, a new takeover or reproduction is
-        refused even before formal invalidation. The queue checks eligibility at reservation and
+        A stopped review or an observed departure from the review candidate blocks
+        new takeovers and reproductions even before formal invalidation. The queue checks eligibility at reservation and
         again at start. A stale queued request becomes `rejected_stale_generation`. An admitted
         attempt can still report its terminal checkpoint, and the prior receipt remains readable.
         The coordinator runs the bundle on a coordinator-owned, credential-less, single-use runner at
@@ -772,6 +772,8 @@ paths:
         that assignment. The same sequence with the same bytes → 200 duplicate (nothing changes);
         other bytes → 409 `EVENT_CONTENT_CONFLICT`; a sequence past the next → 409
         `CHECKPOINT_SEQUENCE_GAP`; a checkpoint naming another repo/role → 409 `REPO_MISMATCH`.
+        Guardrail sequence numbers continue across assignments. A new identity can start
+        at a lower generation only over the exact terminal checkpoint pinned at handoff.
         One exception to "current head": an `after_run`/`error` checkpoint that continues the
         stored `takeover` of the same session, assignment and generation is stored with
         `current_assignment: false` when the assignment moved on during the run (a takeover must
@@ -1505,11 +1507,16 @@ paths:
         `REVIEW_HEAD_MISMATCH`). Ordinary supervisor comparison assignments
         without such a review retain their existing checks. A later merge conflict
         supersedes earlier branch evidence until a fresh observation confirms the ref.
+        Reconciliation of a lost merge records a different head on the bound PR even
+        while the original outcome remains unknown. A confirmed correction push
+        (direct or reconciled) retires the prior candidate without a violation.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
         a fresh ID at generation zero is allowed after the prior review is approved and accepted
         under the current policy. An independent task may also take over after
-        the fourth rejection stops the prior task. This keeps the prior task
+        the fourth rejection, terminal timeout or invalidation stops the prior task.
+        With a revoked owner, the prior issuance, stop decision and revocation must
+        match the closing assignment and generation. This keeps the prior task
         blocked, preserves counts, decisions and checkpoints, and grants no
         prerequisite credit. If there is a checkpoint, the current reviewer's last takeover
         must have an accepted delivery and a matching, untampered `after_run` checkpoint.
@@ -1519,8 +1526,10 @@ paths:
         local evidence before starting the new session. This never restores
         the revoked generation or bypasses the review, delivery, reconciliation, recovery approval
         or cumulative budget checks.
-        Prerequisites need verified verdicts under the pinned policy, judged against a revision whose definition of
-        the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) equals the one in
+        Prerequisites use the latest verified verdict under the pinned policy.
+        A blocked review cannot satisfy a dependency. A withdrawn approval can no
+        longer support acceptance even before the next judgment. The definition of
+        the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) must match
         its sprint's latest revision (409 `PREREQUISITE_UNMET`, policy G1).
         Attempts are cumulative per (sprint, task, role) across assignments and generations (policy G4); the
         ceiling is the spec's `limits.correction_attempts`. The first request past the ceiling records one

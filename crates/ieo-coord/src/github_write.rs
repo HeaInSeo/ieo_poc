@@ -128,6 +128,14 @@ pub(crate) fn judgment_checks(
     required_ci_passed(tx, repo, sha, pr, &sources)
 }
 
+// Both paths run under github-write. Serialize observations and receipts
+// with assignment changes, Guardrail admissions and judgment snapshots.
+fn lock_review(tx: &mut Transaction, repo: &str) -> Result<(), Resp> {
+    lock(tx, &format!("scope:{repo}:development"))?;
+    lock(tx, &format!("scope:{repo}:guardrail"))?;
+    lock(tx, &format!("delivery-evidence:{repo}"))
+}
+
 fn authorize(
     tx: &mut Transaction,
     candidate: Candidate<'_>,
@@ -144,9 +152,7 @@ fn authorize(
         assignment,
         generation,
     } = candidate;
-    lock(tx, &format!("scope:{repo}:development"))?;
-    lock(tx, &format!("scope:{repo}:guardrail"))?;
-    lock(tx, &format!("delivery-evidence:{repo}"))?;
+    lock_review(tx, repo)?;
     let found = tx.query_opt(
         "SELECT a.target_sha, a.request->>'branch_ref', s.review_state, a.policy_digest
          FROM assignment_heads h JOIN assignments a USING (assignment_id,generation)
@@ -651,6 +657,14 @@ pub(crate) fn execute(
                 result["observed_head"].as_str(),
                 &format!("merge:{key}"),
             )?;
+        } else if !merging && result["outcome"] == "pushed" {
+            crate::review_store::observe_development(
+                tx,
+                &who.name,
+                &reserved["candidate"],
+                result["head_sha"].as_str(),
+                &format!("push:{key}"),
+            )?;
         }
         tx.execute(
             "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2 AND result IS NULL",
@@ -748,9 +762,24 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     if remote["head"]["repo"]["full_name"] != slug
         || remote["base"]["repo"]["full_name"] != slug
         || remote["head"]["ref"] != branch
-        || remote["head"]["sha"] != sha
+        || remote.get("number").is_some_and(|n| n != pr)
         || remote["base"]["ref"] != "main"
     {
+        return unresolved();
+    }
+    if remote["head"]["sha"] != sha {
+        // The merge is unresolved, but the bound PR has left its approved
+        // head. Preserve that fact even if the next read sees the old SHA.
+        if merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
+            lock_review(tx, repo)?;
+            crate::review_store::observe_development(
+                tx,
+                &who.name,
+                &intent["candidate"],
+                Some(head),
+                &format!("merge:{key}"),
+            )?;
+        }
         return unresolved();
     }
     let result = if merging {
@@ -799,7 +828,16 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     // Same order as execute: github-write before delivery-evidence.
     // Do the remote reads first. Publish the receipt atomically with
     // respect to both reads in judge (unresolved and merged).
-    lock(tx, &format!("delivery-evidence:{repo}"))?;
+    lock_review(tx, repo)?;
+    if !merging {
+        crate::review_store::observe_development(
+            tx,
+            &who.name,
+            &intent["candidate"],
+            Some(sha),
+            &format!("push:{key}"),
+        )?;
+    }
     tx.execute(
         "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2
            AND (result IS NULL OR result->>'outcome'='unknown')",

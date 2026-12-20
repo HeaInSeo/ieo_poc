@@ -1309,6 +1309,17 @@ fn p07_r14_rejected_merge_fences_future_requests_after_restart() {
 // Independent approvals and receiver journals. The normal P06 control
 // must never reuse an approval already refused by a competing head.
 fn exercise_correction_and_merge(head_race: bool) {
+    exercise_github_write(head_race, None);
+}
+
+#[test]
+fn p07_r16_push_confirmation_retires_review_before_reassignment() {
+    for lost in [false, true] {
+        exercise_github_write(false, Some(lost));
+    }
+}
+
+fn exercise_github_write(head_race: bool, push_only: Option<bool>) {
     use std::io::Write;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, Mutex};
@@ -1383,7 +1394,12 @@ fn exercise_correction_and_merge(head_race: bool) {
     let worker = std::thread::spawn(move || {
         let mut merge_calls = 0;
         let mut commit_reads = 0;
-        for index in 0..15 {
+        let calls = match push_only {
+            Some(false) => 1,
+            Some(true) => 4,
+            None => 15,
+        };
+        for index in 0..calls {
             let Some(mut req) = fixture.recv_timeout(Duration::from_secs(12)).unwrap() else {
                 assert!(head_race && merge_calls > 0);
                 return;
@@ -1553,6 +1569,17 @@ fn exercise_correction_and_merge(head_race: bool) {
     println!("P06 request=correction credential_unavailable received=0 applied=0 intents=0");
     std::fs::write(&token, "fixture-restored").unwrap();
 
+    if let Some(lost) = push_only {
+        assert_eq!(r16_queue(&e, "before-push", 0, &old).0, 202);
+        if !lost {
+            let got = e.post_k("dev-a", push, "correction", &write);
+            assert_eq!(got.1["outcome"], "pushed", "{got:?}");
+            worker.join().unwrap();
+            e.reopen_github_server(config);
+            r16_verify_push(&e, &old, &sha, lost);
+            return;
+        }
+    }
     // Crash boundary: Git receives the new commit, but the durable result update fails.
     e.db()
         .batch_execute(
@@ -1582,6 +1609,12 @@ fn exercise_correction_and_merge(head_race: bool) {
     assert_eq!(status, 200, "{confirmed}");
     assert_eq!(confirmed["outcome"], "pushed");
     assert_eq!(confirmed["reconciled"], true);
+    if let Some(lost) = push_only {
+        worker.join().unwrap();
+        e.reopen_github_server(config);
+        r16_verify_push(&e, &old, &sha, lost);
+        return;
+    }
     let effect = format!("{old} {sha} refs/heads/topic/test");
     assert_eq!(hook_rows("pre-receive"), std::slice::from_ref(&effect));
     assert_eq!(hook_rows("post-receive"), [effect.as_str()]);
@@ -4823,8 +4856,15 @@ fn p07_r15_authorized_correction_retires_prior_claim_and_reproduction() {
 
 #[test]
 fn p07_r15_judgment_and_reconciled_merge_use_one_snapshot() {
+    check_lost_merge(false);
+}
+#[test]
+fn p07_r16_merge_reconciliation_remembers_intermediate_head() {
+    check_lost_merge(true);
+}
+fn check_lost_merge(departure: bool) {
     use std::time::{Duration, Instant};
-    let Some((e, _config, _dir, receiver)) = github_review_fixture(false) else {
+    let Some((mut e, config, _dir, receiver)) = github_review_fixture(false) else {
         return;
     };
     r10_verdict(&e, "approved", SHA1, 0, false);
@@ -4859,6 +4899,38 @@ fn p07_r15_judgment_and_reconciled_merge_use_one_snapshot() {
             .unwrap();
         assert_eq!(send.join().unwrap().1["outcome"], "unknown");
     });
+    if departure {
+        for (pr, branch, count) in [
+            (8, "p07", 0_i64),
+            (7, "other", 0),
+            (7, "p07", 1),
+            (7, "p07", 1),
+        ] {
+            std::thread::scope(|scope| {
+                let get = scope.spawn(|| {
+                    e.post(
+                        "judge",
+                        "/v0/coordinator/github/reconcile",
+                        &json!({"repo_id":"repo-a","request_id":"merge-lost"}),
+                    )
+                });
+                let req = receiver
+                    .recv_timeout(Duration::from_secs(8))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(req.method(), &tiny_http::Method::Get);
+                assert!(req.url().ends_with("/pulls/7"));
+                let body = json!({"number":pr,"state":"open","merged":false,
+                    "head":{"repo":{"full_name":"example/fixture"},"ref":branch,"sha":SHA2},
+                    "base":{"repo":{"full_name":"example/fixture"},"ref":"main"}});
+                req.respond(tiny_http::Response::from_string(body.to_string()))
+                    .unwrap();
+                assert_eq!(get.join().unwrap().0, 202);
+            });
+            assert_eq!(e.db().query_one("SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed' AND request->>'head_sha'=$1",&[&SHA2]).unwrap().get::<_,i64>(0),count);
+        }
+        e.reopen_github_server(config);
+    }
     let mut barrier = e.db();
     // Pause the unresolved read inside its snapshot. The receipt query
     // following it must not see a commit that this read cannot see.
@@ -4951,8 +5023,19 @@ fn p07_r15_judgment_and_reconciled_merge_use_one_snapshot() {
     assert_eq!(restored.1["outcome"], "merged", "{restored:?}");
     assert_eq!(during.1["outcome"], "not_accepted");
     assert!(during.1["merged_sha"].is_null() && !receipt(&during.1) && blocked);
-    assert_eq!(after.1["outcome"], "accepted", "{after:?}");
+    assert_eq!(
+        after.1["outcome"],
+        if departure {
+            "not_accepted"
+        } else {
+            "accepted"
+        },
+        "{after:?}"
+    );
     assert!(receipt(&after.1));
+    if departure {
+        println!("P07 R16-2 wrong_pr_ref=ignored departure=1 return=A merged=true accepted=false");
+    }
 }
 
 #[test]
@@ -5134,4 +5217,330 @@ fn p07_r15_approved_overflow_cannot_consume_revocation_notice() {
         }
     }
     r11_check_decision_counts(&e, 2);
+}
+
+// Exercise the last review with real supervisor checkpoints. Keep the
+// fourth takeover open so each case can place the stop on either side.
+const R16_LAST: &str = "5555555555555555555555555555555555555555";
+
+fn r16_checkpoint(e: &Env, digest: &str, n: u64, sha: &str, end: bool) -> (u16, serde_json::Value) {
+    let seq = 2 * n + 1 + u64::from(end);
+    let d = format!("D-t-r16-{n}");
+    let raw = checkpoint(
+        seq,
+        n,
+        digest,
+        json!({"role":"guardrail","assignment_id":"G1",
+        "phase":if end {"after_run"} else {"takeover"},"session_id":format!("r16-{n}"),
+        "delivery_id":d,"target_sha":sha}),
+    );
+    if !end {
+        ensure_delivery(e, raw.as_bytes());
+        e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ($1,1,'[]','accepted')",&[&d]).unwrap();
+    }
+    e.post(
+        "sup-gr-a",
+        GUARD_CP,
+        &json!({"seq":seq,"checkpoint_json":raw}),
+    )
+}
+
+fn r16_fourth(e: &Env, dependent: bool) -> String {
+    let digest = if dependent {
+        let spec = ready_sprint(e, 4);
+        for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+            assert_eq!(assign(e, role, id, 0, "01-01", SHA1, json!(null)).0, 201);
+        }
+        assert_eq!(
+            e.post("assigner", REVIEW, &r10_event("first", "submit", SHA1, 0))
+                .0,
+            201
+        );
+        spec["digest"].as_str().unwrap().to_owned()
+    } else {
+        two_task_review(e, 4)
+    };
+    for (index, sha) in [SHA1, SHA2, SHA3, R16_LAST].into_iter().enumerate() {
+        let n = index as u64;
+        if n > 0 {
+            r11_develop(e, n, sha);
+            assert_eq!(
+                assign(
+                    e,
+                    "guardrail",
+                    "G1",
+                    n,
+                    "01-01",
+                    sha,
+                    json!({"assignment_id":"G1","generation":n-1})
+                )
+                .0,
+                201
+            );
+            assert_eq!(
+                e.post(
+                    "assigner",
+                    REVIEW,
+                    &r10_event(&format!("submit-{n}"), "submit", sha, n)
+                )
+                .0,
+                201
+            );
+        }
+        let take = r16_checkpoint(e, &digest, n, sha, false);
+        assert_eq!(take.0, 201, "{take:?}");
+        if n < 3 {
+            assert_eq!(
+                r10_verdict(e, &format!("no-{n}"), sha, n, true)["phase"],
+                "Correction"
+            );
+            assert_eq!(r16_checkpoint(e, &digest, n, sha, true).0, 201);
+        }
+    }
+    digest
+}
+
+fn r16_next(e: &Env, guard: bool, vacant: bool) -> (u16, serde_json::Value) {
+    let (role, id, old) = if guard {
+        ("guardrail", "G2", "G1")
+    } else {
+        ("development", "D2", "D1")
+    };
+    assign(
+        e,
+        role,
+        id,
+        0,
+        "01-02",
+        SHA2,
+        if vacant {
+            json!(null)
+        } else {
+            json!({"assignment_id":old,"generation":3})
+        },
+    )
+}
+
+fn r16_finish_handoff(e: &mut Env, digest: &str, dev_gen: u64) {
+    assert_eq!(
+        assign(
+            e,
+            "development",
+            "D2",
+            0,
+            "01-02",
+            SHA2,
+            json!({"assignment_id":"D1","generation":dev_gen})
+        )
+        .0,
+        201
+    );
+    let mut submit = r10_event("second", "submit", SHA2, 0);
+    submit["assignment_id"] = json!("G2");
+    submit["task_id"] = json!("01-02");
+    submit["pull_request"] = json!(8);
+    assert_eq!(e.post("assigner", REVIEW, &submit).0, 201);
+    e.reopen_server(None);
+    let take = r13_takeover(e, digest, 9, "G2", SHA2, "takeover");
+    assert_eq!(take.0, 201, "{take:?}");
+    assert_eq!(r13_takeover(e, digest, 10, "G2", SHA2, "after_run").0, 201);
+}
+
+#[test]
+fn p07_r16_generation_order_is_local_to_pinned_handoff() {
+    for mismatch in [false, true] {
+        let Some(mut e) = start() else { return };
+        let digest = r16_fourth(&e, false);
+        assert_eq!(
+            r10_verdict(&e, "last", R16_LAST, 3, true)["phase"],
+            "Blocked"
+        );
+        assert_eq!(r16_checkpoint(&e, &digest, 3, R16_LAST, true).0, 201);
+        let stale = checkpoint(
+            9,
+            2,
+            &digest,
+            json!({"role":"guardrail","assignment_id":"G1",
+            "phase":"takeover","session_id":"old-session","delivery_id":"D-t-r16-2","target_sha":SHA3}),
+        );
+        assert_eq!(
+            e.post(
+                "sup-gr-a",
+                GUARD_CP,
+                &json!({"seq":9,"checkpoint_json":stale})
+            )
+            .0,
+            409
+        );
+        assert_eq!(r16_next(&e, true, false).0, 201);
+        if mismatch {
+            e.db().batch_execute("ALTER TABLE history DISABLE TRIGGER history_append_only;
+                UPDATE history SET subject=subject || jsonb_build_object('checkpoint_sha256',repeat('0',64)) WHERE action='guardrail.handoff';
+                ALTER TABLE history ENABLE TRIGGER history_append_only;").unwrap();
+            assert_eq!(r13_takeover(&e, &digest, 9, "G2", SHA2, "takeover").0, 409);
+        } else {
+            r16_finish_handoff(&mut e, &digest, 3);
+        }
+    }
+    println!("P07 R16-1 G1/3=8 G2/0=9,10 stale=409 mismatched_pin=409");
+}
+
+#[test]
+fn p07_r16_accepted_prerequisite_cannot_survive_stop() {
+    let Some(mut e) = start() else { return };
+    let digest = r16_fourth(&e, true);
+    assert_eq!(
+        r10_verdict(&e, "passed", R16_LAST, 3, false)["phase"],
+        "Approved"
+    );
+    r11_evidence(&e, R16_LAST, "passed");
+    let first = judge(&e, "first-pass", "01-01");
+    assert_eq!(first.1["outcome"], "accepted", "{first:?}");
+    assert_eq!(
+        r10_verdict(&e, "withdraw", R16_LAST, 3, true)["phase"],
+        "Blocked"
+    );
+    assert_eq!(r16_checkpoint(&e, &digest, 3, R16_LAST, true).0, 201);
+    e.reopen_server(None);
+    let before = [r16_next(&e, false, false), r16_next(&e, true, false)];
+    assert_eq!(judge(&e, "stopped", "01-01").1["outcome"], "not_accepted");
+    for got in [
+        before[0].clone(),
+        before[1].clone(),
+        r16_next(&e, false, false),
+        r16_next(&e, true, false),
+    ] {
+        assert!(
+            got.0 == 409 && got.1.to_string().contains("PREREQUISITE_UNMET"),
+            "{got:?}"
+        );
+    }
+    assert_eq!(
+        e.db()
+            .query_one(
+                "SELECT array_agg(outcome ORDER BY event_seq) FROM judgments WHERE task_id='01-01'",
+                &[]
+            )
+            .unwrap()
+            .get::<_, Vec<String>>(0),
+        ["accepted", "not_accepted"]
+    );
+    println!("P07 R16-3 historical=accepted latest=not_accepted before_after=409x4");
+}
+
+#[test]
+fn p07_r16_terminal_revocation_allows_only_closed_independent_handoff() {
+    for (timeout, dependent) in [(true, false), (false, false), (true, true)] {
+        let Some(mut e) = start() else { return };
+        let digest = r16_fourth(&e, dependent);
+        assert_eq!(r16_checkpoint(&e, &digest, 3, R16_LAST, true).0, 201);
+        let (action, sha) = if timeout {
+            age_all_reviews(&e);
+            ("timeout", R16_LAST)
+        } else {
+            r11_develop(&e, 4, SHA1);
+            ("invalidate", SHA1)
+        };
+        let got = e.post("assigner", REVIEW, &r10_event("stop", action, sha, 3));
+        assert_eq!(got.1["phase"], "Blocked", "{got:?}");
+        assert!(got.1["decision_event_id"].is_string());
+        e.reopen_server(None);
+        let observe = |n: i32, outcome: &str| {
+            e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ('D-t-r16-3',$1,'[]',$2)",&[&n,&outcome]).unwrap();
+        };
+        observe(2, "unknown");
+        assert_eq!(r16_next(&e, true, true).0, 409);
+        observe(3, "accepted");
+        let next = r16_next(&e, true, true);
+        if dependent {
+            assert!(
+                next.0 == 409 && next.1.to_string().contains("PREREQUISITE_UNMET"),
+                "{next:?}"
+            );
+        } else {
+            assert_eq!(next.0, 201, "{next:?}");
+            assert_eq!(r16_next(&e, true, true).0, 200);
+            r16_finish_handoff(&mut e, &digest, if timeout { 3 } else { 4 });
+        }
+        println!(
+            "P07 R16-4 action={action} unknown=409 dependent={dependent} next={}",
+            next.0
+        );
+    }
+}
+
+fn r16_queue(e: &Env, id: &str, generation: u64, sha: &str) -> (u16, serde_json::Value) {
+    e.post(
+        "gr-a",
+        "/v0/agent/repro-requests",
+        &json!({"request_id":id,"repo_id":"repo-a",
+    "assignment_id":"G1","generation":generation,"target_sha":sha,"bundle_digest":"a".repeat(64),
+    "command":["fixture"],"expected":"fixture"}),
+    )
+}
+fn r16_no_runs(e: &Env, id: &str, generation: u64, sha: &str) {
+    let tmp = tempfile::tempdir().unwrap();
+    let runner = ieo_supervisor::repro::Runner::new(
+        tmp.path(),
+        tmp.path(),
+        tmp.path(),
+        format!("sha256:{}", "1".repeat(64)),
+    )
+    .unwrap();
+    ieo_coord::repro::tick(&mut e.db(), "repo-a", &runner).unwrap();
+    assert_eq!(
+        r16_queue(e, id, generation, sha).1["state"],
+        "rejected_stale_generation"
+    );
+    assert_eq!(
+        e.db()
+            .query_one(
+                "SELECT count(*) FROM repro_requests WHERE run_key IS NOT NULL",
+                &[]
+            )
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+}
+fn r16_verify_push(e: &Env, old: &str, sha: &str, lost: bool) {
+    let late = e.post(
+        "gr-a",
+        "/v0/agent/reports",
+        &r10_claim("late-old", "G1", 0, old, 1, true),
+    );
+    let got = r16_queue(e, "after-push", 0, old);
+    assert_eq!(got.0, 409, "{got:?}");
+    assert_eq!(late.1["disposition"], "preserved_late");
+    r16_no_runs(e, "before-push", 0, old);
+    assert_eq!(e.db().query_one("SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed' AND request->>'head_sha'=$1 AND response->>'unauthorized_head_change'='false'",&[&sha]).unwrap().get::<_,i64>(0),1);
+    println!("P07 R16-5 lost={lost} prior=409 report=preserved_late runs=0 violation=false");
+}
+
+#[test]
+fn p07_r16_stop_fences_reproduction_before_and_after_branch_change() {
+    let Some(mut e) = start() else { return };
+    let digest = r16_fourth(&e, false);
+    assert_eq!(r16_queue(&e, "before-stop", 3, R16_LAST).0, 202);
+    assert_eq!(
+        r10_verdict(&e, "last", R16_LAST, 3, true)["phase"],
+        "Blocked"
+    );
+    e.reopen_server(None);
+    let first = r16_queue(&e, "after-stop", 3, R16_LAST);
+    assert_eq!(
+        evidence(
+            &e,
+            "movement",
+            "branch_head",
+            json!({"sha":SHA2,"ref":"refs/heads/p07","source_ref":"fixture"})
+        )
+        .0,
+        201
+    );
+    let after = r16_queue(&e, "after-move", 3, R16_LAST);
+    assert_eq!((first.0, after.0), (409, 409));
+    r16_no_runs(&e, "before-stop", 3, R16_LAST);
+    assert_eq!(r16_checkpoint(&e, &digest, 3, R16_LAST, true).0, 201);
+    println!("P07 R16-6 stopped=409 moved=409 runs=0 receipt=preserved end=201");
 }

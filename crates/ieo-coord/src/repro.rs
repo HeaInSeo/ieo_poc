@@ -39,7 +39,12 @@ pub(crate) fn current(
          WHERE h.repo_id=$1 AND h.role='guardrail' AND a.repo_id=$1 AND a.role='guardrail'
            AND a.assignment_id=$2::jsonb->>'assignment_id' AND a.generation::text=$2::jsonb->>'generation'
            AND a.target_sha=$2::jsonb->>'target_sha'
-           AND NOT review_head_departed(a.repo_id,a.sprint_id,a.task_id))",
+           AND NOT review_head_departed(a.repo_id,a.sprint_id,a.task_id)
+           AND NOT coalesce((
+             SELECT r.response->>'phase'='Blocked' FROM review_transitions r
+             WHERE (r.repo_id,r.sprint_id,r.task_id)=(a.repo_id,a.sprint_id,a.task_id)
+               AND r.response->>'outcome'<>'preserved_late'
+             ORDER BY r.seq DESC LIMIT 1), false))",
         &[&repo, &body],
     )?.get(0))
 }
