@@ -12,6 +12,9 @@ fn apply(state: &mut ReviewLifecycle, event: &Value, can_replace: bool) -> Resul
     let sha = event["head_sha"].as_str().unwrap_or_default();
     let round = state.review_round();
     match event["action"].as_str() {
+        // Internal journal entry from issue_assignment only. No client action
+        // can set or clear the per-round fence.
+        Some("development_changed") if state.note_development_head(sha) => Ok(()),
         Some("open") if state.phase() == ReviewPhase::Development => Ok(()),
         Some("submit") => state.submit(sha, round + 1),
         Some("head_changed") => state.observe_head_change(sha, round + 1),
@@ -74,6 +77,39 @@ pub(crate) fn load(
         }
     }
     Ok(Some(state))
+}
+
+/// Under the development scope lock, journal the first departure from the
+/// candidate atomically with issuance. Comparing only the final SHA loses
+/// A -> B -> A. Explicit invalidation still owns revocation and reassignment.
+pub(crate) fn observe_development(
+    tx: &mut Transaction,
+    issuer: &str,
+    assignment: &Value,
+) -> Result<(), crate::api::Resp> {
+    let repo = str_field(assignment, "repo_id", 256)?;
+    let sprint = str_field(assignment, "sprint_id", 256)?;
+    let task = str_field(assignment, "task_id", 32)?;
+    let head = str_field(assignment, "target_sha", 64)?;
+    let Some(mut state) = load(tx, repo, sprint, task)? else {
+        return Ok(());
+    };
+    if !state.note_development_head(head) {
+        return Ok(());
+    }
+    let request = json!({
+        "action":"development_changed", "head_sha":head,
+        "pull_request":pull_request(tx,repo,sprint,task)?,
+        "assignment_id":assignment["assignment_id"], "generation":assignment["generation"]
+    });
+    let response = json!({"outcome":"recorded", "phase":format!("{:?}",state.phase()),
+        "unauthorized_head_change":true, "approved_head":null});
+    tx.execute(
+        "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response)
+         VALUES ($1,$2,$3,'observed-' || gen_random_uuid()::text,$4,$5,$6)",
+        &[&repo,&sprint,&task,&issuer,&request,&response],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn record(tx: &mut Transaction, who: &Caller, body: &[u8]) -> R {
@@ -338,13 +374,6 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
             "the task is already bound to another pull request",
         ));
     }
-    if action == "replace" && replacement_used(tx, repo, pull_request)? {
-        return Err(problem(
-            409,
-            "REVIEW_REPLACEMENT_EXHAUSTED",
-            "the replacement for this pull request was already issued",
-        ));
-    }
     if matches!(action, "submit" | "head_changed" | "reassign")
         && crate::github_write::has_unresolved(tx, repo, pull_request)?
     {
@@ -436,6 +465,17 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         }
     }
     let mut state = load(tx, repo, sprint, task)?.unwrap_or_default();
+    let prior_phase = state.phase();
+    if matches!(action, "head_changed" | "reassign")
+        && active_assignment(tx, repo, sprint, task)?
+            .is_some_and(|(id, prior)| id == assignment && prior == generation)
+    {
+        return Err(problem(
+            409,
+            "REVIEW_ASSIGNMENT_MISMATCH",
+            "a changed candidate requires a fresh review assignment",
+        ));
+    }
     if action == "invalidate"
         && !active_assignment(tx, repo, sprint, task)?
             .is_some_and(|(id, prior)| id == assignment && prior == generation)
@@ -448,10 +488,26 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     }
     let current = current
         && (!verdict
-            || (active_assignment(tx, repo, sprint, task)?.is_some_and(
-                |(id, prior_generation)| id == assignment && prior_generation == generation,
-            ) && crate::api::development_head(tx, repo, sprint, task)?
-                .is_some_and(|row| row.get::<_, &str>(0) == head)));
+            || (!state.head_departed()
+                && active_assignment(tx, repo, sprint, task)?.is_some_and(
+                    |(id, prior_generation)| id == assignment && prior_generation == generation,
+                )
+                && crate::api::development_head(tx, repo, sprint, task)?
+                    .is_some_and(|row| row.get::<_, &str>(0) == head)));
+    // Event-local validation also applies to preserved late reports. A
+    // transition that changes authority must additionally be the winner
+    // across event IDs, exactly as for judgment and merge.
+    if current
+        && let Some((id, revision)) = report_ref
+        && !current_claim(tx, repo, sprint, task)?
+            .is_some_and(|r| r.get::<_, &str>(2) == id && r.get::<_, i64>(3) == revision)
+    {
+        return Err(problem(
+            409,
+            "REVIEW_REPORT_MISMATCH",
+            "review verdict has been superseded",
+        ));
+    }
     let mut replacement_candidate = false;
     let mut timeout_activity = None;
     if action == "timeout" {
@@ -568,8 +624,9 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
             "DELETE FROM assignment_heads h USING assignments a
              WHERE h.repo_id=$1 AND h.role='guardrail' AND a.assignment_id=h.assignment_id
                AND a.generation=h.generation AND a.sprint_id=$2 AND a.task_id=$3
-               AND a.target_sha<>$4 RETURNING h.assignment_id,h.generation",
-            &[&repo, &sprint, &task, &head],
+               AND (a.target_sha<>$4 OR (h.assignment_id=$5 AND h.generation=$6))
+               RETURNING h.assignment_id,h.generation",
+            &[&repo, &sprint, &task, &head, &assignment, &generation],
         )?;
         if let Some(old) = removed {
             response["revoked_assignment"] =
@@ -582,18 +639,14 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     // The independent review cap may bind before the sprint assignment
     // ceiling. Do not wait for a fifth issuance (or a G5 request) to notify.
     if state.phase() == ReviewPhase::Blocked
-        && result.is_ok()
-        && (action == "timeout" || (action == "reject" && state.exhausted_review_limit().is_some()))
+        && prior_phase != ReviewPhase::Blocked
+        && response["outcome"] != "preserved_late"
+        && (action == "timeout" || state.exhausted_review_limit().is_some())
     {
         let decision = crate::api::review_stop_decision(tx, &request)?;
-        for key in ["decision_event_id", "next_owner", "resume_condition"] {
-            let field = if key == "decision_event_id" {
-                "event_id"
-            } else {
-                key
-            };
-            response[key] = decision[field].clone();
-        }
+        response["decision_event_id"] = decision["event_id"].clone();
+        response["next_owner"] = decision["next_owner"].clone();
+        response["resume_condition"] = decision["resume_condition"].clone();
     }
     if response["outcome"] == "preserved_late"
         && let Some((report, revision)) = report_ref
@@ -649,6 +702,44 @@ pub(crate) fn check_assignment(
     head: &str,
     assignment: &str,
 ) -> Result<(), crate::api::Resp> {
+    let review = load(tx, repo, sprint, task)?;
+    // A competing task can spend the same PR's allowance even while this
+    // task waits without an owner. Check before considering a task switch.
+    if review
+        .as_ref()
+        .is_some_and(|s| s.phase() == ReviewPhase::TimedOut)
+        && let Some(pr) = pull_request(tx, repo, sprint, task)?
+        && replacement_used(tx, repo, pr)?
+    {
+        return Err(problem(
+            409,
+            "REVIEW_REPLACEMENT_EXHAUSTED",
+            "the replacement for this pull request was already issued",
+        ));
+    }
+    // Match the final delivery fence: authority row, evidence, checkpoint.
+    // Never wait for the row while holding the checkpoint lock.
+    let owner = tx.query_opt(
+        "SELECT a.sprint_id,a.task_id FROM assignment_heads h
+         JOIN assignments a USING(assignment_id,generation)
+         WHERE h.repo_id=$1 AND h.role='guardrail' FOR UPDATE OF h",
+        &[&repo],
+    )?;
+    if let Some(owner) = owner {
+        let other = (owner.get::<_, &str>(0), owner.get::<_, &str>(1));
+        if other != (sprint, task)
+            && load(tx, repo, other.0, other.1)?.is_some_and(|s| s.phase() == ReviewPhase::Pending)
+        {
+            return Err(crate::api::one(
+                409,
+                "OWNERSHIP_CONFLICT",
+                "task_id",
+                "another task still owns a pending review",
+                "finish or explicitly fence the pending review before switching tasks",
+            ));
+        }
+    }
+    lock(tx, &format!("delivery-evidence:{repo}"))?;
     // The supervisor checks the persisted checkpoint even before open or
     // submit. Reject an incompatible identity before it displaces the owner.
     lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
@@ -663,7 +754,7 @@ pub(crate) fn check_assignment(
             "use the next authorized generation of the same assignment or reconcile the checkpoint",
         ));
     }
-    let Some(mut state) = load(tx, repo, sprint, task)? else {
+    let Some(mut state) = review else {
         return Ok(());
     };
     let phase = state.phase();

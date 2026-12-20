@@ -49,6 +49,9 @@ pub struct ReviewLifecycle {
     reviews: u8,
     corrections: u8,
     unauthorized_head_change: bool,
+    // Per-review fence. Unlike the permanent violation, this is cleared by
+    // a fresh review, never by an assignment returning to the original SHA.
+    head_departed: bool,
     expired: bool,
     invalidated_for: Option<String>,
 }
@@ -62,6 +65,7 @@ impl Default for ReviewLifecycle {
             reviews: 0,
             corrections: 0,
             unauthorized_head_change: false,
+            head_departed: false,
             expired: false,
             invalidated_for: None,
         }
@@ -85,12 +89,31 @@ impl ReviewLifecycle {
 
     pub(crate) fn review_delivery_allowed(&self, head: &str, generation: u64) -> bool {
         self.phase == ReviewPhase::Pending
+            && !self.head_departed
             && self.candidate.as_deref() == Some(head)
             && self.generation == Some(generation)
     }
 
     pub fn unauthorized_head_change(&self) -> bool {
         self.unauthorized_head_change
+    }
+
+    pub(crate) fn head_departed(&self) -> bool {
+        self.head_departed
+    }
+
+    pub(crate) fn note_development_head(&mut self, head: &str) -> bool {
+        if !matches!(
+            self.phase,
+            ReviewPhase::Pending | ReviewPhase::Approved | ReviewPhase::TimedOut
+        ) || self.candidate.as_deref() == Some(head)
+            || self.head_departed
+        {
+            return false;
+        }
+        self.head_departed = true;
+        self.unauthorized_head_change = true;
+        true
     }
 
     pub fn submit(&mut self, head: &str, generation: u64) -> Result<(), ReviewError> {
@@ -116,7 +139,8 @@ impl ReviewLifecycle {
         {
             return Err(ReviewError::WrongPhase);
         }
-        if self.candidate.as_deref() == Some(head) || self.invalidated_for.as_deref() == Some(head)
+        if (self.candidate.as_deref() == Some(head) && !self.head_departed)
+            || self.invalidated_for.as_deref() == Some(head)
         {
             return Err(ReviewError::WrongCandidate);
         }
@@ -137,7 +161,7 @@ impl ReviewLifecycle {
         if self.phase != ReviewPhase::Blocked || !self.unauthorized_head_change {
             return Err(ReviewError::WrongPhase);
         }
-        if self.candidate.as_deref() == Some(head) {
+        if self.candidate.as_deref() == Some(head) && !self.head_departed {
             return Err(ReviewError::WrongCandidate);
         }
         self.start_review(head, generation)
@@ -149,6 +173,10 @@ impl ReviewLifecycle {
 
     pub(crate) fn exhausted_review_limit(&self) -> Option<u8> {
         (self.reviews >= Self::REVIEW_LIMIT).then_some(Self::REVIEW_LIMIT)
+    }
+
+    pub(crate) fn invalidated(&self) -> bool {
+        self.invalidated_for.is_some()
     }
 
     pub(crate) fn timeout_blocks_replacement(&self) -> bool {
@@ -172,7 +200,7 @@ impl ReviewLifecycle {
     }
 
     pub(crate) fn replace_expired(&mut self, head: &str, round: u64) -> Result<(), ReviewError> {
-        if self.phase != ReviewPhase::TimedOut {
+        if self.phase != ReviewPhase::TimedOut || self.head_departed {
             return Err(ReviewError::WrongPhase);
         }
         if self.candidate.as_deref() != Some(head) {
@@ -193,7 +221,13 @@ impl ReviewLifecycle {
         if self.candidate.as_deref() != Some(head) {
             return Err(ReviewError::WrongCandidate);
         }
-        if self.phase != ReviewPhase::Pending {
+        // A newer rejection can withdraw an approval of this same round.
+        // Correction and Blocked are terminal for this verdict, so a second
+        // event key cannot debit another correction.
+        if self.head_departed
+            || (self.phase != ReviewPhase::Pending
+                && !(self.phase == ReviewPhase::Approved && verdict == ReviewVerdict::Reject))
+        {
             return Err(ReviewError::WrongPhase);
         }
         self.phase = match verdict {
@@ -221,7 +255,10 @@ impl ReviewLifecycle {
         activity: ReviewActivity,
         replacement_already_used: bool,
     ) -> Option<ReviewTimeout> {
-        if self.phase != ReviewPhase::Pending || warning_seconds >= limit_seconds {
+        if self.phase != ReviewPhase::Pending
+            || self.head_departed
+            || warning_seconds >= limit_seconds
+        {
             return None;
         }
         Some(if elapsed_seconds >= limit_seconds {
@@ -255,6 +292,7 @@ impl ReviewLifecycle {
             return Err(ReviewError::InvalidGeneration);
         }
         self.reviews += 1;
+        self.head_departed = false;
         self.invalidated_for = None;
         self.expired = false;
         self.candidate = Some(head.to_owned());

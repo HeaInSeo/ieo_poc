@@ -3028,3 +3028,559 @@ fn p07_timeout_serializes_delivery_result_and_activity() {
         println!("P07 D2_not_called={order} activity=InProgress timeout=1 revoked=1 replay=200");
     }
 }
+
+// R11 uses the same PR-bound HTTP fixture for both report order and observed head history.
+fn r11_fixture() -> Option<(
+    Env,
+    ieo_coord::github_write::Config,
+    tempfile::TempDir,
+    tiny_http::Server,
+)> {
+    base_config()?;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("fixture");
+    std::fs::write(&file, "fixture").unwrap();
+    let receiver = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let config = ieo_coord::github_write::Config::loopback(
+        receiver.server_addr().to_ip().unwrap().port(),
+        json!({"repo-a":{"repository":"example/fixture","push_token_file":file,
+        "merge_token_file":file,"required_checks":["fixture/check"]}}),
+        dir.path().to_path_buf(),
+    );
+    let e = start_with_github(Some(config.clone())).unwrap();
+    ready_sprint(&e, 4);
+    r11_develop(&e, 0, SHA1);
+    assert_eq!(
+        assign(&e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
+        201
+    );
+    assert_eq!(
+        e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0))
+            .0,
+        201
+    );
+    r11_evidence(&e, SHA1, "original");
+    Some((e, config, dir, receiver))
+}
+
+fn r11_develop(e: &Env, generation: u64, sha: &str) {
+    let prev = if generation == 0 {
+        json!(null)
+    } else {
+        json!({"assignment_id":"D1","generation":generation-1})
+    };
+    let got = e.post(
+        "assigner",
+        "/v0/coordinator/assignments",
+        &json!({
+        "repo_id":"repo-a","role":"development","assignment_id":"D1","generation":generation,
+        "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":sha,
+        "expected_current":prev,"branch_ref":"refs/heads/p07"}),
+    );
+    assert_eq!(got.0, 201, "{got:?}");
+}
+
+fn r11_evidence(e: &Env, sha: &str, tag: &str) {
+    full_evidence(e, sha, tag);
+    for (kind, body) in [
+        (
+            "ci_run",
+            json!({"sha":sha,"source_ref":"fixture/check","conclusion":"success","pull_request":7}),
+        ),
+        (
+            "merge",
+            json!({"head_sha":sha,"merged_sha":MERGE,"source_ref":"pull/merge","pull_request":7}),
+        ),
+    ] {
+        assert_eq!(evidence(e, &format!("{tag}-pr-{kind}"), kind, body).0, 201);
+    }
+}
+
+fn r11_denied(e: &Env, key: &str, merge: bool, generation: u64) {
+    let (actor, path, sha, reason) = if merge {
+        ("judge", "merge", SHA1, "GITHUB_MERGE_DENIED")
+    } else {
+        ("dev-a", "push", SHA2, "GITHUB_PUSH_DENIED")
+    };
+    let result = e.post_k(
+        actor,
+        &format!("/v0/coordinator/github/{path}"),
+        key,
+        &json!({
+        "repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","head_sha":sha,
+        "pull_request":7,"assignment_id":"D1","generation":generation}),
+    );
+    assert_eq!(
+        (result.0, code(&result.1)),
+        (409, reason.to_owned()),
+        "{result:?}"
+    );
+    assert_eq!(
+        e.db()
+            .query_one("SELECT count(*) FROM github_write_intents", &[])
+            .unwrap()
+            .get::<_, i64>(0),
+        0
+    );
+}
+
+#[test]
+fn p07_r11_different_events_cannot_reopen_a_stale_verdict() {
+    for reject in [true, false] {
+        let Some((mut e, config, _dir, receiver)) = r11_fixture() else {
+            return;
+        };
+        let first = r10_claim("R", "G1", 0, SHA1, 1, reject);
+        let mut newer = r10_claim("S", "G1", 0, SHA1, 1, !reject);
+        if reject {
+            newer["body"]["verdict"] = json!("needs_confirmation");
+        }
+        for r in [first, newer] {
+            let reply = e.post("gr-a", "/v0/agent/reports", &r);
+            assert_eq!(reply.0, 202, "{reply:?}");
+        }
+        let mut old = r10_event("stale", if reject { "reject" } else { "approve" }, SHA1, 0);
+        old["report_id"] = json!("R");
+        old["report_revision"] = json!(1);
+        for restart in [false, true] {
+            if restart {
+                e.reopen_github_server(config.clone());
+            }
+            let got = e.post("assigner", REVIEW, &old);
+            assert_eq!(
+                (got.0, code(&got.1)),
+                (409, "REVIEW_REPORT_MISMATCH".into()),
+                "{got:?}"
+            );
+            r11_denied(&e, &format!("r11-stale-{restart}"), !reject, 0);
+        }
+        assert!(receiver.try_recv().unwrap().is_none());
+        println!("P07 R11-1 stale_reject={reject} blocked=409x2 writes=0");
+    }
+}
+
+#[test]
+fn p07_r11_development_returns_to_reviewed_sha() {
+    for approved in [false, true] {
+        let Some((mut e, config, _dir, receiver)) = r11_fixture() else {
+            return;
+        };
+        if approved {
+            r10_verdict(&e, "approve-a", SHA1, 0, false);
+            assert_eq!(judge(&e, "before-return", "01-01").1["outcome"], "accepted");
+        }
+        r11_develop(&e, 1, SHA2);
+        e.reopen_github_server(config.clone());
+        r11_develop(&e, 2, SHA1);
+        e.reopen_github_server(config.clone());
+        if !approved {
+            let late = r10_verdict(&e, "late-a", SHA1, 0, false);
+            assert_eq!(late["outcome"], "preserved_late", "{late}");
+            assert_eq!(late["unauthorized_head_change"], true);
+        }
+        assert_eq!(
+            judge(&e, "after-return", "01-01").1["outcome"],
+            "not_accepted"
+        );
+        r11_denied(&e, "r11-returned", true, 2);
+        assert!(receiver.try_recv().unwrap().is_none());
+        let stale = e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("reuse-old", "head_changed", SHA1, 0),
+        );
+        assert_eq!(stale.0, 409, "{stale:?}");
+        let blocked = e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("invalidate-return", "invalidate", SHA1, 0),
+        );
+        assert_eq!(blocked.0, 201, "{blocked:?}");
+        assert_eq!(blocked.1["unauthorized_head_change"], true);
+        assert_eq!(blocked.1["revoked_assignment"]["assignment_id"], "G1");
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        let fresh = e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("reassign-return", "reassign", SHA1, 1),
+        );
+        assert_eq!(fresh.1["phase"], "Pending", "{fresh:?}");
+        assert_eq!(
+            r10_verdict(&e, "new-a", SHA1, 1, false)["approved_head"],
+            json!(null)
+        );
+        r11_denied(&e, "r11-violation-remains", true, 2);
+        let row = e
+            .db()
+            .query_one(
+                "SELECT count(*) FROM history WHERE action='assignment.issued'
+           AND subject->>'assignment_id'='D1' AND subject->>'target_sha'=$1",
+                &[&SHA2],
+            )
+            .unwrap();
+        assert_eq!(row.get::<_, i64>(0), 1);
+        println!("P07 R11-2 approved={approved} A-B-A stored=1 merge=409 writes=0 revoked=G1");
+    }
+    let Some(mut e) = start() else { return };
+    r10_start(&e, 3);
+    r11_develop(&e, 1, SHA1);
+    e.reopen_server(None);
+    assert_eq!(
+        r10_verdict(&e, "same-head", SHA1, 0, false)["approved_head"],
+        SHA1
+    );
+}
+
+#[test]
+fn p07_r11_new_task_cannot_strand_pending_review() {
+    let Some(mut e) = start() else { return };
+    let mut s = spec("repo-a", 5, 3);
+    s["tasks"][1]["prerequisites"] = json!([]);
+    s["digest"] = json!(ieo_spec::spec_digest(&s));
+    assert_eq!(
+        e.post_k("alice", "/v0/sprints?mode=executable", "r11-register", &s)
+            .0,
+        201
+    );
+    assert_eq!(
+        e.post(
+            "bob",
+            "/v0/sprints/POC-01/revisions/5/semantic-review",
+            &json!({"decision":"passed","reason":"fixture","digest":s["digest"]})
+        )
+        .0,
+        201
+    );
+    for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+        assert_eq!(assign(&e, role, id, 0, "01-01", SHA1, json!(null)).0, 201);
+    }
+    assert_eq!(
+        e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0))
+            .0,
+        201
+    );
+    let before = e.counts();
+    let denied = assign(
+        &e,
+        "guardrail",
+        "G2",
+        0,
+        "01-02",
+        SHA2,
+        json!({"assignment_id":"G1","generation":0}),
+    );
+    assert_eq!(denied.0, 409, "{denied:?}");
+    assert_eq!(before, e.counts());
+    e.reopen_server(None);
+    age_all_reviews(&e);
+    let expire = e.post("assigner", REVIEW, &r10_event("expire", "timeout", SHA1, 0));
+    assert_eq!(expire.1["replacement_candidate"], true, "{expire:?}");
+    assert_eq!(
+        assign(&e, "guardrail", "G2", 0, "01-02", SHA2, json!(null)).0,
+        201
+    );
+    println!("P07 R11-3 other_task=409 prior_timeout=201 after_revocation=201");
+}
+
+#[test]
+fn p07_r11_latest_rejection_overrides_approval_once() {
+    let Some((mut e, config, _dir, receiver)) = r11_fixture() else {
+        return;
+    };
+    r10_verdict(&e, "original", SHA1, 0, false);
+    let submit = |e: &Env, rev| {
+        let r = r10_claim("claim-original", "G1", 0, SHA1, rev, rev == 3);
+        assert_eq!(e.post("gr-a", "/v0/agent/reports", &r).0, 202);
+    };
+    submit(&e, 3);
+    let mut reject = r10_event("revoke", "reject", SHA1, 0);
+    reject["report_id"] = json!("claim-original");
+    reject["report_revision"] = json!(3);
+    let result = e.post("assigner", REVIEW, &reject);
+    assert_eq!(result.1["phase"], "Correction", "{result:?}");
+    assert_eq!(result.1["approved_head"], json!(null));
+    e.reopen_github_server(config);
+    submit(&e, 2);
+    assert_eq!(e.post("assigner", REVIEW, &reject), (200, result.1));
+    reject["event_id"] = json!("same-rejection");
+    assert_eq!(e.post("assigner", REVIEW, &reject).0, 409);
+    r11_denied(&e, "r11-rejected", true, 0);
+    assert!(receiver.try_recv().unwrap().is_none());
+    r11_develop(&e, 1, SHA2);
+    assert_eq!(
+        assign(
+            &e,
+            "guardrail",
+            "G1",
+            1,
+            "01-01",
+            SHA2,
+            json!({"assignment_id":"G1","generation":0})
+        )
+        .0,
+        201
+    );
+    assert_eq!(
+        e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("corrected", "submit", SHA2, 1)
+        )
+        .0,
+        201
+    );
+    r11_evidence(&e, SHA2, "corrected");
+    assert_eq!(
+        r10_verdict(&e, "new", SHA2, 1, false)["approved_head"],
+        SHA2
+    );
+    assert_eq!(
+        judge(&e, "corrected-approval", "01-01").1["outcome"],
+        "accepted"
+    );
+    println!(
+        "P07 R11-4 approve-reject-correct replay=200 duplicate=409 merge_old=409 new=accepted"
+    );
+}
+
+fn r11_replacement(e: &Env, ceiling: u64, heads: &[&str]) {
+    r10_start(e, ceiling);
+    for n in 1..heads.len() {
+        let generation = n as u64;
+        r10_verdict(
+            e,
+            &format!("reject-{n}"),
+            heads[n - 1],
+            generation - 1,
+            true,
+        );
+        for (role, id) in [("development", "D1"), ("guardrail", "G1")] {
+            assert_eq!(
+                assign(
+                    e,
+                    role,
+                    id,
+                    generation,
+                    "01-01",
+                    heads[n],
+                    json!({"assignment_id":id,"generation":generation-1})
+                )
+                .0,
+                201
+            );
+        }
+        assert_eq!(
+            e.post(
+                "assigner",
+                REVIEW,
+                &r10_event(&format!("submit-{n}"), "submit", heads[n], generation)
+            )
+            .0,
+            201
+        );
+    }
+    let n = heads.len() as u64;
+    let head = heads.last().unwrap();
+    age_all_reviews(e);
+    assert_eq!(
+        e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("timeout", "timeout", head, n - 1)
+        )
+        .1["replacement_candidate"],
+        true
+    );
+    assert_eq!(
+        assign(e, "guardrail", "G1", n, "01-01", head, json!(null)).0,
+        201
+    );
+}
+
+#[test]
+fn p07_r11_fourth_invalidation_reports_review_exhaustion() {
+    let Some(mut e) = start() else { return };
+    r11_replacement(&e, 4, &[SHA1, SHA2, SHA3]);
+    let next = "4444444444444444444444444444444444444444";
+    r11_develop(&e, 3, next);
+    let invalidate = r10_event("last-change", "invalidate", next, 3);
+    let reply = e.post("assigner", REVIEW, &invalidate);
+    assert_eq!(reply.0, 201, "{reply:?}");
+    let id = reply.1["decision_event_id"]
+        .as_str()
+        .expect("exhaustion decision");
+    let notice = r10_decision(&e, id);
+    assert_eq!(notice["resume_condition"], reply.1["resume_condition"]);
+    for term in [SHA3, next] {
+        assert!(notice["evidence"].to_string().contains(term), "{notice}");
+    }
+    assert!(notice["resume_condition"].to_string().contains("별도 승인"));
+    e.reopen_server(None);
+    assert_eq!(e.post("assigner", REVIEW, &invalidate), (200, reply.1));
+    assert_eq!(
+        assign(&e, "guardrail", "G1", 4, "01-01", next, json!(null)).0,
+        409
+    );
+    r11_check_decision_counts(&e, 4);
+    println!("P07 R11-5 invalidated=4 issued=4 notice=1 outbox=1 fifth=409");
+}
+
+fn r11_check_decision_counts(e: &Env, issued: i64) {
+    let r = e
+        .db()
+        .query_one(
+            "SELECT (SELECT count(*) FROM assignment_heads WHERE role='guardrail'),
+        (SELECT issued FROM task_attempts WHERE role='guardrail'),
+        (SELECT count(*) FROM events WHERE report_type='decision_request'),
+        (SELECT count(*) FROM events JOIN outbox USING(sprint_id,sprint_seq)
+        WHERE report_type='decision_request' AND destination='client')",
+            &[],
+        )
+        .unwrap();
+    assert_eq!(
+        (0..4).map(|i| r.get::<_, i64>(i)).collect::<Vec<_>>(),
+        [0, issued, 1, 1]
+    );
+}
+
+#[test]
+fn p07_r11_g5_after_invalidation_reports_revocation() {
+    let Some(mut e) = start() else { return };
+    r11_replacement(&e, 1, &[SHA1]);
+    r11_develop(&e, 1, SHA2);
+    let reply = e.post(
+        "assigner",
+        REVIEW,
+        &r10_event("change", "invalidate", SHA2, 1),
+    );
+    assert_eq!(reply.1["revoked_assignment"]["generation"], 1);
+    let issue = |e: &Env| assign(e, "guardrail", "G1", 2, "01-01", SHA2, json!(null));
+    let decision = issue(&e);
+    assert_eq!(decision.0, 202, "{decision:?}");
+    let id = decision.1["decision_event_id"].as_str().unwrap();
+    let notice = r10_decision(&e, id);
+    e.reopen_server(None);
+    assert_eq!(issue(&e).0, 409);
+    assert_eq!(notice, r10_decision(&e, id));
+    for section in [
+        &notice["body"]["options"],
+        &notice["decision"]["options"],
+        &notice["resume_condition"],
+    ] {
+        let text = section.to_string();
+        for term in ["회수", "새 후보", "승인", "예산"] {
+            assert!(text.contains(term), "{text}");
+        }
+        assert!(!text.contains("유지된다"));
+    }
+    r11_check_decision_counts(&e, 2);
+    println!("P07 R11-6 invalidation G5=202 replay=409 heads=0 issued=2 notice=1 outbox=1");
+}
+
+#[test]
+fn p07_r11_issuance_serializes_with_final_delivery_fence() {
+    use std::time::{Duration, Instant};
+    let Some(e) = start() else { return };
+    ready_sprint(&e, 3);
+    assert_eq!(
+        assign(&e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
+        201
+    );
+    // Hold the row exactly as in the final delivery fence before it compares
+    // the checkpoint. Wait for the real HTTP issuance to contend for this row.
+    let mut db = e.db();
+    db.batch_execute(
+        "BEGIN; SET LOCAL lock_timeout='1s';
+        SELECT 1 FROM assignment_heads WHERE repo_id='repo-a' AND role='guardrail' FOR SHARE;
+        SELECT pg_advisory_xact_lock(hashtextextended('delivery-evidence:repo-a',0))",
+    )
+    .unwrap();
+    let fence = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(6);
+        loop {
+            if db
+                .query_one(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid)) AND datname=current_database())",
+                    &[],
+                )
+                .unwrap()
+                .get::<_, bool>(0)
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < end,
+                "issuance never contended for role head"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let checkpoint = db.batch_execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended('checkpoint:repo-a:guardrail',0))",
+        );
+        db.batch_execute("COMMIT").unwrap();
+        checkpoint
+    });
+    let issue = assign(
+        &e,
+        "guardrail",
+        "G1",
+        1,
+        "01-01",
+        SHA1,
+        json!({"assignment_id":"G1","generation":0}),
+    );
+    fence
+        .join()
+        .unwrap()
+        .expect("checkpoint after role head must not time out");
+    assert_eq!(issue.0, 201, "{issue:?}");
+    assert_eq!(
+        assign(
+            &e,
+            "guardrail",
+            "G1",
+            2,
+            "01-01",
+            SHA1,
+            json!({"assignment_id":"G1","generation":0})
+        )
+        .0,
+        409
+    );
+    println!("P07 R11-7 fence_commit=1 issuance=201 stale_cas=409 lock_failures=0");
+}
+
+#[test]
+fn p07_r11_replacement_requires_service_even_with_assign_scope() {
+    let Some(e) = start() else { return };
+    r10_start(&e, 3);
+    age_all_reviews(&e);
+    assert_eq!(
+        e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("timeout", "timeout", SHA1, 0)
+        )
+        .1["replacement_candidate"],
+        true
+    );
+    let issue = |actor| {
+        e.post(actor,"/v0/coordinator/assignments",&json!({
+        "repo_id":"repo-a","role":"guardrail","assignment_id":"G1","generation":1,
+        "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":SHA1,"expected_current":null}))
+    };
+    let before = e.counts();
+    let denied = issue("assign-user");
+    assert_eq!(
+        (denied.0, code(&denied.1)),
+        (403, "SCOPE_DENIED".into()),
+        "{denied:?}"
+    );
+    assert_eq!(e.counts(), before);
+    assert_eq!(issue("assigner").0, 201);
+    println!("P07 R11-8 user_with_assign=403 no_effect=1 service=201");
+}

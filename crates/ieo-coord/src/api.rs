@@ -3230,6 +3230,8 @@ pub(crate) fn issue_assignment(
             )
         })?;
         crate::review_store::reserve_replacement(tx, actor, &body)?;
+    } else if role == "development" {
+        crate::review_store::observe_development(tx, issuer, &body)?;
     }
     history(
         tx,
@@ -3354,6 +3356,29 @@ fn limit_decision_request(
             "명세 상한 변경으로 회수된 검토 권한을 복원하거나 동일 후보에 추가 검토를 허용할 수 없다.",
         );
     }
+    if review.as_ref().is_some_and(|state| state.invalidated()) {
+        let mut resume = String::from(
+            "이전 검토 권한은 회수됐다. 승인된 배정 상한을 명세에 반영하고 새 후보의 개발 head, 무효화 기록, 배정 자격과 남은 검토 횟수·예산을 확인한다. 재배정만으로 무단 변경 위반은 해소되지 않는다.",
+        );
+        if limit.is_some() {
+            resume.push_str(
+                " 독립 검토 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 반영이 필요하다.",
+            );
+        }
+        r["resume_condition"] = json!(resume);
+        return decision_report(
+            r,
+            task_id,
+            format!(
+                "{task_id}의 {role} 배정 한도(교정 {ceiling}회)에 도달했고 기존 검토가 무효화됐다. 정지를 유지할까?"
+            ),
+            [
+                ("정지 유지", "기존 검토 권한을 복원하지 않는다."),
+                ("새 후보 재배정 조건 확인", &resume),
+            ],
+            "무효화된 검토의 권한이나 승인을 새 후보에 사용할 수 없다.",
+        );
+    }
     if let Some(limit) = limit {
         r["resume_condition"] = json!(
             "명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
@@ -3443,12 +3468,13 @@ pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Res
     let transition = str_field(request, "event_id", 128)?;
     let generation = u64_field(request, "generation")?;
     let row = tx.query_one(
-        "SELECT s.spec, a.sprint_revision, a.policy_digest
+        "SELECT s.spec, a.sprint_revision, a.policy_digest, a.target_sha
          FROM assignments a JOIN sprint_revisions s ON (s.sprint_id,s.revision)=(a.sprint_id,a.sprint_revision)
          WHERE a.assignment_id=$1 AND a.generation=$2 AND a.repo_id=$3 AND a.role='guardrail'
-            AND a.sprint_id=$4 AND a.task_id=$5 AND a.target_sha=$6",
-        &[&assignment, &i64_of(generation), &repo, &sprint, &task, &head],
+            AND a.sprint_id=$4 AND a.task_id=$5 AND (a.target_sha=$6 OR $7)",
+        &[&assignment, &i64_of(generation), &repo, &sprint, &task, &head, &(request["action"]=="invalidate")],
     )?;
+    let reviewed: &str = row.get(3);
     let mut r = base_report(&row.get(0), sprint, row.get(1), task, repo, &now(tx)?);
     let key = sha256_hex(&json!([repo, sprint, task, transition]).to_string());
     r["phase"] = json!("독립 검토");
@@ -3456,10 +3482,38 @@ pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Res
     r["generation"] = json!(generation);
     r["evidence"] = json!([
         format!("review-transition:{transition}"),
-        format!("head:{head}"),
+        format!("head:{reviewed}"),
         format!("PR:{}", request["pull_request"])
     ]);
-    let report = if request["action"] == "reject" {
+    let report = if matches!(
+        request["action"].as_str(),
+        Some("invalidate" | "head_changed")
+    ) {
+        r["event_id"] = json!(format!("review-limit-{key}"));
+        r["evidence"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(format!("changed-head:{head}")));
+        r["resume_condition"] = json!(
+            "기존 검토는 무효다. 추가 검토에는 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다. 새 후보의 head, 배정 자격과 잔여 예산을 다시 확인한다."
+        );
+        decision_report(
+            r,
+            task,
+            format!(
+                "{task} PR #{}의 마지막 검토가 head 변경으로 무효화됐다. 정지를 유지할까?",
+                request["pull_request"]
+            ),
+            [
+                ("정지 유지", "추가 배정을 보류한다."),
+                (
+                    "검토 정책 재결정",
+                    "검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다.",
+                ),
+            ],
+            "독립 검토 한도를 소진했다. 이전 승인을 재사용하지 않는다.",
+        )?
+    } else if request["action"] == "reject" {
         r["event_id"] = json!(format!("review-limit-{key}"));
         r["resume_condition"] = json!(
             "명세의 배정 예산이 남아도 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정 자격과 잔여 예산을 다시 확인한다."
@@ -3512,7 +3566,7 @@ pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Res
             report: &report,
             disposition: None,
             assignment: Some((assignment, generation)),
-            attributed_sha: Some(head),
+            attributed_sha: Some(reviewed),
             policy_digest: Some(row.get(2)),
         },
     )?;

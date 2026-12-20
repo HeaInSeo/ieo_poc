@@ -513,6 +513,9 @@ paths:
         never issued to this (repo, role) → 409 `STALE_ASSIGNMENT`, state unchanged.
         Review transitions, judgment and merge select the highest revision of each event within its
         assignment, generation and attributed SHA before comparing distinct claims by append order.
+        A live verdict transition must reference that latest claim across event IDs. A newer
+        rejection can withdraw approval once for that review. A development assignment for another
+        SHA of the same task fences the reviewed candidate even if its original SHA returns.
         A late claim from another generation cannot supersede it.
         A stored claim is never a completion verdict.
       requestBody:
@@ -1450,6 +1453,9 @@ paths:
       summary: Issue an (assignment, generation) to a (repo, role); compare-and-swap on the ownership head
       description: |
         Required scope `coordinator:assign` for `repo_id` (service/user, never an agent).
+        Issuing a Guardrail timeout replacement also records a review transition. This requires a
+        service principal with the above scope. A user attempting the replacement receives 403
+        `SCOPE_DENIED` without consuming an assignment, generation or replacement allowance.
         Same (assignment_id, generation) and same body → 200 `already_issued` with `is_current` (historical
         re-query, never a re-activation); different body → 409 `EVENT_CONTENT_CONFLICT`.
         The revision must exist (422 `UNKNOWN_SPRINT_REVISION`), target this repo (422 `REPO_MISMATCH`), be the
@@ -1466,6 +1472,8 @@ paths:
         `expected_current` must equal the current head of (repo, role) (null when none), else 409
         `OWNERSHIP_CONFLICT`. Generation 0 needs an unused assignment_id; generation n>0 must follow the head
         (same assignment_id, n-1, same sprint and task) — else 409 `OWNERSHIP_CONFLICT` / 422.
+        A pending Guardrail review must finish or be fenced before another task can take over
+        its role head (409 `OWNERSHIP_CONFLICT`), even before its first checkpoint.
         Guardrail only: after timeout or invalidation revoked the role head, explicit
         `expected_current: null` can continue the last revoked identity at n+1 for an eligible
         replacement or an explicitly invalidated new candidate. A prior role checkpoint requires
