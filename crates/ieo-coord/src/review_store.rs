@@ -97,6 +97,14 @@ pub(crate) fn observe_development(
     let Some(mut state) = load(tx, repo, sprint, task)? else {
         return Ok(());
     };
+    // In Development there is no submitted candidate yet. Only observed
+    // GitHub state can pin the branch before its first review. Issuing
+    // another development assignment alone does not confirm a push.
+    if state.phase() == ReviewPhase::Development
+        && !(source.starts_with("push:") || source.starts_with("branch_head:"))
+    {
+        return Ok(());
+    }
     let first = state.note_development_head(head);
     // The first departure permanently fences the old review. Subsequent
     // push observations update which candidate is eligible, without
@@ -400,7 +408,7 @@ fn latest_claim(
     event: Option<&str>,
 ) -> Result<Option<postgres::Row>, crate::api::Resp> {
     Ok(tx.query_opt(
-        "SELECT attributed_sha, report->'body'->>'verdict', event_id, event_revision
+        "SELECT attributed_sha, report->'body'->>'verdict', event_id, event_revision, sprint_seq
          FROM (
            SELECT DISTINCT ON (event_id) event_id, event_revision, attributed_sha,
                   report_type, report, disposition, sprint_seq
@@ -963,6 +971,44 @@ fn completed_review(
         .get(0))
 }
 
+// The sole automatic replacement can expire without ever taking over.
+// Its predecessor is still the last session that must have closed. Require
+// the exact timeout -> replacement link and no possibly executed delivery
+// for the intervening generation. A missing result is not a refusal.
+fn unclaimed_replacement(
+    tx: &mut Transaction,
+    repo: &str,
+    id: &str,
+    generation: i64,
+    cp: &Value,
+) -> Result<bool, crate::api::Resp> {
+    if generation <= 0 || cp["generation"] != generation - 1 {
+        return Ok(false);
+    }
+    Ok(tx.query_one(
+        "SELECT EXISTS (
+            SELECT FROM review_transitions old
+            JOIN review_transitions replacement USING(repo_id,sprint_id,task_id)
+            WHERE old.repo_id=$1 AND old.request->>'assignment_id'=$2
+              AND (old.request->>'generation')::bigint=$3::bigint-1
+              AND old.request->>'action'='timeout' AND old.response->>'replacement_candidate'='true'
+              AND old.response->>'outcome'='recorded'
+              AND replacement.seq>old.seq
+              AND replacement.request->>'action'='replace'
+              AND replacement.request->>'assignment_id'=$2
+              AND (replacement.request->>'generation')::bigint=$3
+              AND replacement.request->>'pull_request'=old.request->>'pull_request'
+              AND replacement.request->>'head_sha'=old.request->>'head_sha'
+              AND replacement.response->>'outcome'='recorded')
+          AND NOT EXISTS (SELECT FROM role_takeovers WHERE repo_id=$1 AND role='guardrail'
+                AND assignment_id=$2 AND generation=$3)
+          AND NOT EXISTS (SELECT FROM role_deliveries d WHERE repo_id=$1 AND role='guardrail'
+                AND assignment_id=$2 AND generation=$3
+                AND coalesce((SELECT outcome FROM role_delivery_results WHERE delivery_id=d.delivery_id
+                    ORDER BY n DESC LIMIT 1),'unknown') IN ('unknown','accepted'))",
+        &[&repo,&id,&generation])?.get(0))
+}
+
 // A terminal timeout or invalidation removes the owner. A vacant slot
 // alone proves nothing. Tie the last issuance, stop and revocation to the
 // exact identity that wrote the checkpoint. Never restore its pointer.
@@ -990,7 +1036,7 @@ fn stopped_after_revocation(
     };
     if (other, prior_task) == (sprint, task)
         || cp["assignment_id"] != id
-        || cp["generation"] != generation
+        || (cp["generation"] != generation && !unclaimed_replacement(tx, repo, id, generation, cp)?)
         || !load(tx, repo, other, prior_task)?.is_some_and(|s| {
             s.phase() == ReviewPhase::Blocked
                 && (s.exhausted_review_limit().is_some() || s.timeout_blocks_replacement())

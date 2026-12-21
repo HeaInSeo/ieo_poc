@@ -3121,13 +3121,14 @@ pub(crate) fn issue_assignment(
         // Pick the last verdict before filtering for success or policy.
         // A stopped or withdrawn review fences the old acceptance even
         // before a new judgment arrives. Skip late reports on replay.
+        let source = lock_prerequisite(tx, &repo, pid)?;
         let verdict = tx
             .query_opt(
-                "SELECT j.repo_id,j.sprint_id,j.head_sha,j.facts->'inputs' FROM judgments j
+                "SELECT j.repo_id,j.sprint_id,j.head_sha,j.facts->'inputs',j.event_seq FROM judgments j
                    JOIN sprint_revisions jr ON jr.sprint_id = j.sprint_id AND jr.revision = j.sprint_revision
                    JOIN LATERAL (SELECT spec FROM sprint_revisions l WHERE l.sprint_id = j.sprint_id
                                  ORDER BY l.revision DESC LIMIT 1) lr ON true
-                   WHERE j.task_id = $1 AND j.policy_digest = $2 AND ($3 = false OR j.outcome = 'accepted')
+                   WHERE j.repo_id = $4 AND j.task_id = $1 AND j.policy_digest = $2 AND ($3 = false OR j.outcome = 'accepted')
                      AND NOT EXISTS (
                          SELECT 1 FROM judgments newer
                          WHERE (newer.repo_id,newer.sprint_id,newer.task_id)=(j.repo_id,j.sprint_id,j.task_id)
@@ -3152,14 +3153,20 @@ pub(crate) fn issue_assignment(
                             FROM jsonb_array_elements(jr.spec->'tasks') t WHERE t->>'task_id' = $1)
                        = (SELECT jsonb_build_object('outputs', t->'outputs', 'acceptance', t->'acceptance', 'exit_condition', t->'exit_condition', 'verification', t->'verification', 'requirement_ids', t->'requirement_ids')
                             FROM jsonb_array_elements(lr.spec->'tasks') t WHERE t->>'task_id' = $1)",
-                &[&pid, &ctx.policy.digest, &need_accepted],
+                &[&pid, &ctx.policy.digest, &need_accepted, &source],
             )?;
         let met = match verdict {
             None => false,
             Some(_) if !need_accepted => true,
-            Some(j) => {
-                acceptance_still_supported(tx, j.get(0), j.get(1), pid, j.get(2), &j.get(3))?
-            }
+            Some(j) => acceptance_still_supported(
+                tx,
+                j.get(0),
+                j.get(1),
+                pid,
+                j.get(2),
+                &j.get(3),
+                j.get(4),
+            )?,
         };
         if !met {
             unmet.push(rej(
@@ -4067,6 +4074,37 @@ fn latest_external_reviews(
     )?)
 }
 
+// Task IDs are unique across sprints. Resolve only the source repository
+// here. Read the actual verdict and *all* supporting evidence under its
+// role locks until commit, even when the successor is in another repo.
+// We already hold registry, so never wait for a foreign scope lock:
+// a concurrent assignment there could itself be waiting for registry.
+// Missing or busy sources leave this prerequisite unmet on this attempt.
+fn lock_prerequisite(tx: &mut Transaction, repo: &str, task: &str) -> Result<Option<String>, Resp> {
+    let Some(row) = tx.query_opt(
+        "SELECT DISTINCT repo_id FROM judgments WHERE task_id=$1",
+        &[&task],
+    )?
+    else {
+        return Ok(None);
+    };
+    let source: String = row.get(0);
+    if source != repo {
+        for role in ["development", "guardrail"] {
+            if !tx
+                .query_one(
+                    "SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))",
+                    &[&format!("scope:{source}:{role}")],
+                )?
+                .get::<_, bool>(0)
+            {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(source))
+}
+
 // G1 never issues a new verdict. At least one approval used by the
 // stored verdict must still stand, with no newer effective objection.
 // The same role locks protect G1, claim submission and review ingest.
@@ -4077,7 +4115,12 @@ fn acceptance_still_supported(
     task: &str,
     head: &str,
     inputs: &Value,
+    verdict_seq: i64,
 ) -> Result<bool, Resp> {
+    // G2 applies even to external-only approval without a review lifecycle.
+    if development_head(tx, repo, sprint, task)?.is_none_or(|dev| dev.get::<_, &str>(0) != head) {
+        return Ok(false);
+    }
     let used = |key: String| {
         inputs
             .as_array()
@@ -4085,10 +4128,15 @@ fn acceptance_still_supported(
     };
     let mut approved = false;
     if let Some(claim) = crate::review_store::prerequisite_claim(tx, repo, sprint, task, head)? {
-        if claim.get::<_, &str>(1) != "approve" {
+        // A same-head objection effective at judgment would have prevented
+        // acceptance. A former owner's older objection was already excluded
+        // by G3. Only a later live objection can withdraw this acceptance.
+        // Both sequence numbers belong to the prerequisite's own sprint.
+        if claim.get::<_, &str>(1) == "approve" {
+            approved = used(format!("claim:{}", claim.get::<_, &str>(2)));
+        } else if claim.get::<_, i64>("sprint_seq") > verdict_seq {
             return Ok(false);
         }
-        approved = used(format!("claim:{}", claim.get::<_, &str>(2)));
     }
     let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
     for row in latest_external_reviews(tx, repo, head, pr)? {

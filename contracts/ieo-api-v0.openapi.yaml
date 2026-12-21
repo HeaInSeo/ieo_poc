@@ -1511,9 +1511,11 @@ paths:
         while the original outcome remains unknown. A confirmed correction push
         (direct or reconciled) retires the prior candidate without a violation.
         The first departure remains recorded. Check the latest bound push or
-        branch observation before issuance and submission. During push recovery
-        a verified PR head can retire an older candidate even when the ref lookup
-        fails and the write remains unresolved. Reusing a ref after acceptance
+        branch observation before issuance and submission, including the first
+        review after opening the PR. A verified head on the bound PR remains
+        evidence if a direct push is refused or recovery cannot read the ref.
+        A confirmed push supersedes its pre-write observation. Observing a SHA
+        alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
@@ -1521,8 +1523,11 @@ paths:
         under the current policy. An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
-        With a revoked owner, the prior issuance, stop decision and revocation must
-        match the closing assignment and generation. This keeps the prior task
+        The terminal issuance, stop decision and revocation must identify the
+        same owner. If the sole replacement expired without takeover and has no
+        accepted or unresolved delivery, the immediately preceding generation
+        of that same assignment may supply the closing checkpoint. Both timeout
+        and replacement records must match the candidate. This keeps the prior task
         blocked, preserves counts, decisions and checkpoints, and grants no
         prerequisite credit. If there is a checkpoint, the current reviewer's last takeover
         must have an accepted delivery and a matching, untampered `after_run` checkpoint.
@@ -1534,8 +1539,14 @@ paths:
         or cumulative budget checks.
         Prerequisites use the latest verified verdict under the pinned policy.
         For `accepted`, the latest verdict must be accepted and still supported by
-        an effective approval. A live rejection or withdrawal of the sole approval
+        an effective approval for the task's latest development SHA, even for
+        external-only approval. A live rejection or withdrawal of the sole approval
         blocks issuance immediately, even before another transition or judgment.
+        A former owner's objection already excluded by that judgment does not
+        override it. For a prerequisite in another repository, the coordinator
+        holds that repository's role locks across the verdict and review reads
+        through issuance. Contention defers the assignment (409
+        `PREREQUISITE_UNMET`) without consuming an attempt.
         For `result_recorded`, either verified outcome suffices even after a review
         stops. The stop decision alone is insufficient. The definition of
         the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) must match

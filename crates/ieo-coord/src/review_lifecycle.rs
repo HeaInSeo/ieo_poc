@@ -107,7 +107,8 @@ impl ReviewLifecycle {
     pub(crate) fn note_development_head(&mut self, head: Option<&str>) -> bool {
         if !matches!(
             self.phase,
-            ReviewPhase::Pending
+            ReviewPhase::Development
+                | ReviewPhase::Pending
                 | ReviewPhase::Approved
                 | ReviewPhase::TimedOut
                 | ReviewPhase::Correction
@@ -119,7 +120,7 @@ impl ReviewLifecycle {
         self.head_departed = true;
         // A rejected candidate is no longer current once correction
         // starts on another SHA. That change was explicitly permitted.
-        if self.phase != ReviewPhase::Correction {
+        if !self.developer_push_allowed() {
             self.unauthorized_head_change = true;
         }
         true

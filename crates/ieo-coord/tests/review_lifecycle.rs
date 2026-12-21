@@ -5814,10 +5814,33 @@ fn p07_r17_incomplete_push_reconciliation_retires_departed_candidate() {
     r17_push_sequence(None);
 }
 
+#[test]
+fn p07_r18_first_push_binds_review_before_submit() {
+    for preissued in [false, true] {
+        push_sequence(PushCase::BeforeSubmit(preissued));
+    }
+}
+#[test]
+fn p07_r18_refused_push_keeps_bound_pr_observation() {
+    push_sequence(PushCase::Refused);
+}
+enum PushCase {
+    Correction(Option<bool>),
+    BeforeSubmit(bool),
+    Refused,
+}
 // All commits travel through a real Git bundle and a local bare remote.
 // None loses the first receipt and withholds the ref read. Some(lost)
 // publishes a second correction before the first review can start.
 fn r17_push_sequence(second: Option<bool>) {
+    push_sequence(PushCase::Correction(second));
+}
+fn push_sequence(scenario: PushCase) {
+    let second = match scenario {
+        PushCase::Correction(mode) => mode,
+        _ => Some(false),
+    };
+
     if base_config().is_none() {
         return;
     }
@@ -5857,19 +5880,32 @@ fn r17_push_sequence(second: Option<bool>) {
     let mut e = start_with_github(Some(config.clone())).unwrap();
     ready_sprint(&e, 4);
     r11_develop(&e, 0, &a);
-    assert_eq!(
-        assign(&e, "guardrail", "G1", 0, "01-01", &a, json!(null)).0,
-        201
-    );
-    assert_eq!(
-        e.post("assigner", REVIEW, &r10_event("initial", "submit", &a, 0))
-            .0,
-        201
-    );
-    assert_eq!(
-        r10_verdict(&e, "rejected", &a, 0, true)["phase"],
-        "Correction"
-    );
+    if let PushCase::BeforeSubmit(preissued) = scenario {
+        let mut open = r10_event("open", "open", &a, 0);
+        open["assignment_id"] = json!("D1");
+        let got = e.post("assigner", REVIEW, &open);
+        assert_eq!(got.0, 201, "{got:?}");
+        if preissued {
+            assert_eq!(
+                assign(&e, "guardrail", "G1", 0, "01-01", &a, json!(null)).0,
+                201
+            );
+        }
+    } else {
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 0, "01-01", &a, json!(null)).0,
+            201
+        );
+        assert_eq!(
+            e.post("assigner", REVIEW, &r10_event("initial", "submit", &a, 0))
+                .0,
+            201
+        );
+        assert_eq!(
+            r10_verdict(&e, "rejected", &a, 0, true)["phase"],
+            "Correction"
+        );
+    }
     let reply = |url: &str, body: serde_json::Value, status: u16| {
         let req = server
             .recv_timeout(std::time::Duration::from_secs(8))
@@ -5943,6 +5979,41 @@ fn r17_push_sequence(second: Option<bool>) {
         assert_eq!(r16_queue(&e, "before-push", 0, &a).0, 202);
     }
     push(&e, "push-first", 0, &a, &b, second.is_none());
+
+    if let PushCase::BeforeSubmit(preissued) = scenario {
+        e.reopen_github_server(config);
+        let stale = if preissued {
+            e.post("assigner", REVIEW, &r10_event("stale-a", "submit", &a, 0))
+        } else {
+            assign(&e, "guardrail", "G1", 0, "01-01", &a, json!(null))
+        };
+        assert_eq!(stale.0, 409, "{stale:?}");
+        assert_eq!(code(&stale.1), "REVIEW_HEAD_MISMATCH");
+        if preissued {
+            assert_eq!(r16_queue(&e, "before-submit-old", 0, &a).0, 409);
+            let late = e.post(
+                "gr-a",
+                "/v0/agent/reports",
+                &r10_claim("stale", "G1", 0, &a, 1, false),
+            );
+            assert_eq!(late.1["disposition"], "preserved_late", "{late:?}");
+        }
+        r11_develop(&e, 1, &b);
+        let prev = if preissued {
+            json!({"assignment_id":"G1","generation":0})
+        } else {
+            json!(null)
+        };
+        let n = u64::from(preissued);
+        let issued = assign(&e, "guardrail", "G1", n, "01-01", &b, prev);
+        assert_eq!(issued.0, 201, "{issued:?}");
+        let current = e.post("assigner", REVIEW, &r10_event("current-b", "submit", &b, n));
+        assert_eq!(current.0, 201, "{current:?}");
+        assert_eq!(current.1["unauthorized_head_change"], false);
+        assert_eq!(r16_queue(&e, "after-submit-current", n, &b).0, 202);
+        println!("P07 R18-3 issued_before_push={preissued} old=409 current=201 repro=202");
+        return;
+    }
     let Some(lose) = second else {
         e.reopen_github_server(config.clone());
         for (pr, branch, head) in [(8, "p07", &b), (7, "other", &b), (7, "p07", &a)] {
@@ -5980,7 +6051,37 @@ fn r17_push_sequence(second: Option<bool>) {
         )
     };
     assert_eq!(guard(&e, 1, &b).0, 201);
-    push(&e, "push-second", 1, &b, &c, lose);
+    if matches!(scenario, PushCase::Refused) {
+        // The upstream writer moves the mock ref to C independently of D.
+        fixture_git(
+            &repo,
+            &["push", remote.to_str().unwrap(), "HEAD:refs/heads/p07"],
+        );
+        let missing = commit("not in bundle");
+        for (pr, branch, key) in [
+            (8, "p07", "different-pr"),
+            (7, "other", "different-ref"),
+            (7, "p07", "refused"),
+        ] {
+            let got = std::thread::scope(|scope| {
+                let send=scope.spawn(||e.post_k("dev-a","/v0/coordinator/github/push",key,
+                    &json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","head_sha":missing,
+                        "pull_request":7,"assignment_id":"D1","generation":1})));
+                pull(pr, branch, &c);
+                send.join().unwrap()
+            });
+            assert_eq!(got.0, 409, "{got:?}");
+            if key == "refused" {
+                assert_eq!(got.1["reason"], "candidate_bundle_unavailable");
+            } else {
+                assert_eq!(got.1["reason"], "pull_request_binding_mismatch");
+                assert!(!e.db().query_one("SELECT EXISTS(SELECT FROM history WHERE action='review.push_observed' AND subject->>'head_sha'=$1)",&[&c]).unwrap().get::<_,bool>(0));
+            }
+        }
+        assert_eq!(fixture_git(&remote, &["rev-parse", "refs/heads/p07"]), c);
+    } else {
+        push(&e, "push-second", 1, &b, &c, lose);
+    }
     if lose {
         e.reopen_github_server(config.clone());
         assert_eq!(
@@ -5998,5 +6099,338 @@ fn r17_push_sequence(second: Option<bool>) {
     let current = e.post("assigner", REVIEW, &r10_event("current", "submit", &c, 2));
     assert_eq!(current.0, 201, "{current:?}");
     assert_eq!(current.1["unauthorized_head_change"], false);
-    println!("P07 R17-2 second_recovered={lose} B=409 C=201 violation=false");
+    if matches!(scenario, PushCase::Refused) {
+        println!("P07 R18-4 refused=409 B=409 C=201 violation=false");
+    } else {
+        println!("P07 R17-2 second_recovered={lose} B=409 C=201 violation=false");
+    }
+}
+
+// R18 exercises G1 through the ordinary coordinator assignment endpoint.
+fn r18_review(e: &Env, id: &str, sha: &str, state: &str, pr: bool) {
+    let mut body =
+        json!({"sha":sha,"reviewer":"peer","author":"dev","state":state,"source_ref":"fixture"});
+    if pr {
+        body["pull_request"] = json!(7);
+    }
+    let got = evidence(e, id, "review", body);
+    assert_eq!(got.0, 201, "{got:?}");
+}
+
+fn r18_plan(e: &Env, recorded: bool) {
+    let mut s = spec("repo-a", 5, 4);
+    s["tasks"][2]["prerequisites"] = json!([]);
+    if recorded {
+        s["tasks"][1]["prerequisites"][0]["required_state"] = json!("result_recorded");
+    }
+    s["digest"] = json!(ieo_spec::spec_digest(&s));
+    let reg = e.post_k("alice", "/v0/sprints?mode=executable", "r18-register", &s);
+    assert_eq!(reg.0, 201, "{reg:?}");
+    assert_eq!(
+        e.post(
+            "bob",
+            "/v0/sprints/POC-01/revisions/5/semantic-review",
+            &json!({"decision":"passed","reason":"fixture","digest":s["digest"]})
+        )
+        .0,
+        201
+    );
+    r11_develop(e, 0, SHA1);
+}
+
+#[test]
+fn p07_r18_external_acceptance_requires_latest_development_sha() {
+    for recorded in [false, true] {
+        let Some(mut e) = start() else { return };
+        r18_plan(&e, recorded);
+        full_evidence(&e, SHA1, "a");
+        r18_review(&e, "approve-a", SHA1, "approved", false);
+        assert_eq!(judge(&e, "verdict-a", "01-01").1["outcome"], "accepted");
+        r11_develop(&e, 1, SHA2);
+        r18_review(&e, "reject-b", SHA2, "changes_requested", false);
+        let next = |e: &Env| {
+            assign(
+                e,
+                "development",
+                "D2",
+                0,
+                "01-02",
+                SHA3,
+                json!({"assignment_id":"D1","generation":1}),
+            )
+        };
+        e.reopen_server(None);
+        if !recorded {
+            r17_prerequisite_denied(next(&e));
+            assert!(
+                e.db()
+                    .query_one(
+                        "SELECT NOT EXISTS (SELECT FROM task_attempts WHERE task_id='01-02')
+                  AND (SELECT generation FROM assignment_heads WHERE role='development')=1",
+                        &[]
+                    )
+                    .unwrap()
+                    .get::<_, bool>(0)
+            );
+            full_evidence(&e, SHA2, "b");
+            r18_review(&e, "approve-b", SHA2, "approved", false);
+            r17_prerequisite_denied(next(&e));
+            assert_eq!(judge(&e, "verdict-b", "01-01").1["outcome"], "accepted");
+        }
+        let got = next(&e);
+        assert_eq!(got.0, 201, "{got:?}");
+        println!("P07 R18-1 result_recorded={recorded} new_assignment=201");
+    }
+}
+
+#[test]
+fn p07_r18_historical_rejection_cannot_overrule_new_external_acceptance() {
+    for reject_before in [true, false] {
+        let Some(mut e) = start() else { return };
+        r18_plan(&e, false);
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        let reject = || {
+            let got = e.post(
+                "gr-a",
+                "/v0/agent/reports",
+                &r10_claim("reject", "G1", 0, SHA1, 1, true),
+            );
+            assert_eq!(got.1["disposition"], "current", "{got:?}");
+        };
+        let handoff = || {
+            assert_eq!(
+                assign(
+                    &e,
+                    "guardrail",
+                    "G2",
+                    0,
+                    "01-03",
+                    SHA3,
+                    json!({"assignment_id":"G1","generation":0})
+                )
+                .0,
+                201
+            )
+        };
+        if reject_before {
+            reject();
+            handoff();
+        }
+        full_evidence(&e, SHA1, "external");
+        r18_review(&e, "approve", SHA1, "approved", false);
+        let decision = judge(&e, "external", "01-01");
+        assert_eq!(decision.1["outcome"], "accepted", "{decision:?}");
+        if !reject_before {
+            reject();
+            r17_prerequisite_denied(r13_next(&e, false));
+            handoff();
+        }
+        e.reopen_server(None);
+        let got = r13_next(&e, false);
+        if reject_before {
+            assert_eq!(got.0, 201, "{got:?}");
+        } else {
+            r17_prerequisite_denied(got);
+        }
+        println!("P07 R18-6 earlier_rejection={reject_before} after_restart=checked");
+    }
+}
+
+// Freeze Y between the Guardrail claim and the external reviews in X.
+// Neither before nor after the ordered writes can both reviews support G1.
+#[test]
+fn p07_r18_cross_repo_prerequisite_reads_one_review_state() {
+    use std::time::{Duration, Instant};
+    let Some(mut e) = start() else { return };
+    r10_start(&e, 3);
+    r10_verdict(&e, "accepted", SHA1, 0, false);
+    r11_evidence(&e, SHA1, "a");
+    assert_eq!(judge(&e, "pass", "01-01").1["outcome"], "accepted");
+    let mut s = spec("repo-b", 1, 3);
+    s["sprint_id"] = json!("P06-B");
+    s["tasks"] = json!([s["tasks"][1]]);
+    s["tasks"][0]["task_id"] = json!("00-02");
+    s["digest"] = json!(ieo_spec::spec_digest(&s));
+    let reg = e.post_k("carol", "/v0/sprints?mode=executable", "r18-b-register", &s);
+    assert_eq!(reg.0, 201, "{reg:?}");
+    assert_eq!(
+        e.post(
+            "p06-reviewer-b",
+            "/v0/sprints/P06-B/revisions/1/semantic-review",
+            &json!({"decision":"passed","reason":"fixture","digest":s["digest"]})
+        )
+        .0,
+        201
+    );
+    let next = |e: &Env| {
+        e.post("assigner","/v0/coordinator/assignments",
+            &json!({"repo_id":"repo-b","role":"development","assignment_id":"B1","generation":0,
+                "sprint_id":"P06-B","sprint_revision":1,"task_id":"00-02","target_sha":SHA3,"expected_current":null}))
+    };
+    r18_review(&e, "external-reject", SHA1, "changes_requested", true);
+    r17_prerequisite_denied(next(&e));
+    let mut barrier = e.db();
+    barrier.batch_execute("ALTER TABLE review_transitions RENAME TO r18_rows;
+    CREATE FUNCTION r18_gate() RETURNS boolean LANGUAGE plpgsql VOLATILE AS $$
+        BEGIN PERFORM pg_advisory_xact_lock(180002); RETURN true; END $$;
+    CREATE VIEW review_transitions AS SELECT * FROM r18_rows
+      WHERE CASE WHEN current_query() LIKE 'SELECT (request->>%pull_request%' THEN r18_gate() ELSE true END;
+    SELECT pg_advisory_lock(180002);").unwrap();
+    let (got, blocked) = std::thread::scope(|scope| {
+        let reader = scope.spawn(|| next(&e));
+        let start = Instant::now();
+        let mut waits = |gate: bool| {
+            barrier.query_one(
+            "SELECT EXISTS(SELECT FROM pg_locks WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database())
+               AND locktype='advisory' AND NOT granted AND (objid=180002)=$1)",&[&gate]).unwrap().get::<_,bool>(0)
+        };
+        while !waits(true) && !reader.is_finished() && start.elapsed() < Duration::from_secs(8) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let reached = waits(true);
+        let writer = scope.spawn(|| {
+            let sent = e.post(
+                "gr-a",
+                "/v0/agent/reports",
+                &r10_claim("claim-accepted", "G1", 0, SHA1, 2, true),
+            );
+            assert_eq!(sent.0, 202, "{sent:?}");
+            r18_review(&e, "external-dismiss", SHA1, "dismissed", true);
+        });
+        while !writer.is_finished() && !waits(false) && start.elapsed() < Duration::from_secs(12) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let blocked = waits(false);
+        barrier
+            .batch_execute("SELECT pg_advisory_unlock(180002)")
+            .unwrap();
+        let result = reader.join().unwrap();
+        writer.join().unwrap();
+        assert!(reached, "no PR read barrier: {result:?}");
+        (result, blocked)
+    });
+    println!("P07 R18-2 blocked={blocked} concurrent={}", got.0);
+    r17_prerequisite_denied(got);
+    assert!(blocked);
+    barrier.batch_execute("DROP VIEW review_transitions; ALTER TABLE r18_rows RENAME TO review_transitions; DROP FUNCTION r18_gate()").unwrap();
+    e.reopen_server(None);
+    r17_prerequisite_denied(next(&e));
+    assert!(
+        e.db()
+            .query_one(
+                "SELECT NOT EXISTS(SELECT FROM assignments WHERE repo_id='repo-b')
+             AND NOT EXISTS(SELECT FROM task_attempts WHERE task_id='00-02')",
+                &[]
+            )
+            .unwrap()
+            .get::<_, bool>(0)
+    );
+    let approve = e.post(
+        "gr-a",
+        "/v0/agent/reports",
+        &r10_claim("claim-accepted", "G1", 0, SHA1, 3, false),
+    );
+    assert_eq!(approve.0, 202);
+    assert_eq!(judge(&e, "refreshed", "01-01").1["outcome"], "accepted");
+    // No lock inversion when X already owns a scope and may need registry.
+    for role in ["development", "guardrail"] {
+        let mut held = barrier.transaction().unwrap();
+        held.query_one(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+            &[&format!("scope:repo-a:{role}")],
+        )
+        .unwrap();
+        r17_prerequisite_denied(next(&e));
+        held.rollback().unwrap();
+    }
+    assert_eq!(next(&e).0, 201);
+    assert_eq!(next(&e).0, 200);
+}
+
+#[test]
+fn p07_r18_unclaimed_replacement_retains_last_closed_checkpoint() {
+    for control in ["unclosed", "unknown", "accepted", "none", "not_accepted"] {
+        let Some(mut e) = start() else { return };
+        let digest = r13_two_tasks(&e);
+        assert_eq!(r17_checkpoint(&e, &digest, 0, SHA1, false, 1).0, 201);
+        if control != "unclosed" {
+            assert_eq!(r17_checkpoint(&e, &digest, 0, SHA1, true, 1).0, 201);
+        }
+        let expire = |n| {
+            age_all_reviews(&e);
+            e.post(
+                "assigner",
+                REVIEW,
+                &r10_event(&format!("expire-{n}"), "timeout", SHA1, n),
+            )
+        };
+        assert_eq!(expire(0).1["replacement_candidate"], true);
+        let replacement = assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null));
+        assert_eq!(replacement.0, 201, "{replacement:?}");
+        if matches!(control, "unknown" | "accepted" | "not_accepted") {
+            let raw = checkpoint(
+                3,
+                1,
+                &digest,
+                json!({"role":"guardrail","assignment_id":"G1","phase":"takeover",
+                "session_id":"no-takeover","delivery_id":"D-t-unclaimed","target_sha":SHA1}),
+            );
+            ensure_delivery(&e, raw.as_bytes());
+            e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ('D-t-unclaimed',1,'[]',$1)",&[&control]).unwrap();
+        }
+        let stop = expire(1);
+        if control == "unknown" {
+            assert_eq!(stop.0, 409, "{stop:?}");
+            assert_eq!(
+                assign(
+                    &e,
+                    "guardrail",
+                    "G2",
+                    0,
+                    "01-02",
+                    SHA2,
+                    json!({"assignment_id":"G1","generation":1})
+                )
+                .0,
+                409
+            );
+            continue;
+        }
+        assert_eq!(stop.1["phase"], "Blocked", "{stop:?}");
+        assert!(stop.1["decision_event_id"].is_string());
+        e.reopen_server(None);
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 2, "01-01", SHA1, json!(null)).0,
+            409
+        );
+        let got = r16_next(&e, true, true);
+        println!("P07 R18-5 replacement={control} next={}", got.0);
+        if matches!(control, "accepted" | "unclosed") {
+            assert_eq!(got.0, 409, "{got:?}");
+            continue;
+        }
+        assert_eq!(got.0, 201, "{got:?}");
+        assert_eq!(r16_next(&e, true, true).0, 200);
+        assert_eq!(r13_next(&e, false).0, 201);
+        let mut second = r10_event("next", "submit", SHA2, 0);
+        second["assignment_id"] = json!("G2");
+        second["task_id"] = json!("01-02");
+        second["pull_request"] = json!(8);
+        assert_eq!(e.post("assigner", REVIEW, &second).0, 201);
+        assert_eq!(r13_takeover(&e, &digest, 3, "G2", SHA2, "takeover").0, 201);
+        assert_eq!(r13_takeover(&e, &digest, 4, "G2", SHA2, "after_run").0, 201);
+        assert_eq!(
+            e.db()
+                .query_one(
+                    "SELECT count(*) FROM history WHERE action='guardrail.handoff'",
+                    &[]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            1
+        );
+    }
 }

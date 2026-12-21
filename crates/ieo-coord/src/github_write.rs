@@ -362,67 +362,57 @@ fn execute_remote(
     candidate: Candidate<'_>,
     merging: bool,
     bundle: Option<&Path>,
-) -> (u16, Value) {
+) -> (u16, Value, Option<String>) {
     let Candidate { pr, sha, .. } = candidate;
     let request = github_api(config, slug, token);
+    let refused = |reason: &str| (409, json!({"outcome":"refused","reason":reason}), None);
     let Ok(current) = request("GET", &format!("/pulls/{pr}")).call() else {
-        return (
-            409,
-            json!({"outcome":"refused", "reason":"pull_request_unavailable"}),
-        );
+        return refused("pull_request_unavailable");
     };
     let Ok(current) = current.into_json::<Value>() else {
-        return (
-            409,
-            json!({"outcome":"refused", "reason":"pull_request_unreadable"}),
-        );
+        return refused("pull_request_unreadable");
     };
-    // Validate identity before interpreting the observed SHA. A closed
-    // PR cannot be merged, but it can still prove that the head departed.
+    // Only the bound PR can supply an observation. Keep its pre-write
+    // head independent of the subsequent push outcome and public receipt.
     if current.get("number").is_some_and(|n| n != pr)
         || current["head"]["repo"]["full_name"] != slug
         || current["base"]["repo"]["full_name"] != slug
         || current["head"]["ref"] != branch
         || current["base"]["ref"] != "main"
     {
-        return (
-            409,
-            json!({"outcome":"refused", "reason":"pull_request_binding_mismatch"}),
-        );
+        return refused("pull_request_binding_mismatch");
     }
+    let observed = current["head"]["sha"].as_str().filter(|s| is_sha(s));
     if merging
-        && let Some(observed) = current["head"]["sha"].as_str().filter(|s| is_sha(s))
+        && let Some(observed) = observed
         && observed != sha
     {
         return (
             409,
             json!({"outcome":"refused","reason":"observed_head_changed","observed_head":observed}),
+            None,
         );
     }
     if current["state"] != "open" {
-        return (
-            409,
-            json!({"outcome":"refused","reason":"pull_request_binding_mismatch"}),
-        );
+        let (status, result, _) = refused("pull_request_binding_mismatch");
+        return (status, result, observed.map(str::to_owned));
     }
     if !merging {
-        return bundle.map_or(
+        let (status, result) = bundle.map_or(
             (
                 409,
                 json!({"outcome":"refused","reason":"candidate_bundle_unavailable"}),
             ),
             |bundle| push_commit(config, slug, token, branch, sha, bundle),
         );
+        return (status, result, observed.map(str::to_owned));
     }
     if current["head"]["sha"] != sha {
-        return (
-            409,
-            json!({"outcome":"refused","reason":"missing_pull_request_head"}),
-        );
+        return refused("missing_pull_request_head");
     }
     let sent = request("PUT", &format!("/pulls/{pr}/merge"))
         .send_json(json!({"sha":sha,"merge_method":"merge"}));
-    match sent {
+    let (status, result) = match sent {
         Ok(reply) => match reply.into_json::<Value>() {
             Ok(reply)
                 if merging
@@ -454,7 +444,8 @@ fn execute_remote(
             (409, json!({"outcome":"refused", "github_status":status}))
         }
         Err(_) => (502, json!({"outcome":"unknown"})),
-    }
+    };
+    (status, result, None)
 }
 
 pub(crate) fn execute(
@@ -627,7 +618,7 @@ pub(crate) fn execute(
             return ok(200, result);
         }
         let reserved: Value = row.get(0);
-        let (status, result) =
+        let (status, result, observed) =
             match authorize(tx, candidate, merging, &ctx.policy.digest, &required_checks) {
                 Ok(branch) if reserved["branch"] == branch && reserved["repository"] == slug => {
                     execute_remote(
@@ -645,6 +636,7 @@ pub(crate) fn execute(
                 _ => (
                     409,
                     json!({"outcome":"refused","reason":"authorization_changed"}),
+                    None,
                 ),
             };
         // Persist the observation with the refusal, under the same two
@@ -657,12 +649,18 @@ pub(crate) fn execute(
                 result["observed_head"].as_str(),
                 &format!("merge:{key}"),
             )?;
-        } else if !merging && result["outcome"] == "pushed" {
+        } else if !merging
+            && let Some(head) = if result["outcome"] == "pushed" {
+                result["head_sha"].as_str()
+            } else {
+                observed.as_deref()
+            }
+        {
             crate::review_store::observe_development(
                 tx,
                 &who.name,
                 &reserved["candidate"],
-                result["head_sha"].as_str(),
+                Some(head),
                 &format!("push:{key}"),
             )?;
         }
