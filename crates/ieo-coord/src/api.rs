@@ -2689,10 +2689,12 @@ fn submit_repro(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
         ReproDisposition::Queue { target_sha } => {
             validate_repro(&body)?;
             if !crate::repro::current(tx, &repo, &body)? {
-                return Err(problem(
+                return Err(one(
                     409,
                     "STALE_ASSIGNMENT",
+                    "target_sha",
                     "the review candidate has changed",
+                    "use the current review assignment and candidate",
                 ));
             }
             let id = body["request_id"].as_str().unwrap_or_default();
@@ -4999,10 +5001,12 @@ fn report_checkpoint(tx: &mut Transaction, who: &Caller, repo: &str, role: &str,
     // request alone is never a takeover, and a takeover without a delivery is refused
     if phase == "takeover" {
         if role == "guardrail" && !crate::repro::current(tx, repo, &cp)? {
-            return Err(problem(
+            return Err(one(
                 409,
                 "STALE_ASSIGNMENT",
+                "checkpoint_json.target_sha",
                 "the review candidate has changed",
+                "use the current review assignment and candidate",
             ));
         }
         if let Some(expected) = cp.get("expected_checkpoint_sha256") {

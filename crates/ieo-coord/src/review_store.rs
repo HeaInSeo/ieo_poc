@@ -81,6 +81,50 @@ pub(crate) fn load(
     Ok(Some(state))
 }
 
+// A task has one PR. The first explicit ref bound to that PR remains
+// its observation scope across assignment generations. Never derive write
+// permission from the pin: the current developer still needs an explicit ref.
+pub(crate) fn bound_branch(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+) -> Result<Option<String>, crate::api::Resp> {
+    Ok(tx
+        .query_opt(
+            "SELECT subject->>'branch_ref' FROM history WHERE action='review.branch_bound'
+          AND subject->>'repo_id'=$1 AND subject->>'sprint_id'=$2 AND subject->>'task_id'=$3
+          ORDER BY seq LIMIT 1",
+            &[&repo, &sprint, &task],
+        )?
+        .map(|r| r.get(0)))
+}
+
+fn bind_branch(
+    tx: &mut Transaction,
+    issuer: &str,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    pr: i64,
+) -> Result<(), crate::api::Resp> {
+    if bound_branch(tx, repo, sprint, task)?.is_none()
+        && let Some(dev) = crate::api::development_head(tx, repo, sprint, task)?
+        && let Some(branch) = dev.get::<_, Option<&str>>(4)
+    {
+        crate::api::history(
+            tx,
+            issuer,
+            "review.branch_bound",
+            &json!({
+                "repo_id":repo,"sprint_id":sprint,"task_id":task,"pull_request":pr,
+                "branch_ref":branch,"assignment_id":dev.get::<_,&str>(1),"generation":dev.get::<_,i64>(2)
+            }),
+        )?;
+    }
+    Ok(())
+}
+
 /// Journal the first observed departure in the transaction recording
 /// issuance, branch evidence, a confirmed push or merge observation. Both role
 /// locks are held. A return to the old SHA cannot undo the observation.
@@ -128,15 +172,16 @@ pub(crate) fn observe_development(
     let Some(mut state) = review else {
         return Ok(());
     };
-    // In Development there is no submitted candidate yet. Only observed
-    // GitHub state can pin the branch before its first review. Issuing
-    // another development assignment alone does not confirm a push.
-    if state.phase() == ReviewPhase::Development
-        && !(source.starts_with("push:") || source.starts_with("branch_head:"))
+    if source == "assignment"
+        && let Some(pr) = pull_request(tx, repo, sprint, task)?
     {
-        return Ok(());
+        bind_branch(tx, issuer, repo, sprint, task, pr)?;
     }
-    let first = state.note_development_head(head);
+    // A preissued reviewer is fenced above by its own target. There
+    // is no submitted candidate yet against which to compare a ref.
+    // Keep the observation without suppressing newer reports on the
+    // same SHA. Replay still understands previously journaled departures.
+    let first = state.phase() != ReviewPhase::Development && state.note_development_head(head);
     // The first departure permanently fences the old review. Subsequent
     // push observations update which candidate is eligible, without
     // replaying the departure or changing the violation flag.
@@ -169,6 +214,8 @@ pub(crate) fn observe_development(
                 ],
             )?
             .and_then(|row| row.get::<_, Option<String>>(0))
+        } else if let Some(bound) = bound_branch(tx, repo, sprint, task)? {
+            Some(bound)
         } else {
             crate::api::development_head(tx, repo, sprint, task)?
                 .and_then(|row| row.get::<_, Option<String>>(4))
@@ -216,8 +263,9 @@ pub(crate) fn observe_development(
     Ok(())
 }
 
-/// Only the task's latest development assignment binds a ref. A
-/// different task may now occupy the development role in this repository.
+/// The latest development assignment identifies the task, while an
+/// already bound PR keeps observing its original ref. Detach only after
+/// both roles have handed off a completed task.
 pub(crate) fn observe_branch(
     tx: &mut Transaction,
     issuer: &str,
@@ -241,7 +289,10 @@ pub(crate) fn observe_branch(
     for row in rows {
         let (sprint, task): (&str, &str) = (row.get(0), row.get(1));
         if let Some(current) = crate::api::development_head(tx, repo, sprint, task)?
-            && current.get::<_, Option<&str>>(4) == Some(branch)
+            && bound_branch(tx, repo, sprint, task)?
+                .as_deref()
+                .or_else(|| current.get::<_, Option<&str>>(4))
+                == Some(branch)
             && !handed_off_acceptance(tx, repo, sprint, task, current.get(0))?
         {
             let assignment = json!({"repo_id":repo,"sprint_id":sprint,"task_id":task,
@@ -321,8 +372,9 @@ fn check_observed_candidate(
     let since = remote.as_ref().map_or(0, |r| r.get(1));
     let departure =
         push_observation(tx, repo, sprint, task, since)?.or_else(|| remote.map(|r| r.get(0)));
+    let binding = bound_branch(tx, repo, sprint, task)?;
     let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
-    let Some(reference) = pinned.or(branch) else {
+    let Some(reference) = binding.as_deref().or(pinned).or(branch) else {
         return Ok(());
     };
     let observed = tx.query_opt(
@@ -340,10 +392,18 @@ fn check_observed_candidate(
     } else {
         observed.is_none_or(|r| r.get::<_, &str>(1) == head)
     };
-    if !current || branch != Some(reference) {
-        return Err(problem(
+    // A PR binding identifies which evidence to read. It is not by
+    // itself evidence of a remote head. A local-only successor without
+    // a ref can still review when there is no such observation. Never
+    // let it displace a pinned observation or authorize a GitHub write.
+    let conflicting_ref = branch.is_some_and(|b| b != reference)
+        || pinned.is_some_and(|p| p != reference || branch != Some(p));
+    if !current || conflicting_ref {
+        return Err(crate::api::one(
             409,
             "REVIEW_HEAD_MISMATCH",
+            "target_sha",
+            "the candidate does not match the bound branch",
             "confirm the candidate on the bound branch before starting a new review",
         ));
     }
@@ -951,6 +1011,12 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     {
         response["attempt_reference"] = late_attempt(tx, repo, report, revision)?;
     }
+    if matches!(
+        action,
+        "open" | "submit" | "head_changed" | "reassign" | "replace"
+    ) {
+        bind_branch(tx, &who.name, repo, sprint, task, pull_request)?;
+    }
     tx.execute(
         "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response)
          VALUES ($1,$2,$3,$4,$5,$6,$7)",
@@ -1040,10 +1106,34 @@ fn completed_review(
         .get(0))
 }
 
-// The sole automatic replacement can expire without ever taking over.
-// Its predecessor is still the last session that must have closed. Require
-// the exact timeout -> replacement link and no possibly executed delivery
-// for the intervening generation. A missing result is not a refusal.
+// A generation without a final receipt may still have run. Check the
+// entire interval since the pinned session, including every correction
+// and replacement. An id is never reused across tasks.
+fn unclaimed_interval(
+    tx: &mut Transaction,
+    repo: &str,
+    id: &str,
+    first: i64,
+    last: i64,
+) -> Result<bool, crate::api::Resp> {
+    if first < 0 || first > last {
+        return Ok(false);
+    }
+    Ok(tx.query_one(
+        "SELECT (SELECT count(*) FROM assignments WHERE repo_id=$1 AND role='guardrail'
+           AND assignment_id=$2 AND generation BETWEEN $3 AND $4)=$4-$3+1
+          AND NOT EXISTS (SELECT FROM role_takeovers WHERE repo_id=$1 AND role='guardrail'
+                AND assignment_id=$2 AND generation BETWEEN $3 AND $4)
+          AND NOT EXISTS (SELECT FROM role_deliveries d WHERE repo_id=$1 AND role='guardrail'
+                AND assignment_id=$2 AND generation BETWEEN $3 AND $4
+                AND coalesce((SELECT outcome FROM role_delivery_results WHERE delivery_id=d.delivery_id
+                    ORDER BY n DESC LIMIT 1),'unknown') IN ('unknown','accepted'))",
+        &[&repo,&id,&first,&last])?.get(0))
+}
+
+// The last actual session may precede one or more unclaimed corrections.
+// Still require the exact timeout -> replacement link, terminal stop
+// and revocation, and a closed checkpoint for the last actual owner.
 fn unclaimed_replacement(
     tx: &mut Transaction,
     repo: &str,
@@ -1051,19 +1141,28 @@ fn unclaimed_replacement(
     generation: i64,
     cp: &Value,
 ) -> Result<bool, crate::api::Resp> {
-    // Either the immediate predecessor itself closed, or both G2/0
-    // and its sole replacement G2/1 never ran. In the latter case only
-    // the exact inherited after_run pin can account for the older session.
-    let first = if cp["assignment_id"] == id && generation > 0 && cp["generation"] == generation - 1
-    {
-        generation
-    } else if generation == 1 && cp["assignment_id"] != id && pinned_handoff(tx, repo, id, cp)? {
+    if generation <= 0 {
+        return Ok(false);
+    }
+    let first = if cp["assignment_id"] == id {
+        let Some(prior) = cp["generation"]
+            .as_i64()
+            .filter(|n| *n >= 0 && *n < generation)
+        else {
+            return Ok(false);
+        };
+        prior + 1
+    } else if pinned_handoff(tx, repo, id, cp)? {
         0
     } else {
         return Ok(false);
     };
-    Ok(tx.query_one(
-        "SELECT EXISTS (
+    if !unclaimed_interval(tx, repo, id, first, generation)? {
+        return Ok(false);
+    }
+    Ok(tx
+        .query_one(
+            "SELECT EXISTS (
             SELECT FROM review_transitions old
             JOIN review_transitions replacement USING(repo_id,sprint_id,task_id)
             WHERE old.repo_id=$1 AND old.request->>'assignment_id'=$2
@@ -1076,14 +1175,10 @@ fn unclaimed_replacement(
               AND (replacement.request->>'generation')::bigint=$3
               AND replacement.request->>'pull_request'=old.request->>'pull_request'
               AND replacement.request->>'head_sha'=old.request->>'head_sha'
-              AND replacement.response->>'outcome'='recorded')
-          AND NOT EXISTS (SELECT FROM role_takeovers WHERE repo_id=$1 AND role='guardrail'
-                AND assignment_id=$2 AND generation BETWEEN $4 AND $3)
-          AND NOT EXISTS (SELECT FROM role_deliveries d WHERE repo_id=$1 AND role='guardrail'
-                AND assignment_id=$2 AND generation BETWEEN $4 AND $3
-                AND coalesce((SELECT outcome FROM role_delivery_results WHERE delivery_id=d.delivery_id
-                    ORDER BY n DESC LIMIT 1),'unknown') IN ('unknown','accepted'))",
-        &[&repo,&id,&generation,&first])?.get(0))
+              AND replacement.response->>'outcome'='recorded')",
+            &[&repo, &id, &generation],
+        )?
+        .get(0))
 }
 
 // A terminal timeout or invalidation removes the owner. A vacant slot
@@ -1156,10 +1251,12 @@ pub(crate) fn check_assignment(
         && let Some(pr) = pull_request(tx, repo, sprint, task)?
         && replacement_used(tx, repo, pr)?
     {
-        return Err(problem(
+        return Err(crate::api::one(
             409,
             "REVIEW_REPLACEMENT_EXHAUSTED",
+            "generation",
             "the replacement for this pull request was already issued",
+            "resolve the review stop before requesting another assignment",
         ));
     }
     // Match the final delivery fence: authority row, evidence, checkpoint.
@@ -1255,18 +1352,25 @@ pub(crate) fn check_assignment(
                       OR (result.outcome='accepted' AND NOT EXISTS
                           (SELECT 1 FROM role_takeovers WHERE delivery_id=pending.delivery_id)))))",
               &[&repo,&cp["seq"].as_i64()])?.get::<_,bool>(0);
-        // A first review may time out before it can write its own
-        // takeover. The prior task still owns the last checkpoint. Only
-        // the immediate, already CAS-checked successor can inherit the pin.
+        // The CAS already identifies the immediate predecessor. Before
+        // submit, retirement keeps its pointer. Timeout removes it.
+        // Neither path permits skipping a possible takeover.
         let generation = candidate["generation"].as_i64().unwrap_or_default();
         if closed {
             handoff = Some(
                 json!({"repo_id":repo,"assignment_id":assignment,"seq":cp["seq"],"checkpoint_sha256":cp["checkpoint_sha256"]}),
             );
-        } else if owner.is_some()
-            || generation <= 0
-            || !follows_revocation(tx, repo, sprint, task, assignment, generation - 1)?
+        } else if generation <= 0
             || !pinned_handoff(tx, repo, assignment, &cp)?
+            || !unclaimed_interval(tx, repo, assignment, 0, generation - 1)?
+            || !match &owner {
+                Some(h) => {
+                    h.get::<_, &str>(2) == assignment
+                        && h.get::<_, i64>(3) == generation - 1
+                        && guard_retired(tx, repo, assignment, generation - 1)?
+                }
+                None => follows_revocation(tx, repo, sprint, task, assignment, generation - 1)?,
+            }
         {
             return Err(crate::api::one(
                 409,

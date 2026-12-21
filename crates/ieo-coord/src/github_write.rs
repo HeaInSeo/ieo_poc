@@ -188,6 +188,15 @@ fn authorize(
             "request does not match the recorded pull request",
         ));
     }
+    if crate::review_store::bound_branch(tx, repo, sprint, task)?
+        .is_some_and(|bound| bound.strip_prefix("refs/heads/") != Some(branch))
+    {
+        return Err(problem(
+            409,
+            "GITHUB_BRANCH_MISMATCH",
+            "the developer ref differs from the bound pull request",
+        ));
+    }
     if found.get::<_, String>(2) != "semantic_review_passed"
         || found.get::<_, String>(3) != policy_digest
     {
@@ -649,20 +658,21 @@ pub(crate) fn execute(
                 result["observed_head"].as_str(),
                 &format!("merge:{key}"),
             )?;
-        } else if !merging
-            && let Some(head) = if result["outcome"] == "pushed" {
-                result["head_sha"].as_str()
-            } else {
-                observed.as_deref()
+        } else if !merging {
+            // Preserve the observed departure before applying the final
+            // write. A successful push can restore exactly the old SHA.
+            let pushed = result["head_sha"]
+                .as_str()
+                .filter(|_| result["outcome"] == "pushed");
+            for head in observed.as_deref().into_iter().chain(pushed) {
+                crate::review_store::observe_development(
+                    tx,
+                    &who.name,
+                    &reserved["candidate"],
+                    Some(head),
+                    &format!("push:{key}"),
+                )?;
             }
-        {
-            crate::review_store::observe_development(
-                tx,
-                &who.name,
-                &reserved["candidate"],
-                Some(head),
-                &format!("push:{key}"),
-            )?;
         }
         tx.execute(
             "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2 AND result IS NULL",
