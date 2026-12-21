@@ -1,0 +1,58 @@
+running 6 tests
+test p07_r20_bound_read_precedes_successful_push ... P07 R20-2 returned=true submit=201 current=true
+
+thread 'p07_r20_bound_read_precedes_successful_push' (3243233) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6053:9:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r20_correction_and_replacement_can_both_expire_before_takeover ... P07 R20-5 generation=1 control=none next=409
+
+thread 'p07_r20_correction_and_replacement_can_both_expire_before_takeover' (3243352) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7184:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r20_rejections_match_the_three_http_contracts ... P07 R20-6 assignments {"code":"REVIEW_HEAD_MISMATCH","message":"confirm the candidate on the bound branch before starting a new review"}
+P07 R20-6 repro-requests {"code":"STALE_ASSIGNMENT","message":"the review candidate has changed"}
+P07 R20-6 checkpoints {"code":"STALE_ASSIGNMENT","message":"the review candidate has changed"}
+
+thread 'p07_r20_rejections_match_the_three_http_contracts' (3243384) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7243:9:
+assertion `left == right` failed: {"code":"REVIEW_HEAD_MISMATCH","message":"confirm the candidate on the bound branch before starting a new review"}
+  left: 2
+ right: 1
+FAILED
+test p07_r20_retired_preissue_can_continue_only_from_the_same_closed_handoff ... P07 R20-4 control=none next=409
+
+thread 'p07_r20_retired_preissue_can_continue_only_from_the_same_closed_handoff' (3243459) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7103:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r20_review_ref_survives_development_reissue ... P07 R20-3 changed_ref=false depart=true departures=0
+
+thread 'p07_r20_review_ref_survives_development_reissue' (3243504) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7005:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+FAILED
+test p07_r20_same_head_does_not_hide_later_rejection ... P07 R20-1 before_open=false same_event=false disposition="preserved_late" old=201
+
+thread 'p07_r20_same_head_does_not_hide_later_rejection' (3243551) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6939:9:
+assertion `left == right` failed: (201, Object {"approved_head": String("1111111111111111111111111111111111111111"), "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Approved"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: 201
+ right: 409
+FAILED
+
+failures:
+
+failures:
+    p07_r20_bound_read_precedes_successful_push
+    p07_r20_correction_and_replacement_can_both_expire_before_takeover
+    p07_r20_rejections_match_the_three_http_contracts
+    p07_r20_retired_preissue_can_continue_only_from_the_same_closed_handoff
+    p07_r20_review_ref_survives_development_reissue
+    p07_r20_same_head_does_not_hide_later_rejection
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 74 filtered out; finished in 7.40s
