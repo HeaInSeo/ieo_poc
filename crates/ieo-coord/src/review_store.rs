@@ -94,7 +94,38 @@ pub(crate) fn observe_development(
     let repo = str_field(assignment, "repo_id", 256)?;
     let sprint = str_field(assignment, "sprint_id", 256)?;
     let task = str_field(assignment, "task_id", 32)?;
-    let Some(mut state) = load(tx, repo, sprint, task)? else {
+    let review = load(tx, repo, sprint, task)?;
+    // Before the first submission there is no active review identity to
+    // invalidate. Pin the preissued generation across a departure here.
+    // Later rounds already fence claims until a fresh review starts. A
+    // successor issued under that fence may wait for its ref to return.
+    if source != "assignment"
+        && review
+            .as_ref()
+            .is_none_or(|state| state.review_round() == 0)
+        && let Some(guard) = tx.query_opt(
+            "SELECT a.assignment_id,a.generation,a.target_sha
+             FROM assignment_heads h JOIN assignments a USING(repo_id,role,assignment_id,generation)
+             WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2 AND a.task_id=$3
+               AND a.target_sha IS DISTINCT FROM $4
+               AND NOT review_guard_retired(h.repo_id,h.assignment_id,h.generation)",
+            &[&repo, &sprint, &task, &head],
+        )?
+    {
+        // Preserve the exact generation, without spending a review or
+        // deleting the CAS pointer needed to issue its successor.
+        crate::api::history(
+            tx,
+            issuer,
+            "review.guardrail_retired",
+            &json!({
+                "repo_id":repo,"sprint_id":sprint,"task_id":task,"source":source,
+                "assignment_id":guard.get::<_,&str>(0),"generation":guard.get::<_,i64>(1),
+                "target_sha":guard.get::<_,&str>(2),"observed_sha":head
+            }),
+        )?;
+    }
+    let Some(mut state) = review else {
         return Ok(());
     };
     // In Development there is no submitted candidate yet. Only observed
@@ -109,7 +140,9 @@ pub(crate) fn observe_development(
     // The first departure permanently fences the old review. Subsequent
     // push observations update which candidate is eligible, without
     // replaying the departure or changing the violation flag.
-    if !first && !(state.head_departed() && source.starts_with("push:")) {
+    // Even a refused push that saw the unchanged, rejected candidate
+    // supplies positive remote evidence. It is not itself a departure.
+    if !first && !source.starts_with("push:") {
         return Ok(());
     }
     let mut request = json!({
@@ -153,20 +186,17 @@ pub(crate) fn observe_development(
         }
     }
     if !first {
-        let departure: i64 = tx
-            .query_one(
-                "SELECT seq FROM review_transitions
-            WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
-            AND request->>'action'='development_changed' ORDER BY seq DESC LIMIT 1",
-                &[&repo, &sprint, &task],
-            )?
-            .get(0);
-        request["departure_seq"] = json!(departure);
+        // Use the existing history key also when no departure has yet
+        // occurred. In that case the latest PR transition is the anchor.
+        let anchor: i64 = tx.query_one(
+            "SELECT max(seq) FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3",
+            &[&repo,&sprint,&task])?.get(0);
+        request["departure_seq"] = json!(anchor);
         request["repo_id"] = json!(repo);
         request["sprint_id"] = json!(sprint);
         request["task_id"] = json!(task);
         // One observation per effective change, even on repeated recovery.
-        let prior = push_observation(tx, departure)?;
+        let prior = push_observation(tx, repo, sprint, task, anchor)?;
         if prior.is_none_or(|v| {
             v["head_sha"] != request["head_sha"]
                 || v["prior_branch_seq"] != request["prior_branch_seq"]
@@ -200,8 +230,12 @@ pub(crate) fn observe_branch(
     let rows = tx.query(
         "SELECT DISTINCT a.sprint_id,a.task_id FROM assignments a
          WHERE a.repo_id=$1 AND a.role='development' AND a.request->>'branch_ref'=$2
-           AND EXISTS (SELECT 1 FROM review_transitions t WHERE t.repo_id=a.repo_id
-                AND t.sprint_id=a.sprint_id AND t.task_id=a.task_id)",
+           AND (EXISTS (SELECT 1 FROM review_transitions t WHERE t.repo_id=a.repo_id
+                AND t.sprint_id=a.sprint_id AND t.task_id=a.task_id)
+             OR EXISTS (SELECT FROM assignment_heads h JOIN assignments g
+                 USING(repo_id,role,assignment_id,generation)
+                 WHERE h.repo_id=a.repo_id AND h.role='guardrail'
+                   AND g.sprint_id=a.sprint_id AND g.task_id=a.task_id))",
         &[&repo, &branch],
     )?;
     for row in rows {
@@ -248,13 +282,17 @@ fn handed_off_acceptance(
 
 fn push_observation(
     tx: &mut Transaction,
-    departure: i64,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    since: i64,
 ) -> Result<Option<Value>, crate::api::Resp> {
     Ok(tx
         .query_opt(
             "SELECT subject FROM history WHERE action='review.push_observed'
-        AND subject->>'departure_seq'=$1::bigint::text ORDER BY seq DESC LIMIT 1",
-            &[&departure],
+        AND subject->>'repo_id'=$1 AND subject->>'sprint_id'=$2 AND subject->>'task_id'=$3
+        AND (subject->>'departure_seq')::bigint >= $4 ORDER BY seq DESC LIMIT 1",
+            &[&repo, &sprint, &task, &since],
         )?
         .map(|r| r.get(0)))
 }
@@ -273,17 +311,16 @@ fn check_observed_candidate(
         return Ok(());
     };
     let branch = dev.get::<_, Option<&str>>(4);
-    let departure = tx.query_opt(
+    // A local development issuance may retire the review, but cannot
+    // overwrite a remote observation. Compare the latest external transition
+    // with any push read anchored at or after it, then with the ref log.
+    let remote = tx.query_opt(
         "SELECT request,seq FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
-         AND response->>'outcome'='recorded'
-         AND request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
-         ORDER BY seq DESC LIMIT 1", &[&repo,&sprint,&task])?;
-    let departure = match departure {
-        Some(row) if row.get::<_, Value>(0)["action"] == "development_changed" => {
-            Some(push_observation(tx, row.get(1))?.unwrap_or_else(|| row.get(0)))
-        }
-        _ => None,
-    };
+         AND response->>'outcome'='recorded' AND request->>'action'='development_changed'
+         AND request ? 'prior_branch_seq' ORDER BY seq DESC LIMIT 1", &[&repo,&sprint,&task])?;
+    let since = remote.as_ref().map_or(0, |r| r.get(1));
+    let departure =
+        push_observation(tx, repo, sprint, task, since)?.or_else(|| remote.map(|r| r.get(0)));
     let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
     let Some(reference) = pinned.or(branch) else {
         return Ok(());
@@ -444,7 +481,26 @@ pub(crate) fn prerequisite_claim(
     else {
         return Ok(None);
     };
-    latest_claim(tx, repo, owner.get(0), owner.get(1), head, None)
+    let id: &str = owner.get(0);
+    let generation: i64 = owner.get(1);
+    if guard_retired(tx, repo, id, generation)? {
+        return Ok(None);
+    }
+    latest_claim(tx, repo, id, generation, head, None)
+}
+
+fn guard_retired(
+    tx: &mut Transaction,
+    repo: &str,
+    id: &str,
+    generation: i64,
+) -> Result<bool, crate::api::Resp> {
+    Ok(tx
+        .query_one(
+            "SELECT review_guard_retired($1,$2,$3)",
+            &[&repo, &id, &generation],
+        )?
+        .get(0))
 }
 
 /// Judgment and merge must use the same current Guardrail claim. Historical
@@ -697,10 +753,15 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         }
     }
     let mut state = load(tx, repo, sprint, task)?.unwrap_or_default();
-    if (state.head_departed() || state.invalidated())
-        && matches!(action, "submit" | "head_changed" | "reassign" | "replace")
-    {
+    if matches!(action, "submit" | "head_changed" | "reassign" | "replace") {
         check_observed_candidate(tx, repo, sprint, task, head)?;
+        if guard_retired(tx, repo, assignment, generation)? {
+            return Err(problem(
+                409,
+                "REVIEW_HEAD_MISMATCH",
+                "the observed departure requires a fresh Guardrail assignment",
+            ));
+        }
     }
     let prior_phase = state.phase();
     if matches!(action, "head_changed" | "reassign")
@@ -963,10 +1024,18 @@ fn completed_review(
     Ok(tx
         .query_one(
             "SELECT coalesce((SELECT j.outcome='accepted' AND j.policy_digest=$4 AND j.head_sha=$5
-                AND j.facts->'inputs' ? $6
+                AND j.facts->'inputs' ? $6 AND j.event_seq>$7
             FROM judgments j WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3
             ORDER BY j.event_seq DESC LIMIT 1), false)",
-            &[&repo, &sprint, &task, &policy, &head, &event],
+            &[
+                &repo,
+                &sprint,
+                &task,
+                &policy,
+                &head,
+                &event,
+                &claim.get::<_, i64>("sprint_seq"),
+            ],
         )?
         .get(0))
 }
@@ -982,9 +1051,17 @@ fn unclaimed_replacement(
     generation: i64,
     cp: &Value,
 ) -> Result<bool, crate::api::Resp> {
-    if generation <= 0 || cp["generation"] != generation - 1 {
+    // Either the immediate predecessor itself closed, or both G2/0
+    // and its sole replacement G2/1 never ran. In the latter case only
+    // the exact inherited after_run pin can account for the older session.
+    let first = if cp["assignment_id"] == id && generation > 0 && cp["generation"] == generation - 1
+    {
+        generation
+    } else if generation == 1 && cp["assignment_id"] != id && pinned_handoff(tx, repo, id, cp)? {
+        0
+    } else {
         return Ok(false);
-    }
+    };
     Ok(tx.query_one(
         "SELECT EXISTS (
             SELECT FROM review_transitions old
@@ -1001,12 +1078,12 @@ fn unclaimed_replacement(
               AND replacement.request->>'head_sha'=old.request->>'head_sha'
               AND replacement.response->>'outcome'='recorded')
           AND NOT EXISTS (SELECT FROM role_takeovers WHERE repo_id=$1 AND role='guardrail'
-                AND assignment_id=$2 AND generation=$3)
+                AND assignment_id=$2 AND generation BETWEEN $4 AND $3)
           AND NOT EXISTS (SELECT FROM role_deliveries d WHERE repo_id=$1 AND role='guardrail'
-                AND assignment_id=$2 AND generation=$3
+                AND assignment_id=$2 AND generation BETWEEN $4 AND $3
                 AND coalesce((SELECT outcome FROM role_delivery_results WHERE delivery_id=d.delivery_id
                     ORDER BY n DESC LIMIT 1),'unknown') IN ('unknown','accepted'))",
-        &[&repo,&id,&generation])?.get(0))
+        &[&repo,&id,&generation,&first])?.get(0))
 }
 
 // A terminal timeout or invalidation removes the owner. A vacant slot
@@ -1035,8 +1112,8 @@ fn stopped_after_revocation(
         return Ok(false);
     };
     if (other, prior_task) == (sprint, task)
-        || cp["assignment_id"] != id
-        || (cp["generation"] != generation && !unclaimed_replacement(tx, repo, id, generation, cp)?)
+        || ((cp["assignment_id"] != id || cp["generation"] != generation)
+            && !unclaimed_replacement(tx, repo, id, generation, cp)?)
         || !load(tx, repo, other, prior_task)?.is_some_and(|s| {
             s.phase() == ReviewPhase::Blocked
                 && (s.exhausted_review_limit().is_some() || s.timeout_blocks_replacement())
@@ -1095,11 +1172,9 @@ pub(crate) fn check_assignment(
     )?;
     lock(tx, &format!("delivery-evidence:{repo}"))?;
     // A plain assignment can intentionally name a different target for
-    // supervisor comparison. Only a fenced review needs return evidence.
-    if review
-        .as_ref()
-        .is_some_and(|s| s.head_departed() || s.invalidated())
-    {
+    // supervisor comparison. Once the PR is bound, include observations
+    // made before open, even without a subsequent departure.
+    if review.is_some() {
         check_observed_candidate(tx, repo, sprint, task, head)?;
     }
     let mut completed_owner = false;

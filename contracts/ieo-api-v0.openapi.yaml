@@ -1512,22 +1512,34 @@ paths:
         (direct or reconciled) retires the prior candidate without a violation.
         The first departure remains recorded. Check the latest bound push or
         branch observation before issuance and submission, including the first
-        review after opening the PR. A verified head on the bound PR remains
-        evidence if a direct push is refused or recovery cannot read the ref.
+        review after opening the PR. Include matching ref observations made
+        before opening. Before first submission a departure retires the
+        preissued reviewer for the old SHA. Returning to that SHA requires
+        a fresh assignment and report. A verified head on the bound PR remains
+        evidence if a direct push is refused or recovery cannot read the ref,
+        even if that read confirmed the rejected SHA. Issuing a development
+        assignment alone cannot supersede the remote observation.
         A confirmed push supersedes its pre-write observation. Observing a SHA
         alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
         a fresh ID at generation zero is allowed after the prior review is approved and accepted
-        under the current policy. An independent task may also take over after
+        under the current policy. A Guardrail claim supporting a judgment must
+        already have existed at that judgment. A new revision or generation
+        reusing its event ID cannot reinstate withdrawn prerequisite credit.
+        An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
         The terminal issuance, stop decision and revocation must identify the
         same owner. If the sole replacement expired without takeover and has no
         accepted or unresolved delivery, the immediately preceding generation
         of that same assignment may supply the closing checkpoint. Both timeout
-        and replacement records must match the candidate. This keeps the prior task
+        and replacement records must match the candidate. If generations zero
+        and one both expired without takeover, a subsequent independent task
+        may use the exact closing checkpoint pinned at the original handoff.
+        Neither generation may have accepted or unresolved delivery.
+        This keeps the prior task
         blocked, preserves counts, decisions and checkpoints, and grants no
         prerequisite credit. If there is a checkpoint, the current reviewer's last takeover
         must have an accepted delivery and a matching, untampered `after_run` checkpoint.

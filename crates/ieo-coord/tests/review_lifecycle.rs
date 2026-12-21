@@ -3108,9 +3108,7 @@ fn r11_fixture() -> Option<(
     github_review_fixture(true)
 }
 
-fn github_review_fixture(
-    merged: bool,
-) -> Option<(
+fn github_before_submit() -> Option<(
     Env,
     ieo_coord::github_write::Config,
     tempfile::TempDir,
@@ -3134,6 +3132,18 @@ fn github_review_fixture(
         assign(&e, "guardrail", "G1", 0, "01-01", SHA1, json!(null)).0,
         201
     );
+    Some((e, config, dir, receiver))
+}
+
+fn github_review_fixture(
+    merged: bool,
+) -> Option<(
+    Env,
+    ieo_coord::github_write::Config,
+    tempfile::TempDir,
+    tiny_http::Server,
+)> {
+    let (e, config, dir, receiver) = github_before_submit()?;
     assert_eq!(
         e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0))
             .0,
@@ -3915,8 +3925,14 @@ fn r13_two_tasks(e: &Env) -> String {
     two_task_review(e, 3)
 }
 fn two_task_review(e: &Env, ceiling: u64) -> String {
+    handoff_plan(e, ceiling, false)
+}
+fn handoff_plan(e: &Env, ceiling: u64, third_independent: bool) -> String {
     let mut s = spec("repo-a", 5, ceiling);
     s["tasks"][1]["prerequisites"] = json!([]);
+    if third_independent {
+        s["tasks"][2]["prerequisites"] = json!([]);
+    }
     s["tasks"][1]["outputs"] =
         json!([{"artifact_id":"01-02-output","description":"required output","required":true}]);
     s["digest"] = json!(ieo_spec::spec_digest(&s));
@@ -5827,6 +5843,7 @@ fn p07_r18_refused_push_keeps_bound_pr_observation() {
 enum PushCase {
     Correction(Option<bool>),
     BeforeSubmit(bool),
+    FirstRefused(bool),
     Refused,
 }
 // All commits travel through a real Git bundle and a local bare remote.
@@ -5977,6 +5994,61 @@ fn push_sequence(scenario: PushCase) {
     };
     if second.is_none() {
         assert_eq!(r16_queue(&e, "before-push", 0, &a).0, 202);
+    }
+    if let PushCase::FirstRefused(confirm_push) = scenario {
+        // The PR GET succeeded but the candidate is absent from the bundle.
+        let missing = commit("not in bundle");
+        let got = std::thread::scope(|scope| {
+            let send=scope.spawn(||e.post_k("dev-a","/v0/coordinator/github/push","first-refusal",
+                &json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","head_sha":missing,
+                    "pull_request":7,"assignment_id":"D1","generation":0})));
+            pull(7, "p07", &a);
+            send.join().unwrap()
+        });
+        assert_eq!(got.0, 409, "{got:?}");
+        assert_eq!(got.1["reason"], "candidate_bundle_unavailable");
+        assert_eq!(fixture_git(&remote, &["rev-parse", "refs/heads/p07"]), a);
+        assert_eq!(e.db().query_one("SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed'",&[]).unwrap().get::<_,i64>(0),0);
+        r11_develop(&e, 1, &missing);
+        e.reopen_github_server(config.clone());
+        let guard = r19_guard(&e, 1, &missing);
+        println!(
+            "P07 R19-4 refused=409 confirm_push={confirm_push} stale={}",
+            guard.0
+        );
+        r19_mismatch(guard);
+        assert_eq!(
+            e.post(
+                "assigner",
+                REVIEW,
+                &r10_event("early", "submit", &missing, 1)
+            )
+            .0,
+            409
+        );
+        if confirm_push {
+            fixture_git(
+                &repo,
+                &["bundle", "create", bundle.to_str().unwrap(), "HEAD"],
+            );
+            push(&e, "confirmed", 1, &a, &missing, false);
+        } else {
+            fixture_git(
+                &repo,
+                &["push", remote.to_str().unwrap(), "HEAD:refs/heads/p07"],
+            );
+            r19_branch(&e, "observed-b", &missing);
+        }
+        e.reopen_github_server(config);
+        assert_eq!(r19_guard(&e, 1, &missing).0, 201);
+        let next = e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("current", "submit", &missing, 1),
+        );
+        assert_eq!(next.0, 201, "{next:?}");
+        assert_eq!(next.1["unauthorized_head_change"], false);
+        return;
     }
     push(&e, "push-first", 0, &a, &b, second.is_none());
 
@@ -6432,5 +6504,302 @@ fn p07_r18_unclaimed_replacement_retains_last_closed_checkpoint() {
                 .get::<_, i64>(0),
             1
         );
+    }
+}
+
+fn r19_guard(e: &Env, n: u64, head: &str) -> (u16, serde_json::Value) {
+    let prev = if n == 0 {
+        json!(null)
+    } else {
+        json!({"assignment_id":"G1","generation":n-1})
+    };
+    assign(e, "guardrail", "G1", n, "01-01", head, prev)
+}
+fn r19_branch(e: &Env, id: &str, sha: &str) {
+    let got = evidence(
+        e,
+        id,
+        "branch_head",
+        json!({"sha":sha,"ref":"refs/heads/p07","source_ref":id}),
+    );
+    assert_eq!(got.0, 201, "{got:?}");
+}
+fn r19_open(e: &Env) {
+    let mut open = r10_event("open", "open", SHA1, 0);
+    open["assignment_id"] = json!("D1");
+    let got = e.post("assigner", REVIEW, &open);
+    assert_eq!(got.0, 201, "{got:?}");
+}
+fn r19_mismatch(got: (u16, serde_json::Value)) {
+    assert_eq!(got.0, 409, "{got:?}");
+    assert_eq!(code(&got.1), "REVIEW_HEAD_MISMATCH", "{got:?}");
+}
+
+#[test]
+fn p07_r19_approval_must_predate_judgment_even_when_event_id_matches() {
+    for (generation, id, refresh) in [
+        (1, "original", false),
+        (1, "distinct", false),
+        (0, "original", false),
+        (1, "original", true),
+        (1, "distinct", true),
+    ] {
+        let Some(mut e) = start() else { return };
+        r18_plan(&e, false);
+        full_evidence(&e, SHA1, "a");
+        assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
+        let claim = |id, n, r, reject| {
+            let sent = e.post(
+                "gr-a",
+                "/v0/agent/reports",
+                &r10_claim(id, "G1", n, SHA1, r, reject),
+            );
+            assert_eq!(sent.0, 202, "{sent:?}");
+            assert_eq!(sent.1["disposition"], "current");
+        };
+        claim("original", 0, 1, false);
+        assert_eq!(
+            judge(&e, "original-verdict", "01-01").1["outcome"],
+            "accepted"
+        );
+        claim("original", 0, 2, true);
+        if generation != 0 {
+            assert_eq!(r19_guard(&e, generation, SHA1).0, 201);
+        }
+        claim(id, generation, 3, false);
+        if refresh {
+            assert_eq!(judge(&e, "new-verdict", "01-01").1["outcome"], "accepted");
+        }
+        let moved = assign(
+            &e,
+            "guardrail",
+            "G2",
+            0,
+            "01-03",
+            SHA3,
+            json!({"assignment_id":"G1","generation":generation}),
+        );
+        assert_eq!(moved.0, 201, "{moved:?}");
+        e.reopen_server(None);
+        let got = r13_next(&e, false);
+        println!(
+            "P07 R19-1 generation={generation} event={id} refresh={refresh} next={}",
+            got.0
+        );
+        if refresh {
+            assert_eq!(got.0, 201, "{got:?}");
+            assert_eq!(r13_next(&e, false).0, 200);
+        } else {
+            r17_prerequisite_denied(got);
+            assert_eq!(
+                e.db()
+                    .query_one(
+                        "SELECT count(*) FROM assignments WHERE assignment_id='D2'",
+                        &[]
+                    )
+                    .unwrap()
+                    .get::<_, i64>(0),
+                0
+            );
+        }
+    }
+}
+
+#[test]
+fn p07_r19_first_review_cannot_resurrect_predeparture_claim() {
+    for before_open in [false, true] {
+        let Some((mut e, config, _dir, receiver)) = github_before_submit() else {
+            return;
+        };
+        full_evidence(&e, SHA1, "original");
+        assert_eq!(evidence(&e,"pr-ci","ci_run",json!({"sha":SHA1,"source_ref":"fixture/check","conclusion":"success","pull_request":7})).0,201);
+        let claim = r10_claim("early", "G1", 0, SHA1, 1, false);
+        assert_eq!(
+            e.post("gr-a", "/v0/agent/reports", &claim).1["counts_for_current_judgment"],
+            true
+        );
+        if !before_open {
+            r19_open(&e);
+        }
+        r19_branch(&e, "away", SHA2);
+        r19_branch(&e, "return", SHA1);
+        if before_open {
+            r19_open(&e);
+        }
+        e.reopen_github_server(config);
+        let old = e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("old-submit", "submit", SHA1, 0),
+        );
+        let mut approval = r10_event("old-approval", "approve", SHA1, 0);
+        approval["report_id"] = json!("early");
+        approval["report_revision"] = json!(1);
+        let decision = e.post("assigner", REVIEW, &approval);
+        let receipt = e.post("gr-a", "/v0/agent/reports", &claim);
+        println!(
+            "P07 R19-2 before_open={before_open} submit={} decision={} current={}",
+            old.0, decision.1["phase"], receipt.1["counts_for_current_judgment"]
+        );
+        r19_mismatch(old);
+        r11_denied(&e, "predeparture-merge", true, 0);
+        assert!(receiver.try_recv().unwrap().is_none());
+        println!("P07 R19-2 merge=409 intents=0 requests=0");
+        assert!(
+            decision.0 == 409 || decision.1["outcome"] == "preserved_late",
+            "{decision:?}"
+        );
+        assert_eq!(receipt.1["counts_for_current_judgment"], false);
+        assert_eq!(
+            e.get("alice", "/v0/sprints/POC-01/state").1["latest_claims"],
+            json!([])
+        );
+        assert_eq!(r16_queue(&e, "old-generation", 0, SHA1).0, 409);
+        assert_eq!(
+            e.db()
+                .query_one(
+                    "SELECT count(*) FROM review_transitions WHERE response->>'phase'='Approved'",
+                    &[]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            0
+        );
+        assert_eq!(r19_guard(&e, 1, SHA1).0, 201);
+        assert_eq!(
+            e.post("assigner", REVIEW, &r10_event("fresh", "submit", SHA1, 1))
+                .0,
+            201
+        );
+        assert_eq!(
+            e.get("alice", "/v0/sprints/POC-01/state").1["latest_claims"],
+            json!([])
+        );
+        assert_eq!(
+            r10_verdict(&e, "new-approval", SHA1, 1, false)["phase"],
+            "Approved"
+        );
+    }
+}
+
+#[test]
+fn p07_r19_first_review_rechecks_branch_on_both_sides_of_open() {
+    for (preissued, before_open) in [(false, true), (true, true), (false, false), (true, false)] {
+        let Some(mut e) = start() else { return };
+        ready_sprint(&e, 4);
+        r11_develop(&e, 0, SHA1);
+        if preissued {
+            assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
+        }
+        if !before_open {
+            r19_open(&e);
+        }
+        r19_branch(&e, "away", SHA2);
+        if before_open {
+            r19_open(&e);
+        }
+        e.reopen_server(None);
+        let stale = if preissued {
+            e.post("assigner", REVIEW, &r10_event("stale", "submit", SHA1, 0))
+        } else {
+            r19_guard(&e, 0, SHA1)
+        };
+        println!(
+            "P07 R19-3 before_open={before_open} preissued={preissued} stale={}",
+            stale.0
+        );
+        r19_mismatch(stale);
+        r11_develop(&e, 1, SHA2);
+        let n = u64::from(preissued);
+        assert_eq!(r19_guard(&e, n, SHA2).0, 201);
+        let fresh = e.post("assigner", REVIEW, &r10_event("fresh", "submit", SHA2, n));
+        assert_eq!(fresh.0, 201, "{fresh:?}");
+        assert_eq!(fresh.1["unauthorized_head_change"], false);
+    }
+}
+
+#[test]
+fn p07_r19_refused_first_correction_pins_unchanged_remote() {
+    for confirm_push in [true, false] {
+        push_sequence(PushCase::FirstRefused(confirm_push));
+    }
+}
+
+#[test]
+fn p07_r19_handoff_after_both_successor_generations_expire() {
+    for (control, generation) in [
+        ("none", 0),
+        ("tamper", 0),
+        ("unknown", 0),
+        ("accepted", 0),
+        ("missing", 1),
+        ("accepted", 1),
+        ("not_accepted", 1),
+    ] {
+        let Some(mut e) = start() else { return };
+        let digest = handoff_plan(&e, 3, true);
+        assert_eq!(r13_takeover(&e, &digest, 1, "G1", SHA1, "takeover").0, 201);
+        r10_verdict(&e, "approved", SHA1, 0, false);
+        r11_evidence(&e, SHA1, "first");
+        assert_eq!(
+            judge(&e, "accepted-first", "01-01").1["outcome"],
+            "accepted"
+        );
+        assert_eq!(r13_takeover(&e, &digest, 2, "G1", SHA1, "after_run").0, 201);
+        assert_eq!(r13_next(&e, false).0, 201);
+        assert_eq!(r13_next(&e, true).0, 201);
+        let step = |e: &Env, action: &str, n| {
+            let mut event = r10_event(&format!("{action}-{n}"), action, SHA2, n);
+            event["assignment_id"] = json!("G2");
+            event["task_id"] = json!("01-02");
+            event["pull_request"] = json!(8);
+            e.post("assigner", REVIEW, &event)
+        };
+        assert_eq!(step(&e, "submit", 0).0, 201);
+        age_all_reviews(&e);
+        assert_eq!(step(&e, "timeout", 0).1["replacement_candidate"], true);
+        assert_eq!(
+            assign(&e, "guardrail", "G2", 1, "01-02", SHA2, json!(null)).0,
+            201
+        );
+        age_all_reviews(&e);
+        let stopped = step(&e, "timeout", 1);
+        assert_eq!(stopped.1["phase"], "Blocked", "{stopped:?}");
+        assert!(stopped.1["decision_event_id"].is_string());
+        // Inject an incomplete ledger or a different handoff pin at restore.
+        match control {
+            "none"=>{},
+            "tamper"=>e.db().batch_execute("ALTER TABLE history DISABLE TRIGGER history_append_only;
+                UPDATE history SET subject=subject || jsonb_build_object('checkpoint_sha256',repeat('0',64)) WHERE action='guardrail.handoff';
+                ALTER TABLE history ENABLE TRIGGER history_append_only;").unwrap(),
+            _=>{
+                let raw=checkpoint(3,generation,&digest,json!({"role":"guardrail","assignment_id":"G2","phase":"takeover",
+                    "session_id":"no-takeover","delivery_id":"D-t-unclaimed","target_sha":SHA2}));
+                ensure_delivery(&e,raw.as_bytes());
+                if control!="missing" {
+                    e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ('D-t-unclaimed',1,'[]',$1)",&[&control]).unwrap();
+                }
+            }
+        }
+        e.reopen_server(None);
+        assert_eq!(
+            assign(&e, "guardrail", "G2", 2, "01-02", SHA2, json!(null)).0,
+            409
+        );
+        let next = |e: &Env| assign(e, "guardrail", "G3", 0, "01-03", SHA3, json!(null));
+        let got = next(&e);
+        println!(
+            "P07 R19-5 handoff={control} generation={generation} next={}",
+            got.0
+        );
+        if !matches!(control, "none" | "not_accepted") {
+            assert_eq!(got.0, 409, "{got:?}");
+            continue;
+        }
+        assert_eq!(got.0, 201, "{got:?}");
+        assert_eq!(next(&e).0, 200);
+        assert_eq!(e.db().query_one("SELECT count(DISTINCT subject->>'assignment_id') FROM history WHERE action='guardrail.handoff' AND subject->>'seq'='2' AND subject->>'checkpoint_sha256'=(SELECT subject->>'checkpoint_sha256' FROM history WHERE action='guardrail.handoff' AND subject->>'assignment_id'='G2')",&[]).unwrap().get::<_,i64>(0),2);
+        assert_eq!(r13_takeover(&e, &digest, 3, "G3", SHA3, "takeover").0, 201);
+        assert_eq!(step(&e, "submit", 1).0, 409);
     }
 }

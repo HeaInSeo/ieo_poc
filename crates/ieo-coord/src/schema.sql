@@ -617,6 +617,16 @@ CREATE TABLE IF NOT EXISTS review_transitions (
 CREATE OR REPLACE TRIGGER review_transitions_append_only BEFORE UPDATE OR DELETE ON review_transitions
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
+-- An observed departure also retires any already issued reviewer for
+-- the departed SHA, including before the first PR transition. Submission
+-- can start a new round but cannot restore the retired generation.
+CREATE OR REPLACE FUNCTION review_guard_retired(text,text,bigint)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (SELECT FROM history WHERE action='review.guardrail_retired'
+        AND subject->>'repo_id'=$1 AND subject->>'assignment_id'=$2
+        AND subject->>'generation'=$3::text)
+$$;
+
 -- Per-round fence shared by status, receipts, judgment and reproduction.
 -- Only starting a fresh review can supersede a recorded departure.
 CREATE OR REPLACE FUNCTION review_head_departed(text,text,text)
@@ -627,6 +637,10 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
           AND response->>'outcome'='recorded'
           AND request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
         ORDER BY seq DESC LIMIT 1), false)
+        OR EXISTS (SELECT FROM assignment_heads h JOIN assignments a
+            USING(repo_id,role,assignment_id,generation)
+            WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2 AND a.task_id=$3
+              AND review_guard_retired(h.repo_id,h.assignment_id,h.generation))
 $$;
 
 -- Durable intent before an external write. A missing result is unresolved and

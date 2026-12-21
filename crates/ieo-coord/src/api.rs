@@ -4133,7 +4133,11 @@ fn acceptance_still_supported(
         // by G3. Only a later live objection can withdraw this acceptance.
         // Both sequence numbers belong to the prerequisite's own sprint.
         if claim.get::<_, &str>(1) == "approve" {
-            approved = used(format!("claim:{}", claim.get::<_, &str>(2)));
+            // A claim ID is reusable across revisions and generations.
+            // The winning immutable row must already have existed when
+            // this sprint's judgment recorded that input.
+            approved = claim.get::<_, i64>("sprint_seq") < verdict_seq
+                && used(format!("claim:{}", claim.get::<_, &str>(2)));
         } else if claim.get::<_, i64>("sprint_seq") > verdict_seq {
             return Ok(false);
         }
