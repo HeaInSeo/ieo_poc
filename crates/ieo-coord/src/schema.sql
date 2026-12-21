@@ -658,6 +658,42 @@ CREATE TABLE IF NOT EXISTS github_write_intents (
 ALTER TABLE review_transitions ADD COLUMN IF NOT EXISTS recorded_at timestamptz
     NOT NULL DEFAULT clock_timestamp();
 
+-- Older coordinators recorded PR transitions and assignment requests
+-- but not the ref pin. Recover it before accepting any new assignments.
+-- An explicit open identifies its developer exactly. A direct submit
+-- identifies a Guardrail owner, so use the matching development head at
+-- that transition, with issuance journal order as the tie breaker.
+-- Never replace an existing pin or change the original decision.
+WITH first_pr AS (
+    SELECT DISTINCT ON (repo_id,sprint_id,task_id)
+           repo_id,sprint_id,task_id,request,recorded_at
+    FROM review_transitions
+    WHERE request->>'action' IN ('open','submit') AND response->>'outcome'='recorded'
+    ORDER BY repo_id,sprint_id,task_id,seq
+)
+INSERT INTO history (actor,action,subject)
+SELECT 'coordinator-migration','review.branch_bound',
+       jsonb_build_object('repo_id',p.repo_id,'sprint_id',p.sprint_id,'task_id',p.task_id,
+         'pull_request',p.request->'pull_request','branch_ref',dev.request->>'branch_ref',
+         'assignment_id',dev.assignment_id,'generation',dev.generation)
+FROM first_pr p
+JOIN LATERAL (
+    SELECT a.request,a.assignment_id,a.generation
+    FROM assignments a JOIN history h ON h.action='assignment.issued'
+        AND h.subject->>'repo_id'=a.repo_id AND h.subject->>'role'=a.role
+        AND h.subject->>'assignment_id'=a.assignment_id
+        AND h.subject->>'generation'=a.generation::text
+    WHERE a.role='development' AND (a.repo_id,a.sprint_id,a.task_id)=(p.repo_id,p.sprint_id,p.task_id)
+      AND CASE WHEN p.request->>'action'='open'
+               THEN a.assignment_id=p.request->>'assignment_id' AND a.generation::text=p.request->>'generation'
+               ELSE a.target_sha=p.request->>'head_sha' AND a.issued_at<=p.recorded_at END
+    ORDER BY h.seq DESC LIMIT 1
+) dev ON true
+WHERE dev.request->>'branch_ref' IS NOT NULL
+  AND NOT EXISTS (SELECT FROM history h WHERE h.action='review.branch_bound'
+      AND h.subject->>'repo_id'=p.repo_id AND h.subject->>'sprint_id'=p.sprint_id
+      AND h.subject->>'task_id'=p.task_id);
+
 -- 02-06: additive migration, preserving older queued requests and their IDs.
 ALTER TABLE repro_requests ADD COLUMN IF NOT EXISTS run_key text;
 ALTER TABLE repro_requests ADD COLUMN IF NOT EXISTS runner_image text;

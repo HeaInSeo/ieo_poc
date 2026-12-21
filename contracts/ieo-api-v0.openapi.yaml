@@ -522,6 +522,9 @@ paths:
         Moving to an authorized correction also retires the rejected candidate's
         reports and reproduction authority immediately, without recording a violation.
         A late claim from another generation cannot supersede it.
+        A preissued successor retains its own report order across departure
+        of the prior candidate. The earlier round's fence does not turn the
+        successor's newer rejection into a late report.
         A stored claim is never a completion verdict.
       requestBody:
         required: true
@@ -1515,10 +1518,13 @@ paths:
         review after opening the PR. Include matching ref observations made
         before opening. The PR retains its bound ref across development
         reissues even when the latest request omits or changes branch_ref.
+        Existing PRs also retain their original binding during an upgrade.
         A GitHub write still requires the current developer to name that ref.
         Before first submission, observing the same SHA preserves report
         ordering, including a later rejection. A departure retires the
-        preissued reviewer for the old SHA. Returning to that SHA requires
+        preissued reviewer for the old SHA, including a different development
+        assignment before PR open. The retired pointer authorizes only
+        succession, never delivery. Returning to that SHA requires
         a fresh assignment and report. A verified head on the bound PR remains
         evidence if a direct push is refused or recovery cannot read the ref,
         even if that read confirmed the rejected SHA. Issuing a development
@@ -1536,6 +1542,9 @@ paths:
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
+        A fourth ordinary review can likewise expire without a replacement.
+        A failed replacement reservation returns the assignment rejection
+        list and spends neither an issuance nor a replacement.
         The terminal issuance, stop decision and revocation must identify the
         same owner. The last actual session may precede unclaimed corrections
         and the sole replacement. Timeout and replacement must match the candidate.

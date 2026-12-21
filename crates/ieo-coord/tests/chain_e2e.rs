@@ -108,6 +108,7 @@ impl Drop for Coord {
 
 /// The role service behind an HTTP port.
 struct Role {
+    starts: Arc<std::sync::atomic::AtomicUsize>,
     svc: Arc<Service>,
     pause_status: Arc<Mutex<Option<std::sync::mpsc::Sender<tiny_http::Request>>>>,
     port: u16,
@@ -120,11 +121,16 @@ impl Role {
             None::<std::sync::mpsc::Sender<tiny_http::Request>>,
         ));
         let gate = Arc::clone(&pause_status);
+        let starts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let observed = starts.clone();
         let server = tiny_http::Server::http("127.0.0.1:0").expect("bind");
         let port = server.server_addr().to_ip().expect("ip").port();
         let h = Arc::clone(&svc);
         std::thread::spawn(move || {
             for req in server.incoming_requests() {
+                if matches!(req.url(), "/v0/role/start" | "/v0/role/reconnect") {
+                    observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
                 // Hand only the selected GET to the test thread. The same
                 // supervisor serves every other request in the meantime.
                 if req.url() == "/v0/role/status"
@@ -138,6 +144,7 @@ impl Role {
             }
         });
         Role {
+            starts,
             svc,
             pause_status,
             port,
@@ -1643,6 +1650,116 @@ fn replacement(
         println!("P07 R10-4 {phase} incompatible=409 same_id_successor=201 after_run=1");
         return;
     }
+    if phase == "retired_before_open" {
+        let mut report = common::report("guardrail", "close-first", "G1", 0, "01-01", SHA1);
+        report["evidence"] = json!([
+            format!("ieo-delivery:{}", first.1["delivery_id"].as_str().unwrap()),
+            "ieo-attempt:original"
+        ]);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &report).0, 202);
+        event["event_id"] = json!("approved");
+        event["action"] = json!("approve");
+        event["report_id"] = json!("close-first");
+        event["report_revision"] = json!(1);
+        let approved = transition(&event);
+        assert_eq!(approved.1["approved_head"], SHA1, "{approved:?}");
+        let ingest = |kind: &str, id: &str, mut v: Value| {
+            v["repo_id"] = json!("repo-a");
+            v["kind"] = json!(kind);
+            v["evidence_id"] = json!(id);
+            let got = post("ingest", "/v0/coordinator/evidence", None, &v);
+            assert_eq!(got.0, 201, "{got:?}");
+        };
+        ingest(
+            "ci_run",
+            "green",
+            json!({"sha":SHA1,"source_ref":"fixture/check","conclusion":"success","pull_request":7}),
+        );
+        ingest(
+            "merge",
+            "merged",
+            json!({"head_sha":SHA1,"merged_sha":common::MERGE,"source_ref":"pull/7","pull_request":7}),
+        );
+        ingest(
+            "main_ci",
+            "main",
+            json!({"sha":common::MERGE,"conclusion":"success","source_ref":"actions/run/1"}),
+        );
+        ingest(
+            "output",
+            "out",
+            json!({"sha":SHA1,"task_id":"01-01","artifact_id":"01-01-output","ref":"a.md"}),
+        );
+        ingest(
+            "followups",
+            "follow",
+            json!({"sha":common::MERGE,"task_id":"01-01","accepted":true,"ref":"ledger"}),
+        );
+        let accepted = post(
+            "judge",
+            "/v0/coordinator/judgments",
+            None,
+            &json!({"judgment_id":"judge-one","repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01"}),
+        );
+        assert_eq!(accepted.1["outcome"], "accepted", "{accepted:?}");
+        let issue = |role: &str, id: &str, generation: u64, prev: &str| {
+            let mut body = json!({"repo_id":"repo-a","role":role,"assignment_id":id,"generation":generation,
+                "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-02","target_sha":common::SHA2,
+                "expected_current":{"assignment_id":prev,"generation":0}});
+            if role == "development" {
+                body["branch_ref"] = json!("refs/heads/task-two");
+            }
+            post("assigner", "/v0/coordinator/assignments", None, &body)
+        };
+        let second = issue("development", "D2", 0, "A1");
+        assert_eq!(second.0, 201, "{second:?}");
+        let guard2 = issue("guardrail", "G2", 0, "G1");
+        assert_eq!(guard2.0, 201, "{guard2:?}");
+        for (id, sha) in [("away", common::SHA3), ("back", common::SHA2)] {
+            ingest(
+                "branch_head",
+                id,
+                json!({"ref":"refs/heads/task-two","sha":sha,"source_ref":id}),
+            );
+        }
+        coord.stop();
+        coord.start();
+        let second_request = |id: &str, n: i64| {
+            let mut q = request(id, n);
+            q["assignment_id"] = json!("G2");
+            q
+        };
+        let starts = || guard.starts.load(std::sync::atomic::Ordering::SeqCst);
+        let before = starts();
+        let stale = deliver("retired-before-open", &second_request("retired", 0));
+        let rows = db()
+            .query_one(
+                "SELECT count(*) FROM role_deliveries WHERE assignment_id='G2' AND generation=0",
+                &[],
+            )
+            .unwrap()
+            .get::<_, i64>(0);
+        println!(
+            "P07 R21-4 status={} result={} starts={} deliveries={rows}",
+            stale.0,
+            stale.1["result"]["outcome"],
+            starts() - before
+        );
+        assert_eq!(stale.0, 409, "{stale:?}");
+        assert_eq!(common::code(&stale.1), "REVIEW_DELIVERY_DENIED");
+        assert_eq!((starts() - before, rows), (0, 0));
+        assert_eq!(issue("guardrail", "G2", 1, "G2").0, 201);
+        assert_eq!(issue("guardrail", "G2", 1, "G2").0, 200);
+        let fresh = deliver("new-after-retirement", &second_request("successor", 1));
+        assert_eq!(fresh.1["result"]["outcome"], "accepted", "{fresh:?}");
+        observed("successor");
+        assert_eq!(starts() - before, 1);
+        assert_eq!(cp()["assignment_id"], "G2");
+        assert_eq!(cp()["generation"], 1);
+        assert_eq!(cp()["phase"], "after_run");
+        println!("P07 R21-4 successor=201 replay=200 starts=1 closed=1");
+        return;
+    }
     let after_approval = matches!(phase, "approved_change" | "approved_change_timeout");
     if after_approval || matches!(phase, "corrected" | "corrected_timeout") {
         // Keep the previous real checkpoint. Change the development head and
@@ -2096,4 +2213,9 @@ fn guard_race(
         assert_eq!(end["last"]["stop"], "CentralRefused");
         assert!(!dir.join("guard/state/checkpoint.json").exists());
     }
+}
+
+#[test]
+fn p07_r21_retired_before_open_never_reaches_the_supervisor() {
+    e2e("http", false, Some("retired_before_open"));
 }

@@ -139,14 +139,14 @@ pub(crate) fn observe_development(
     let sprint = str_field(assignment, "sprint_id", 256)?;
     let task = str_field(assignment, "task_id", 32)?;
     let review = load(tx, repo, sprint, task)?;
-    // Before the first submission there is no active review identity to
-    // invalidate. Pin the preissued generation across a departure here.
-    // Later rounds already fence claims until a fresh review starts. A
-    // successor issued under that fence may wait for its ref to return.
-    if source != "assignment"
-        && review
-            .as_ref()
-            .is_none_or(|state| state.review_round() == 0)
+    // In development or correction a reviewer may already be assigned
+    // for the next submission. A different SHA (even an assignment
+    // without a remote ref observation) retires that exact generation.
+    // The pointer remains for CAS, never for dispatch. The submitted
+    // candidate has its own departure fence below.
+    if review
+        .as_ref()
+        .is_none_or(ReviewLifecycle::developer_push_allowed)
         && let Some(guard) = tx.query_opt(
             "SELECT a.assignment_id,a.generation,a.target_sha
              FROM assignment_heads h JOIN assignments a USING(repo_id,role,assignment_id,generation)
@@ -561,6 +561,31 @@ fn guard_retired(
             &[&repo, &id, &generation],
         )?
         .get(0))
+}
+
+/// Store every report of a preissued successor in the same revision
+/// order. A task-level departure fences the *submitted* generation, not
+/// a later one. This does not authorize judgment or reproduction: those
+/// still wait for the new submission to clear the round fence.
+pub(crate) fn claim_retired(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    id: &str,
+    generation: i64,
+) -> Result<bool, crate::api::Resp> {
+    if guard_retired(tx, repo, id, generation)? {
+        return Ok(true);
+    }
+    Ok(tx
+        .query_one(
+            "SELECT review_head_departed($1,$2,$3)",
+            &[&repo, &sprint, &task],
+        )?
+        .get::<_, bool>(0)
+        && active_assignment(tx, repo, sprint, task)?
+            .is_some_and(|(a, g)| a == id && g == generation))
 }
 
 /// Judgment and merge must use the same current Guardrail claim. Historical
@@ -1132,18 +1157,17 @@ fn unclaimed_interval(
 }
 
 // The last actual session may precede one or more unclaimed corrections.
-// Still require the exact timeout -> replacement link, terminal stop
-// and revocation, and a closed checkpoint for the last actual owner.
-fn unclaimed_replacement(
+// Check a timeout link for every actual replacement, including one
+// before a later ordinary correction. Exhausting the fourth round
+// does not require spending a replacement. The caller verifies the
+// terminal decision and revocation, and the last closed session.
+fn unclaimed_tail(
     tx: &mut Transaction,
     repo: &str,
     id: &str,
     generation: i64,
     cp: &Value,
 ) -> Result<bool, crate::api::Resp> {
-    if generation <= 0 {
-        return Ok(false);
-    }
     let first = if cp["assignment_id"] == id {
         let Some(prior) = cp["generation"]
             .as_i64()
@@ -1160,23 +1184,29 @@ fn unclaimed_replacement(
     if !unclaimed_interval(tx, repo, id, first, generation)? {
         return Ok(false);
     }
+    // The terminal authority must have entered review. Other
+    // unclaimed generations may have been retired before submission.
     Ok(tx
         .query_one(
-            "SELECT EXISTS (
-            SELECT FROM review_transitions old
-            JOIN review_transitions replacement USING(repo_id,sprint_id,task_id)
-            WHERE old.repo_id=$1 AND old.request->>'assignment_id'=$2
-              AND (old.request->>'generation')::bigint=$3::bigint-1
-              AND old.request->>'action'='timeout' AND old.response->>'replacement_candidate'='true'
-              AND old.response->>'outcome'='recorded'
-              AND replacement.seq>old.seq
-              AND replacement.request->>'action'='replace'
-              AND replacement.request->>'assignment_id'=$2
-              AND (replacement.request->>'generation')::bigint=$3
-              AND replacement.request->>'pull_request'=old.request->>'pull_request'
-              AND replacement.request->>'head_sha'=old.request->>'head_sha'
-              AND replacement.response->>'outcome'='recorded')",
-            &[&repo, &id, &generation],
+            "WITH starts AS (
+           SELECT seq, request AS r FROM review_transitions
+           WHERE repo_id=$1 AND request->>'assignment_id'=$2
+             AND (request->>'generation')::bigint BETWEEN $3 AND $4
+             AND response->>'outcome'='recorded'
+             AND request->>'action' IN ('submit','head_changed','reassign','replace')
+         )
+         SELECT EXISTS (SELECT FROM starts WHERE (r->>'generation')::bigint=$4)
+          AND NOT EXISTS (
+            SELECT FROM starts s WHERE s.r->>'action'='replace' AND NOT EXISTS (
+              SELECT FROM review_transitions old
+              WHERE old.repo_id=$1 AND old.seq<s.seq AND old.request->>'assignment_id'=$2
+                AND old.request->>'action'='timeout'
+                AND (old.request->>'generation')::bigint=(s.r->>'generation')::bigint-1
+                AND old.request->>'pull_request'=s.r->>'pull_request'
+                AND old.request->>'head_sha'=s.r->>'head_sha'
+                AND old.response->>'outcome'='recorded'
+                AND old.response->>'replacement_candidate'='true'))",
+            &[&repo, &id, &first, &generation],
         )?
         .get(0))
 }
@@ -1208,7 +1238,7 @@ fn stopped_after_revocation(
     };
     if (other, prior_task) == (sprint, task)
         || ((cp["assignment_id"] != id || cp["generation"] != generation)
-            && !unclaimed_replacement(tx, repo, id, generation, cp)?)
+            && !unclaimed_tail(tx, repo, id, generation, cp)?)
         || !load(tx, repo, other, prior_task)?.is_some_and(|s| {
             s.phase() == ReviewPhase::Blocked
                 && (s.exhausted_review_limit().is_some() || s.timeout_blocks_replacement())
@@ -1466,7 +1496,37 @@ pub(crate) fn reserve_replacement(
             "action": "replace"
         }),
         true,
-    )?;
+    )
+    .map_err(|err| {
+        // This nested transition is part of POST assignments. Keep
+        // the public rejection shape even on a failed reservation.
+        if err.status != 409 || err.body["rejections"].is_array() {
+            return err;
+        }
+        match err.body["code"].as_str() {
+            Some("REVIEW_HEAD_MISMATCH" | "REVIEW_TRANSITION_DENIED") => crate::api::one(
+                409,
+                "REVIEW_HEAD_MISMATCH",
+                "target_sha",
+                "the expired candidate no longer matches the current review",
+                "confirm the candidate and resolve the head change before reassignment",
+            ),
+            Some("EVENT_CONTENT_CONFLICT") => crate::api::one(
+                409,
+                "EVENT_CONTENT_CONFLICT",
+                "generation",
+                "the replacement event already names another transition",
+                "reconcile the original transition before requesting a new generation",
+            ),
+            _ => crate::api::one(
+                409,
+                "OWNERSHIP_CONFLICT",
+                "generation",
+                "the replacement cannot acquire the expired review",
+                "check the review and assignment before requesting a new generation",
+            ),
+        }
+    })?;
     Ok(())
 }
 
@@ -1540,6 +1600,28 @@ pub(crate) fn check_delivery(
 ) -> Result<(), crate::api::Resp> {
     let sprint = str_field(target, "sprint_id", 256)?;
     let task = str_field(target, "task_id", 32)?;
+    // Both admission and the last pre-send check run here. Before
+    // opening a PR there can already be a retired, CAS-only pointer.
+    if role == "guardrail"
+        && guard_retired(
+            tx,
+            repo,
+            str_field(target, "assignment_id", 128)?,
+            target["generation"].as_i64().ok_or_else(|| {
+                problem(
+                    409,
+                    "REVIEW_DELIVERY_DENIED",
+                    "a delivery requires a recorded assignment generation",
+                )
+            })?,
+        )?
+    {
+        return Err(problem(
+            409,
+            "REVIEW_DELIVERY_DENIED",
+            "a retired review generation cannot receive work",
+        ));
+    }
     if let Some(state) = load(tx, repo, sprint, task)? {
         let allowed = if role == "development" {
             state.developer_push_allowed()

@@ -2536,13 +2536,14 @@ fn submit_report(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
     let sprint_id: String = a.get(0);
     let disp = if disp == "current"
         && body["report_type"] == "guardrail_review"
-        && tx
-            .query_one(
-                "SELECT review_head_departed($1,$2,$3)",
-                &[&repo, &sprint_id, &a.get::<_, &str>(2)],
-            )?
-            .get::<_, bool>(0)
-    {
+        && crate::review_store::claim_retired(
+            tx,
+            &repo,
+            &sprint_id,
+            a.get(2),
+            &aid,
+            i64_of(generation),
+        )? {
         "preserved_late"
     } else {
         disp
