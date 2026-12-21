@@ -97,7 +97,11 @@ pub(crate) fn observe_development(
     let Some(mut state) = load(tx, repo, sprint, task)? else {
         return Ok(());
     };
-    if !state.note_development_head(head) {
+    let first = state.note_development_head(head);
+    // The first departure permanently fences the old review. Subsequent
+    // push observations update which candidate is eligible, without
+    // replaying the departure or changing the violation flag.
+    if !first && !(state.head_departed() && source.starts_with("push:")) {
         return Ok(());
     }
     let mut request = json!({
@@ -112,9 +116,23 @@ pub(crate) fn observe_development(
         // The branch evidence that arrived before a failed merge cannot
         // prove a later return. Pin the observed ref and the high-water
         // mark under the same evidence lock. Ingest appends its row next.
-        if let Some(row) = crate::api::development_head(tx, repo, sprint, task)?
-            && let Some(branch) = row.get::<_, Option<&str>>(4)
-        {
+        let branch = if source.starts_with("push:") {
+            // A recovery reads the ref bound to the original intent.
+            tx.query_opt(
+                "SELECT request->>'branch_ref' FROM assignments
+                WHERE repo_id=$1 AND role='development' AND assignment_id=$2 AND generation=$3",
+                &[
+                    &repo,
+                    &assignment["assignment_id"].as_str(),
+                    &assignment["generation"].as_i64(),
+                ],
+            )?
+            .and_then(|row| row.get::<_, Option<String>>(0))
+        } else {
+            crate::api::development_head(tx, repo, sprint, task)?
+                .and_then(|row| row.get::<_, Option<String>>(4))
+        };
+        if let Some(branch) = branch {
             let seq: i64 = tx
                 .query_one(
                     "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1
@@ -125,6 +143,30 @@ pub(crate) fn observe_development(
             request["branch_ref"] = json!(branch);
             request["prior_branch_seq"] = json!(seq);
         }
+    }
+    if !first {
+        let departure: i64 = tx
+            .query_one(
+                "SELECT seq FROM review_transitions
+            WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+            AND request->>'action'='development_changed' ORDER BY seq DESC LIMIT 1",
+                &[&repo, &sprint, &task],
+            )?
+            .get(0);
+        request["departure_seq"] = json!(departure);
+        request["repo_id"] = json!(repo);
+        request["sprint_id"] = json!(sprint);
+        request["task_id"] = json!(task);
+        // One observation per effective change, even on repeated recovery.
+        let prior = push_observation(tx, departure)?;
+        if prior.is_none_or(|v| {
+            v["head_sha"] != request["head_sha"]
+                || v["prior_branch_seq"] != request["prior_branch_seq"]
+                || v["branch_ref"] != request["branch_ref"]
+        }) {
+            crate::api::history(tx, issuer, "review.push_observed", &request)?;
+        }
+        return Ok(());
     }
     let response = json!({"outcome":"recorded", "phase":format!("{:?}",state.phase()),
         "unauthorized_head_change":state.unauthorized_head_change(), "approved_head":null});
@@ -158,6 +200,7 @@ pub(crate) fn observe_branch(
         let (sprint, task): (&str, &str) = (row.get(0), row.get(1));
         if let Some(current) = crate::api::development_head(tx, repo, sprint, task)?
             && current.get::<_, Option<&str>>(4) == Some(branch)
+            && !handed_off_acceptance(tx, repo, sprint, task, current.get(0))?
         {
             let assignment = json!({"repo_id":repo,"sprint_id":sprint,"task_id":task,
                 "assignment_id":current.get::<_,&str>(1),"generation":current.get::<_,i64>(2)});
@@ -171,6 +214,41 @@ pub(crate) fn observe_branch(
         }
     }
     Ok(())
+}
+
+// A historical assignment may share the same ref with the next task.
+// Only detach when both roles have moved and this task's last candidate
+// was approved and accepted. Moving development alone leaves review live.
+fn handed_off_acceptance(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    sha: &str,
+) -> Result<bool, crate::api::Resp> {
+    Ok(tx.query_one(
+        "SELECT NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
+              USING(repo_id,role,assignment_id,generation)
+              WHERE a.repo_id=$1 AND a.sprint_id=$2 AND a.task_id=$3)
+          AND coalesce((SELECT outcome='accepted' AND head_sha=$4 FROM judgments
+              WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 ORDER BY event_seq DESC LIMIT 1),false)
+          AND coalesce((SELECT response->>'approved_head'=$4 FROM review_transitions
+              WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 AND response->>'outcome'<>'preserved_late'
+              ORDER BY seq DESC LIMIT 1),false)",
+        &[&repo,&sprint,&task,&sha])?.get(0))
+}
+
+fn push_observation(
+    tx: &mut Transaction,
+    departure: i64,
+) -> Result<Option<Value>, crate::api::Resp> {
+    Ok(tx
+        .query_opt(
+            "SELECT subject FROM history WHERE action='review.push_observed'
+        AND subject->>'departure_seq'=$1::bigint::text ORDER BY seq DESC LIMIT 1",
+            &[&departure],
+        )?
+        .map(|r| r.get(0)))
 }
 
 /// Invalidation is a release, not a new observation. Re-read the bound
@@ -188,11 +266,16 @@ fn check_observed_candidate(
     };
     let branch = dev.get::<_, Option<&str>>(4);
     let departure = tx.query_opt(
-        "SELECT request FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+        "SELECT request,seq FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
          AND response->>'outcome'='recorded'
          AND request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
-         ORDER BY seq DESC LIMIT 1", &[&repo,&sprint,&task])?
-        .map(|r|r.get::<_,Value>(0)).filter(|v|v["action"]=="development_changed");
+         ORDER BY seq DESC LIMIT 1", &[&repo,&sprint,&task])?;
+    let departure = match departure {
+        Some(row) if row.get::<_, Value>(0)["action"] == "development_changed" => {
+            Some(push_observation(tx, row.get(1))?.unwrap_or_else(|| row.get(0)))
+        }
+        _ => None,
+    };
     let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
     let Some(reference) = pinned.or(branch) else {
         return Ok(());
@@ -324,12 +407,36 @@ fn latest_claim(
            FROM events WHERE scope_repo=$1 AND scope_role='guardrail'
              AND assignment_id=$2 AND generation=$3 AND attributed_sha=$4
              AND ($5::text IS NULL OR event_id=$5)
+             AND ($5::text IS NOT NULL OR disposition='current')
            ORDER BY event_id, event_revision DESC
          ) latest
-         WHERE report_type='guardrail_review' AND ($5::text IS NOT NULL OR disposition='current')
+         WHERE report_type='guardrail_review'
          ORDER BY sprint_seq DESC LIMIT 1",
         &[&repo, &assignment, &generation, &head, &event],
     )?)
+}
+
+/// Revalidate the evidence of an existing acceptance after handoff.
+/// Keep the original task's last authority, even if another task now
+/// occupies the slot. Late reports never supersede its live revisions.
+pub(crate) fn prerequisite_claim(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    head: &str,
+) -> Result<Option<postgres::Row>, crate::api::Resp> {
+    let Some(owner) = tx.query_opt(
+        "SELECT subject->>'assignment_id',(subject->>'generation')::bigint
+         FROM history WHERE action='assignment.issued' AND subject->>'role'='guardrail'
+         AND subject->>'repo_id'=$1 AND subject->>'sprint_id'=$2 AND subject->>'task_id'=$3
+         ORDER BY seq DESC LIMIT 1",
+        &[&repo, &sprint, &task],
+    )?
+    else {
+        return Ok(None);
+    };
+    latest_claim(tx, repo, owner.get(0), owner.get(1), head, None)
 }
 
 /// Judgment and merge must use the same current Guardrail claim. Historical
@@ -885,7 +992,8 @@ fn stopped_after_revocation(
         || cp["assignment_id"] != id
         || cp["generation"] != generation
         || !load(tx, repo, other, prior_task)?.is_some_and(|s| {
-            s.phase() == ReviewPhase::Blocked && s.exhausted_review_limit().is_some()
+            s.phase() == ReviewPhase::Blocked
+                && (s.exhausted_review_limit().is_some() || s.timeout_blocks_replacement())
         })
         || !follows_revocation(tx, repo, other, prior_task, id, generation)?
     {

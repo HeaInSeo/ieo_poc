@@ -1510,11 +1510,17 @@ paths:
         Reconciliation of a lost merge records a different head on the bound PR even
         while the original outcome remains unknown. A confirmed correction push
         (direct or reconciled) retires the prior candidate without a violation.
+        The first departure remains recorded. Check the latest bound push or
+        branch observation before issuance and submission. During push recovery
+        a verified PR head can retire an older candidate even when the ref lookup
+        fails and the write remains unresolved. Reusing a ref after acceptance
+        and handoff of both roles does not reopen the completed task.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
         a fresh ID at generation zero is allowed after the prior review is approved and accepted
         under the current policy. An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
+        A timeout after the sole replacement is terminal even before round four.
         With a revoked owner, the prior issuance, stop decision and revocation must
         match the closing assignment and generation. This keeps the prior task
         blocked, preserves counts, decisions and checkpoints, and grants no
@@ -1527,8 +1533,11 @@ paths:
         the revoked generation or bypasses the review, delivery, reconciliation, recovery approval
         or cumulative budget checks.
         Prerequisites use the latest verified verdict under the pinned policy.
-        A blocked review cannot satisfy a dependency. A withdrawn approval can no
-        longer support acceptance even before the next judgment. The definition of
+        For `accepted`, the latest verdict must be accepted and still supported by
+        an effective approval. A live rejection or withdrawal of the sole approval
+        blocks issuance immediately, even before another transition or judgment.
+        For `result_recorded`, either verified outcome suffices even after a review
+        stops. The stop decision alone is insufficient. The definition of
         the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) must match
         its sprint's latest revision (409 `PREREQUISITE_UNMET`, policy G1).
         Attempts are cumulative per (sprint, task, role) across assignments and generations (policy G4); the

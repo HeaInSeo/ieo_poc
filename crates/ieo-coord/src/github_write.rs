@@ -767,6 +767,18 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     {
         return unresolved();
     }
+    if !merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
+        // A bound PR read proves which SHA was observed even when the
+        // independent ref check fails. Only both reads can confirm a push.
+        lock_review(tx, repo)?;
+        crate::review_store::observe_development(
+            tx,
+            &who.name,
+            &intent["candidate"],
+            Some(head),
+            &format!("push:{key}"),
+        )?;
+    }
     if remote["head"]["sha"] != sha {
         // The merge is unresolved, but the bound PR has left its approved
         // head. Preserve that fact even if the next read sees the old SHA.
@@ -820,23 +832,26 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         let Some(reference) = read(&format!("/git/ref/heads/{branch}")) else {
             return unresolved();
         };
-        if reference["ref"] != format!("refs/heads/{branch}") || reference["object"]["sha"] != sha {
+        if reference["ref"] != format!("refs/heads/{branch}") {
+            return unresolved();
+        }
+        if reference["object"]["sha"] != sha {
+            if let Some(observed) = reference["object"]["sha"].as_str().filter(|h| is_sha(h)) {
+                crate::review_store::observe_development(
+                    tx,
+                    &who.name,
+                    &intent["candidate"],
+                    Some(observed),
+                    &format!("push:{key}"),
+                )?;
+            }
             return unresolved();
         }
         json!({"outcome":"pushed","head_sha":sha,"reconciled":true})
     };
-    // Same order as execute: github-write before delivery-evidence.
-    // Do the remote reads first. Publish the receipt atomically with
-    // respect to both reads in judge (unresolved and merged).
-    lock_review(tx, repo)?;
-    if !merging {
-        crate::review_store::observe_development(
-            tx,
-            &who.name,
-            &intent["candidate"],
-            Some(sha),
-            &format!("push:{key}"),
-        )?;
+    // A push already holds these locks from its bound head observation.
+    if merging {
+        lock_review(tx, repo)?;
     }
     tx.execute(
         "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2

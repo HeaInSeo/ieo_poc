@@ -3121,10 +3121,9 @@ pub(crate) fn issue_assignment(
         // Pick the last verdict before filtering for success or policy.
         // A stopped or withdrawn review fences the old acceptance even
         // before a new judgment arrives. Skip late reports on replay.
-        let met: bool = tx
-            .query_one(
-                "SELECT EXISTS (
-                   SELECT 1 FROM judgments j
+        let verdict = tx
+            .query_opt(
+                "SELECT j.repo_id,j.sprint_id,j.head_sha,j.facts->'inputs' FROM judgments j
                    JOIN sprint_revisions jr ON jr.sprint_id = j.sprint_id AND jr.revision = j.sprint_revision
                    JOIN LATERAL (SELECT spec FROM sprint_revisions l WHERE l.sprint_id = j.sprint_id
                                  ORDER BY l.revision DESC LIMIT 1) lr ON true
@@ -3133,14 +3132,13 @@ pub(crate) fn issue_assignment(
                          SELECT 1 FROM judgments newer
                          WHERE (newer.repo_id,newer.sprint_id,newer.task_id)=(j.repo_id,j.sprint_id,j.task_id)
                            AND newer.event_seq > j.event_seq)
-                     AND coalesce((
-                         SELECT r.response->>'phase' <> 'Blocked' AND
-                           (NOT $3 OR (r.response->>'phase'='Approved'
-                             AND r.response->>'approved_head' IS NOT DISTINCT FROM j.head_sha))
+                     AND (NOT $3 OR coalesce((
+                         SELECT r.response->>'phase'='Approved'
+                             AND r.response->>'approved_head' IS NOT DISTINCT FROM j.head_sha
                          FROM review_transitions r
                          WHERE (r.repo_id,r.sprint_id,r.task_id)=(j.repo_id,j.sprint_id,j.task_id)
                            AND r.response->>'outcome'<>'preserved_late'
-                         ORDER BY r.seq DESC LIMIT 1),true)
+                         ORDER BY r.seq DESC LIMIT 1),true))
                      AND NOT EXISTS (
                          SELECT 1 FROM evidence change
                          WHERE change.repo_id=j.repo_id AND change.kind='document_change'
@@ -3153,10 +3151,16 @@ pub(crate) fn issue_assignment(
                      AND (SELECT jsonb_build_object('outputs', t->'outputs', 'acceptance', t->'acceptance', 'exit_condition', t->'exit_condition', 'verification', t->'verification', 'requirement_ids', t->'requirement_ids')
                             FROM jsonb_array_elements(jr.spec->'tasks') t WHERE t->>'task_id' = $1)
                        = (SELECT jsonb_build_object('outputs', t->'outputs', 'acceptance', t->'acceptance', 'exit_condition', t->'exit_condition', 'verification', t->'verification', 'requirement_ids', t->'requirement_ids')
-                            FROM jsonb_array_elements(lr.spec->'tasks') t WHERE t->>'task_id' = $1))",
+                            FROM jsonb_array_elements(lr.spec->'tasks') t WHERE t->>'task_id' = $1)",
                 &[&pid, &ctx.policy.digest, &need_accepted],
-            )?
-            .get(0);
+            )?;
+        let met = match verdict {
+            None => false,
+            Some(_) if !need_accepted => true,
+            Some(j) => {
+                acceptance_still_supported(tx, j.get(0), j.get(1), pid, j.get(2), &j.get(3))?
+            }
+        };
         if !met {
             unmet.push(rej(
                 "PREREQUISITE_UNMET",
@@ -3919,7 +3923,8 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
     }
     let id = str_field(&body, "evidence_id", 256)?.to_string();
     let (kind, sha) = validate_evidence(&body)?;
-    if kind == "branch_head" {
+    if matches!(kind.as_str(), "branch_head" | "review") {
+        // G1 rechecks external reviews while holding these role locks.
         // Same order as assignment, review and merge, before evidence.
         lock(tx, &format!("scope:{repo}:development"))?;
         lock(tx, &format!("scope:{repo}:guardrail"))?;
@@ -4046,6 +4051,56 @@ pub(crate) fn development_head(
     )?)
 }
 
+fn latest_external_reviews(
+    tx: &mut Transaction,
+    repo: &str,
+    head_sha: &str,
+    pull_request: Option<i64>,
+) -> Result<Vec<postgres::Row>, Resp> {
+    Ok(tx.query(
+        "SELECT DISTINCT ON (body->>'reviewer') evidence_id, body->>'state' FROM evidence
+         WHERE repo_id = $1 AND kind = 'review' AND sha = $2 AND body->>'reviewer' <> body->>'author'
+           AND body->>'state' IN ('approved', 'changes_requested', 'dismissed')
+           AND ($3::bigint IS NULL OR body->>'pull_request' = $3::bigint::text)
+         ORDER BY body->>'reviewer', seq DESC",
+        &[&repo, &head_sha, &pull_request],
+    )?)
+}
+
+// G1 never issues a new verdict. At least one approval used by the
+// stored verdict must still stand, with no newer effective objection.
+// The same role locks protect G1, claim submission and review ingest.
+fn acceptance_still_supported(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    head: &str,
+    inputs: &Value,
+) -> Result<bool, Resp> {
+    let used = |key: String| {
+        inputs
+            .as_array()
+            .is_some_and(|items| items.iter().any(|v| v == &key))
+    };
+    let mut approved = false;
+    if let Some(claim) = crate::review_store::prerequisite_claim(tx, repo, sprint, task, head)? {
+        if claim.get::<_, &str>(1) != "approve" {
+            return Ok(false);
+        }
+        approved = used(format!("claim:{}", claim.get::<_, &str>(2)));
+    }
+    let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
+    for row in latest_external_reviews(tx, repo, head, pr)? {
+        match row.get::<_, &str>(1) {
+            "changes_requested" => return Ok(false),
+            "approved" => approved |= used(format!("evidence:{}", row.get::<_, &str>(0))),
+            _ => {}
+        }
+    }
+    Ok(approved)
+}
+
 fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     need_client_scope(who, "judge:verify", false)?;
     if who.kind != Kind::Service {
@@ -4170,14 +4225,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // GitHub reviews (review 1e98f17 F2): per independent reviewer, the latest
     // state-changing review *at the head SHA*. A later COMMENTED review does not clear a
     // changes_requested; DISMISSED does. Reviews of other SHAs or PRs never count.
-    for r in tx.query(
-        "SELECT DISTINCT ON (body->>'reviewer') evidence_id, body->>'state' FROM evidence
-         WHERE repo_id = $1 AND kind = 'review' AND sha = $2 AND body->>'reviewer' <> body->>'author'
-           AND body->>'state' IN ('approved', 'changes_requested', 'dismissed')
-           AND ($3::bigint IS NULL OR body->>'pull_request' = $3::bigint::text)
-         ORDER BY body->>'reviewer', seq DESC",
-        &[&repo, &head_sha, &pull_request],
-    )? {
+    for r in latest_external_reviews(tx, &repo, &head_sha, pull_request)? {
         let state: String = r.get(1);
         let verdict = match state.as_str() {
             "approved" => "approve",
