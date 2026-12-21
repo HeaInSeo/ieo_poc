@@ -208,6 +208,17 @@ fn authorize(
     }
     let state = crate::review_store::load(tx, repo, sprint, task)?
         .ok_or_else(|| problem(409, "GITHUB_REVIEW_REQUIRED", "no review lifecycle"))?;
+    if crate::review_store::other_review_blocks_write(tx, repo, sprint, task, pr, branch)? {
+        return Err(problem(
+            409,
+            if merging {
+                "GITHUB_MERGE_DENIED"
+            } else {
+                "GITHUB_PUSH_DENIED"
+            },
+            "another task still controls the pull request or branch",
+        ));
+    }
     if merging {
         let rejected: bool = tx.query_one(
             "SELECT EXISTS (SELECT 1 FROM (
@@ -651,10 +662,10 @@ pub(crate) fn execute(
         // Persist the observation with the refusal, under the same two
         // role locks as authorization. A later GET of A cannot erase B.
         if merging && result["reason"] == "observed_head_changed" {
-            crate::review_store::observe_development(
+            crate::review_store::observe_remote(
                 tx,
                 &who.name,
-                &reserved["candidate"],
+                &reserved,
                 result["observed_head"].as_str(),
                 &format!("merge:{key}"),
             )?;
@@ -665,10 +676,10 @@ pub(crate) fn execute(
                 .as_str()
                 .filter(|_| result["outcome"] == "pushed");
             for head in observed.as_deref().into_iter().chain(pushed) {
-                crate::review_store::observe_development(
+                crate::review_store::observe_remote(
                     tx,
                     &who.name,
-                    &reserved["candidate"],
+                    &reserved,
                     Some(head),
                     &format!("push:{key}"),
                 )?;
@@ -779,10 +790,10 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         // A bound PR read proves which SHA was observed even when the
         // independent ref check fails. Only both reads can confirm a push.
         lock_review(tx, repo)?;
-        crate::review_store::observe_development(
+        crate::review_store::observe_remote(
             tx,
             &who.name,
-            &intent["candidate"],
+            &intent,
             Some(head),
             &format!("push:{key}"),
         )?;
@@ -792,10 +803,10 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         // head. Preserve that fact even if the next read sees the old SHA.
         if merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
             lock_review(tx, repo)?;
-            crate::review_store::observe_development(
+            crate::review_store::observe_remote(
                 tx,
                 &who.name,
-                &intent["candidate"],
+                &intent,
                 Some(head),
                 &format!("merge:{key}"),
             )?;
@@ -845,10 +856,10 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         }
         if reference["object"]["sha"] != sha {
             if let Some(observed) = reference["object"]["sha"].as_str().filter(|h| is_sha(h)) {
-                crate::review_store::observe_development(
+                crate::review_store::observe_remote(
                     tx,
                     &who.name,
-                    &intent["candidate"],
+                    &intent,
                     Some(observed),
                     &format!("push:{key}"),
                 )?;

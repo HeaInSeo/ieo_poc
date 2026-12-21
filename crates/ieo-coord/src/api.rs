@@ -3342,7 +3342,14 @@ pub(crate) fn issue_assignment(
         })?;
         crate::review_store::reserve_replacement(tx, actor, &body)?;
     } else if role == "development" {
-        crate::review_store::observe_development(tx, issuer, &body, Some(&sha), "assignment")?;
+        crate::review_store::observe_development(
+            tx,
+            issuer,
+            &body,
+            Some(&sha),
+            "assignment",
+            None,
+        )?;
     }
     history(
         tx,
@@ -4129,6 +4136,22 @@ fn acceptance_still_supported(
             .as_array()
             .is_some_and(|items| items.iter().any(|v| v == &key))
     };
+    // A rejection issued while its owner was current withdraws this
+    // particular acceptance. Reassignment and later claims cannot turn
+    // it back into a verified verdict. A fresh judgment sets a new cut.
+    if tx
+        .query_one(
+            "SELECT EXISTS (SELECT FROM events WHERE scope_repo=$1
+           AND sprint_id=$2 AND task_id=$3 AND attributed_sha=$4
+           AND scope_role='guardrail' AND report_type='guardrail_review'
+           AND disposition='current' AND sprint_seq>$5
+           AND report->'body'->>'verdict' IN ('reject','needs_confirmation'))",
+            &[&repo, &sprint, &task, &head, &verdict_seq],
+        )?
+        .get::<_, bool>(0)
+    {
+        return Ok(false);
+    }
     let mut approved = false;
     if let Some(claim) = crate::review_store::prerequisite_claim(tx, repo, sprint, task, head)? {
         // A same-head objection effective at judgment would have prevented

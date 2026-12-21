@@ -658,18 +658,22 @@ CREATE TABLE IF NOT EXISTS github_write_intents (
 ALTER TABLE review_transitions ADD COLUMN IF NOT EXISTS recorded_at timestamptz
     NOT NULL DEFAULT clock_timestamp();
 
--- Older coordinators recorded PR transitions and assignment requests
--- but not the ref pin. Recover it before accepting any new assignments.
--- An explicit open identifies its developer exactly. A direct submit
--- identifies a Guardrail owner, so use the matching development head at
--- that transition, with issuance journal order as the tie breaker.
--- Never replace an existing pin or change the original decision.
+-- Reconstruct the first explicit ref at or after the original PR
+-- assignment. An open identifies the issuance exactly. A direct submit
+-- names the reviewer, so anchor it to the matching developer at that
+-- transition. An unlabelled open can acquire its ref on a later issuance.
 WITH first_pr AS (
     SELECT DISTINCT ON (repo_id,sprint_id,task_id)
            repo_id,sprint_id,task_id,request,recorded_at
     FROM review_transitions
     WHERE request->>'action' IN ('open','submit') AND response->>'outcome'='recorded'
     ORDER BY repo_id,sprint_id,task_id,seq
+), issued AS (
+    SELECT a.*,h.seq FROM assignments a JOIN history h
+      ON h.action='assignment.issued' AND h.subject->>'repo_id'=a.repo_id
+     AND h.subject->>'role'=a.role AND h.subject->>'assignment_id'=a.assignment_id
+     AND h.subject->>'generation'=a.generation::text
+    WHERE a.role='development'
 )
 INSERT INTO history (actor,action,subject)
 SELECT 'coordinator-migration','review.branch_bound',
@@ -678,21 +682,68 @@ SELECT 'coordinator-migration','review.branch_bound',
          'assignment_id',dev.assignment_id,'generation',dev.generation)
 FROM first_pr p
 JOIN LATERAL (
-    SELECT a.request,a.assignment_id,a.generation
-    FROM assignments a JOIN history h ON h.action='assignment.issued'
-        AND h.subject->>'repo_id'=a.repo_id AND h.subject->>'role'=a.role
-        AND h.subject->>'assignment_id'=a.assignment_id
-        AND h.subject->>'generation'=a.generation::text
-    WHERE a.role='development' AND (a.repo_id,a.sprint_id,a.task_id)=(p.repo_id,p.sprint_id,p.task_id)
+    SELECT a.seq FROM issued a
+    WHERE (a.repo_id,a.sprint_id,a.task_id)=(p.repo_id,p.sprint_id,p.task_id)
       AND CASE WHEN p.request->>'action'='open'
                THEN a.assignment_id=p.request->>'assignment_id' AND a.generation::text=p.request->>'generation'
                ELSE a.target_sha=p.request->>'head_sha' AND a.issued_at<=p.recorded_at END
-    ORDER BY h.seq DESC LIMIT 1
+    ORDER BY a.seq DESC LIMIT 1
+) anchor ON true
+JOIN LATERAL (
+    SELECT a.* FROM issued a
+    WHERE (a.repo_id,a.sprint_id,a.task_id)=(p.repo_id,p.sprint_id,p.task_id)
+      AND a.seq>=anchor.seq AND a.request->>'branch_ref' IS NOT NULL
+    ORDER BY a.seq LIMIT 1
 ) dev ON true
-WHERE dev.request->>'branch_ref' IS NOT NULL
-  AND NOT EXISTS (SELECT FROM history h WHERE h.action='review.branch_bound'
+WHERE NOT EXISTS (SELECT FROM history h WHERE h.action='review.branch_bound'
       AND h.subject->>'repo_id'=p.repo_id AND h.subject->>'sprint_id'=p.sprint_id
       AND h.subject->>'task_id'=p.task_id);
+
+-- A legacy collector could already have stored B or even B then A
+-- without retiring A. Append the first departure of the current round.
+-- Earlier rounds and detached, completed tasks do not consume it.
+-- Preserve the original approval and evidence, never synthesize a return.
+WITH latest AS (
+    SELECT DISTINCT ON (repo_id,sprint_id,task_id) *
+    FROM review_transitions WHERE response->>'outcome'<>'preserved_late'
+    ORDER BY repo_id,sprint_id,task_id,seq DESC
+), started AS (
+    SELECT DISTINCT ON (repo_id,sprint_id,task_id) *
+    FROM review_transitions
+    WHERE request->>'action' IN ('submit','head_changed','reassign','replace')
+      AND response->>'outcome'='recorded'
+    ORDER BY repo_id,sprint_id,task_id,seq DESC
+)
+INSERT INTO review_transitions(repo_id,sprint_id,task_id,event_id,principal,request,response)
+SELECT s.repo_id,s.sprint_id,s.task_id,'observed-' || gen_random_uuid()::text,'coordinator-migration',
+       jsonb_build_object('action','development_changed','head_sha',e.sha,
+           'source','branch_head:' || e.evidence_id, 'prior_branch_seq',e.seq-1,
+           'branch_ref',e.body->>'ref','pull_request',s.request->'pull_request',
+           'assignment_id',pin.subject->>'assignment_id','generation',pin.subject->'generation'),
+       jsonb_build_object('outcome','recorded','phase',l.response->>'phase',
+           'unauthorized_head_change',true,'approved_head',null)
+FROM started s JOIN latest l USING (repo_id,sprint_id,task_id)
+JOIN LATERAL (
+    SELECT h.subject FROM history h WHERE h.action='review.branch_bound'
+       AND h.subject->>'repo_id'=s.repo_id AND h.subject->>'sprint_id'=s.sprint_id
+       AND h.subject->>'task_id'=s.task_id ORDER BY h.seq LIMIT 1
+) pin ON true
+JOIN LATERAL (
+    SELECT * FROM evidence e WHERE e.repo_id=s.repo_id AND e.kind='branch_head'
+       AND e.body->>'ref'=pin.subject->>'branch_ref' AND e.sha<>s.request->>'head_sha'
+       AND e.stored_at>=s.recorded_at ORDER BY e.seq LIMIT 1
+) e ON true
+WHERE l.response->>'phase' IN ('Pending','Approved','TimedOut')
+  AND NOT EXISTS (SELECT FROM review_transitions t
+      WHERE (t.repo_id,t.sprint_id,t.task_id)=(s.repo_id,s.sprint_id,s.task_id)
+        AND t.seq>s.seq AND t.request->>'action'='development_changed')
+  AND NOT (l.response->>'phase'='Approved'
+      AND NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
+          USING(repo_id,role,assignment_id,generation)
+          WHERE (a.repo_id,a.sprint_id,a.task_id)=(s.repo_id,s.sprint_id,s.task_id))
+      AND coalesce((SELECT outcome='accepted' AND head_sha=s.request->>'head_sha'
+          FROM judgments j WHERE (j.repo_id,j.sprint_id,j.task_id)=(s.repo_id,s.sprint_id,s.task_id)
+          ORDER BY event_seq DESC LIMIT 1),false));
 
 -- 02-06: additive migration, preserving older queued requests and their IDs.
 ALTER TABLE repro_requests ADD COLUMN IF NOT EXISTS run_key text;

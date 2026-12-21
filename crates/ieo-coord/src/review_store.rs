@@ -134,6 +134,7 @@ pub(crate) fn observe_development(
     assignment: &Value,
     head: Option<&str>,
     source: &str,
+    observed_ref: Option<&str>,
 ) -> Result<(), crate::api::Resp> {
     let repo = str_field(assignment, "repo_id", 256)?;
     let sprint = str_field(assignment, "sprint_id", 256)?;
@@ -169,9 +170,13 @@ pub(crate) fn observe_development(
             }),
         )?;
     }
-    let Some(mut state) = review else {
+    // Another task can confirm a push on this ref before this task
+    // submits its first PR. Anchor it at sequence zero, so a new
+    // reviewer also has to reconcile the observed SHA before submit.
+    if review.is_none() && !source.starts_with("push:") {
         return Ok(());
-    };
+    }
+    let mut state = review.unwrap_or_default();
     if source == "assignment"
         && let Some(pr) = pull_request(tx, repo, sprint, task)?
     {
@@ -195,48 +200,25 @@ pub(crate) fn observe_development(
         "pull_request":pull_request(tx,repo,sprint,task)?,
         "assignment_id":assignment["assignment_id"], "generation":assignment["generation"]
     });
-    if source.starts_with("merge:")
-        || source.starts_with("push:")
-        || source.starts_with("branch_head:")
-    {
-        // The branch evidence that arrived before a failed merge cannot
-        // prove a later return. Pin the observed ref and the high-water
-        // mark under the same evidence lock. Ingest appends its row next.
-        let branch = if source.starts_with("push:") {
-            // A recovery reads the ref bound to the original intent.
-            tx.query_opt(
-                "SELECT request->>'branch_ref' FROM assignments
-                WHERE repo_id=$1 AND role='development' AND assignment_id=$2 AND generation=$3",
-                &[
-                    &repo,
-                    &assignment["assignment_id"].as_str(),
-                    &assignment["generation"].as_i64(),
-                ],
-            )?
-            .and_then(|row| row.get::<_, Option<String>>(0))
-        } else if let Some(bound) = bound_branch(tx, repo, sprint, task)? {
-            Some(bound)
-        } else {
-            crate::api::development_head(tx, repo, sprint, task)?
-                .and_then(|row| row.get::<_, Option<String>>(4))
-        };
-        if let Some(branch) = branch {
-            let seq: i64 = tx
-                .query_one(
-                    "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1
+    // The branch evidence that arrived before a failed merge cannot
+    // prove a later return. Pin the observed ref and the high-water
+    // mark under the same evidence lock. Ingest appends its row next.
+    if let Some(branch) = observed_ref {
+        let seq: i64 = tx
+            .query_one(
+                "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1
                  AND kind='branch_head' AND body->>'ref'=$2",
-                    &[&repo, &branch],
-                )?
-                .get(0);
-            request["branch_ref"] = json!(branch);
-            request["prior_branch_seq"] = json!(seq);
-        }
+                &[&repo, &branch],
+            )?
+            .get(0);
+        request["branch_ref"] = json!(branch);
+        request["prior_branch_seq"] = json!(seq);
     }
     if !first {
         // Use the existing history key also when no departure has yet
         // occurred. In that case the latest PR transition is the anchor.
         let anchor: i64 = tx.query_one(
-            "SELECT max(seq) FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3",
+            "SELECT coalesce(max(seq),0) FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3",
             &[&repo,&sprint,&task])?.get(0);
         request["departure_seq"] = json!(anchor);
         request["repo_id"] = json!(repo);
@@ -263,9 +245,90 @@ pub(crate) fn observe_development(
     Ok(())
 }
 
-/// The latest development assignment identifies the task, while an
-/// already bound PR keeps observing its original ref. Detach only after
-/// both roles have handed off a completed task.
+// Before a PR is bound, follow the last explicit ref at reviewer
+// issuance plus any named while that reviewer held the slot. A missing
+// ref is not a release. A fresh reviewer on a different explicit ref
+// must not inherit observations of unrelated, older branches.
+fn unbound_refs(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+) -> Result<Vec<String>, crate::api::Resp> {
+    Ok(tx
+        .query(
+            "WITH issued AS (
+            SELECT h.seq,a.role,a.request->>'branch_ref' AS branch
+            FROM history h JOIN assignments a
+              ON h.subject->>'assignment_id'=a.assignment_id
+              AND h.subject->>'generation'=a.generation::text
+            WHERE h.action='assignment.issued' AND a.repo_id=$1 AND a.sprint_id=$2 AND a.task_id=$3
+         ), refs AS (
+            SELECT seq,branch FROM issued WHERE role='development' AND branch IS NOT NULL
+         )
+         SELECT branch FROM refs WHERE seq>=coalesce((
+            SELECT max(seq) FROM refs WHERE seq<coalesce((
+                SELECT max(seq) FROM issued WHERE role='guardrail'
+            ),9223372036854775807)
+         ),0) ORDER BY seq DESC",
+            &[&repo, &sprint, &task],
+        )?
+        .iter()
+        .map(|r| r.get(0))
+        .collect())
+}
+
+// A branch can be named by more than one task, or omitted by a later
+// generation. Until the first PR binding, keep watching the refs of the
+// preissued reviewer. A PR number is an independent match even if another
+// task supplies a different ref. Only a completed handoff detaches a task.
+fn related_reviews(
+    tx: &mut Transaction,
+    repo: &str,
+    branch: &str,
+    pr: Option<i64>,
+) -> Result<Vec<Value>, crate::api::Resp> {
+    let rows = tx.query(
+        "SELECT DISTINCT a.sprint_id,a.task_id FROM assignments a
+         WHERE a.repo_id=$1 AND a.role='development'
+           AND (a.request->>'branch_ref'=$2 OR EXISTS (
+                SELECT FROM review_transitions t WHERE t.repo_id=a.repo_id
+                AND t.sprint_id=a.sprint_id AND t.task_id=a.task_id
+                AND t.request->>'pull_request'=$3::bigint::text))
+           AND (EXISTS (SELECT FROM review_transitions t WHERE t.repo_id=a.repo_id
+                AND t.sprint_id=a.sprint_id AND t.task_id=a.task_id)
+             OR EXISTS (SELECT FROM assignment_heads h JOIN assignments g
+                 USING(repo_id,role,assignment_id,generation)
+                 WHERE h.repo_id=a.repo_id AND h.role='guardrail'
+                   AND g.sprint_id=a.sprint_id AND g.task_id=a.task_id))
+         ORDER BY a.sprint_id,a.task_id",
+        &[&repo, &branch, &pr],
+    )?;
+    let mut related = vec![];
+    for row in rows {
+        let (sprint, task): (&str, &str) = (row.get(0), row.get(1));
+        let same_pr = pr.is_some() && pull_request(tx, repo, sprint, task)? == pr;
+        if !same_pr {
+            let matched = match bound_branch(tx, repo, sprint, task)? {
+                Some(bound) => bound == branch,
+                None => unbound_refs(tx, repo, sprint, task)?
+                    .iter()
+                    .any(|r| r == branch),
+            };
+            if !matched {
+                continue;
+            }
+        }
+        if let Some(dev) = crate::api::development_head(tx, repo, sprint, task)?
+            && !handed_off_acceptance(tx, repo, sprint, task, dev.get(0))?
+        {
+            related.push(json!({"repo_id":repo,"sprint_id":sprint,"task_id":task,
+                "assignment_id":dev.get::<_,&str>(1),"generation":dev.get::<_,i64>(2)}));
+        }
+    }
+    Ok(related)
+}
+
 pub(crate) fn observe_branch(
     tx: &mut Transaction,
     issuer: &str,
@@ -275,43 +338,65 @@ pub(crate) fn observe_branch(
     let branch = str_field(evidence, "ref", 256)?;
     let sha = str_field(evidence, "sha", 64)?;
     let id = str_field(evidence, "evidence_id", 256)?;
-    let rows = tx.query(
-        "SELECT DISTINCT a.sprint_id,a.task_id FROM assignments a
-         WHERE a.repo_id=$1 AND a.role='development' AND a.request->>'branch_ref'=$2
-           AND (EXISTS (SELECT 1 FROM review_transitions t WHERE t.repo_id=a.repo_id
-                AND t.sprint_id=a.sprint_id AND t.task_id=a.task_id)
-             OR EXISTS (SELECT FROM assignment_heads h JOIN assignments g
-                 USING(repo_id,role,assignment_id,generation)
-                 WHERE h.repo_id=a.repo_id AND h.role='guardrail'
-                   AND g.sprint_id=a.sprint_id AND g.task_id=a.task_id))",
-        &[&repo, &branch],
-    )?;
-    for row in rows {
-        let (sprint, task): (&str, &str) = (row.get(0), row.get(1));
-        if let Some(current) = crate::api::development_head(tx, repo, sprint, task)?
-            && bound_branch(tx, repo, sprint, task)?
-                .as_deref()
-                .or_else(|| current.get::<_, Option<&str>>(4))
-                == Some(branch)
-            && !handed_off_acceptance(tx, repo, sprint, task, current.get(0))?
+    for assignment in related_reviews(tx, repo, branch, None)? {
+        observe_development(
+            tx,
+            issuer,
+            &assignment,
+            Some(sha),
+            &format!("branch_head:{id}"),
+            Some(branch),
+        )?;
+    }
+    Ok(())
+}
+
+// Called under the same role and evidence locks both when reserving a
+// write and immediately before GitHub I/O. A second task cannot grant
+// itself an exception by opening the same PR or reusing the topic ref.
+pub(crate) fn other_review_blocks_write(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    pr: i64,
+    branch: &str,
+) -> Result<bool, crate::api::Resp> {
+    for related in related_reviews(tx, repo, &format!("refs/heads/{branch}"), Some(pr))? {
+        let s = str_field(&related, "sprint_id", 256)?;
+        let t = str_field(&related, "task_id", 32)?;
+        if (s, t) != (sprint, task)
+            && load(tx, repo, s, t)?.is_some_and(|state| !state.developer_push_allowed())
         {
-            let assignment = json!({"repo_id":repo,"sprint_id":sprint,"task_id":task,
-                "assignment_id":current.get::<_,&str>(1),"generation":current.get::<_,i64>(2)});
-            observe_development(
-                tx,
-                issuer,
-                &assignment,
-                Some(sha),
-                &format!("branch_head:{id}"),
-            )?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+// Direct writes and reconciliation have the same observation scope as
+// branch evidence. Keep the original intent's ref, including on refusal.
+pub(crate) fn observe_remote(
+    tx: &mut Transaction,
+    issuer: &str,
+    intent: &Value,
+    head: Option<&str>,
+    source: &str,
+) -> Result<(), crate::api::Resp> {
+    let candidate = &intent["candidate"];
+    let repo = str_field(candidate, "repo_id", 256)?;
+    let branch = format!("refs/heads/{}", str_field(intent, "branch", 256)?);
+    observe_development(tx, issuer, candidate, head, source, Some(&branch))?;
+    for related in related_reviews(tx, repo, &branch, candidate["pull_request"].as_i64())? {
+        if related["sprint_id"] != candidate["sprint_id"]
+            || related["task_id"] != candidate["task_id"]
+        {
+            observe_development(tx, issuer, &related, head, source, Some(&branch))?;
         }
     }
     Ok(())
 }
 
-// A historical assignment may share the same ref with the next task.
-// Only detach when both roles have moved and this task's last candidate
-// was approved and accepted. Moving development alone leaves review live.
 fn handed_off_acceptance(
     tx: &mut Transaction,
     repo: &str,
@@ -374,7 +459,17 @@ fn check_observed_candidate(
         push_observation(tx, repo, sprint, task, since)?.or_else(|| remote.map(|r| r.get(0)));
     let binding = bound_branch(tx, repo, sprint, task)?;
     let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
-    let Some(reference) = binding.as_deref().or(pinned).or(branch) else {
+    let prior_ref = if binding.is_none() && branch.is_none() && pinned.is_none() {
+        unbound_refs(tx, repo, sprint, task)?.into_iter().next()
+    } else {
+        None
+    };
+    let Some(reference) = binding
+        .as_deref()
+        .or(pinned)
+        .or(branch)
+        .or(prior_ref.as_deref())
+    else {
         return Ok(());
     };
     let observed = tx.query_opt(
@@ -1305,6 +1400,7 @@ pub(crate) fn check_assignment(
         check_observed_candidate(tx, repo, sprint, task, head)?;
     }
     let mut completed_owner = false;
+    let mut final_rejection = false;
     if let Some(owner) = &owner {
         let other = (owner.get::<_, &str>(0), owner.get::<_, &str>(1));
         if other != (sprint, task)
@@ -1336,6 +1432,7 @@ pub(crate) fn check_assignment(
                         ],
                     )?
                     .get(0);
+                final_rejection = completed_owner;
             }
             if prior.phase() == ReviewPhase::Pending
                 || (prior.phase() == ReviewPhase::Approved && !completed_owner)
@@ -1354,14 +1451,36 @@ pub(crate) fn check_assignment(
     // Bind exactly the finished checkpoint to the new task's issuance.
     lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
     let mut handoff = None;
-    if let Some(cp) = crate::api::latest_row(tx, repo, "guardrail")?
+    let checkpoint = crate::api::latest_row(tx, repo, "guardrail")?;
+    if final_rejection
+        && checkpoint.is_none()
+        && let Some(h) = &owner
+        && !unclaimed_interval(tx, repo, h.get(2), 0, h.get(3))?
+    {
+        return Err(crate::api::one(
+            409,
+            "OWNERSHIP_CONFLICT",
+            "assignment_id",
+            "the rejected review has an outstanding delivery",
+            "reconcile every delivery before handing off the reviewer",
+        ));
+    }
+    if let Some(cp) = checkpoint
         && cp["assignment_id"] != assignment
     {
         let closed = candidate["generation"]==0
             && cp["phase"]=="after_run" && cp["tamper_recorded"]==false
             && (match &owner {
-                Some(h) => completed_owner && cp["current_assignment"]==true
-                    && cp["assignment_id"]==h.get::<_,&str>(2) && cp["generation"]==h.get::<_,i64>(3),
+                Some(h) => {
+                    let id=h.get::<_,&str>(2);
+                    let n=h.get::<_,i64>(3);
+                    // Rejection retains the CAS pointer. If the last
+                    // reviewer never took over, require the same complete
+                    // unclaimed interval as after terminal revocation.
+                    completed_owner && ((cp["current_assignment"]==true
+                        && cp["assignment_id"]==id && cp["generation"]==n)
+                        || (final_rejection && unclaimed_tail(tx,repo,id,n,&cp)?))
+                },
                 None => stopped_after_revocation(tx,repo,sprint,task,&cp)?,
             })
             && tx.query_one("SELECT EXISTS (
