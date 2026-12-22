@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review28-correction-20261222` · 원장 SHA-256 `8f10a478eeac99df856667f87b60db069e3a8b45dc1fd0e6fb98974e80edbc25`
+계획 v1.3.3 · snapshot `p07-review29-correction-20261222` · 원장 SHA-256 `fb5c03d90f8a29db5e1f2b3fb2aceb327712387cb99714d27c1a0622fbe16bd5`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW28.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW29.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -716,6 +716,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW28.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW28.md","reports/tasks/04-07/p07/evidence/review28-after.txt","reports/tasks/04-07/p07/evidence/review28-regression.json"] |
+
+#### 회차 P07-REVIEW29-REPRO-20261222 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW29-REPRO-20261222 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | d33374d 교정 전. 제출 시점·이의 효력·종료 인계·원격 복귀의 회귀 8건 실패. |
+| candidate_sha | d33374dbf93f056c386e9238a57a5667e2ef4c04 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW29.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW29.md","reports/tasks/04-07/p07/evidence/review29-before.txt"] |
+
+#### 회차 P07-REVIEW29-FIX-20261222 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW29-FIX-20261222 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 교정. d33374d의 제29차 지적 8건을 격리 재현하고 승인된 교정 1회 사용. 337026a 코디네이터 통합 292건·단위 14건 통과, X-06 별도 환경 2건 제외. 동일 시험 파일과 서로 다른 전후 실행 파일의 지문을 대조했다. P07 결과 색인 49건. 28차와 29차 반려 이력 보존. |
+| candidate_sha | 337026a9f250613e75fdc2ad98983d9a6a7d261b |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW29.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW29.md","reports/tasks/04-07/p07/evidence/review29-after.txt","reports/tasks/04-07/p07/evidence/review29-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
