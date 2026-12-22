@@ -2565,7 +2565,7 @@ fn submit_report(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
         tx,
         &who.name,
         "claim.stored",
-        &json!({"event_id": body["event_id"], "event_revision": body["event_revision"],
+        &json!({"repo_id":repo,"role":role,"event_id": body["event_id"], "event_revision": body["event_revision"],
                     "disposition": disp, "assignment_id": aid, "generation": generation}),
     )?;
     let row = stored_claim(tx, &repo, &role, &body)?
@@ -4009,7 +4009,7 @@ fn ingest(tx: &mut Transaction, who: &Caller, req: &Req) -> R {
         tx,
         &who.name,
         "evidence.ingested",
-        &json!({"evidence_id": id, "kind": kind, "sha": sha}),
+        &json!({"repo_id":repo,"evidence_id": id, "kind": kind, "sha": sha}),
     )?;
     ok(
         201,
@@ -4133,7 +4133,7 @@ fn lock_prerequisite(tx: &mut Transaction, repo: &str, task: &str) -> Result<Opt
 // G1 never issues a new verdict. At least one approval used by the
 // stored verdict must still stand, with no newer effective objection.
 // The same role locks protect G1, claim submission and review ingest.
-fn acceptance_still_supported(
+pub(crate) fn acceptance_still_supported(
     tx: &mut Transaction,
     repo: &str,
     sprint: &str,
@@ -4198,6 +4198,9 @@ fn acceptance_still_supported(
            AND report->'body'->>'verdict' IN ('reject','needs_confirmation')
            AND NOT review_retired_before($1,$2,$3,objection.assignment_id,objection.generation,
              (SELECT min(h.seq) FROM history h WHERE h.action='claim.stored'
+                 AND h.at=objection.stored_at
+                 AND coalesce(h.subject->>'repo_id',objection.scope_repo)=objection.scope_repo
+                 AND coalesce(h.subject->>'role',objection.scope_role)=objection.scope_role
                  AND h.subject->>'assignment_id'=objection.assignment_id
                  AND h.subject->>'generation'=objection.generation::text
                  AND h.subject->>'event_id'=objection.event_id

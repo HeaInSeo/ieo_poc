@@ -465,7 +465,7 @@ fn execute_remote(
         }
         Err(_) => (502, json!({"outcome":"unknown"})),
     };
-    (status, result, None)
+    (status, result, observed.map(str::to_owned))
 }
 
 pub(crate) fn execute(
@@ -661,6 +661,18 @@ pub(crate) fn execute(
             };
         // Persist the observation with the refusal, under the same two
         // role locks as authorization. A later GET of A cannot erase B.
+        // The bound GET precedes the conditional PUT. Persist a matching
+        // head even on refusal or a lost reply. A later 409 is a distinct
+        // observation and remains the most recent one.
+        if merging && let Some(head) = observed.as_deref() {
+            crate::review_store::observe_remote(
+                tx,
+                &who.name,
+                &reserved,
+                Some(head),
+                &format!("merge:{key}"),
+            )?;
+        }
         if merging && result["reason"] == "observed_head_changed" {
             crate::review_store::observe_remote(
                 tx,

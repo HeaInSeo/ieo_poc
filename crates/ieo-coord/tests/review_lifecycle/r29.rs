@@ -645,3 +645,6 @@ fn p07_r29_8_reconcile_merge_return_to_candidate() {
         assert!(api.try_recv().unwrap().is_none());
     }
 }
+
+#[path = "r30.rs"]
+mod r30;

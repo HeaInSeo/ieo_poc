@@ -1513,6 +1513,8 @@ paths:
         `REVIEW_HEAD_MISMATCH`). Ordinary supervisor comparison assignments
         without such a review retain their existing checks. A later merge conflict
         supersedes earlier branch evidence until a fresh observation confirms the ref.
+        Record the verified PR head on the direct merge path even if the
+        write is refused, its response is lost or a conditional 409 follows.
         Reconciliation of a lost merge records every verified head of the bound
         PR, including a return to the requested SHA. That return alone cannot
         confirm the merge or clear a prior departure. A confirmed correction push
@@ -1526,7 +1528,9 @@ paths:
         before opening. The PR retains its bound ref across development
         reissues even when the latest request omits or changes branch_ref.
         On upgrade restore the first explicit binding, including one added
-        after an unlabelled open. At the first binding and on upgrade,
+        after an unlabelled open. Order a push relative to the actual binding
+        by journal sequence, including a push between open and binding.
+        At the first binding and on upgrade,
         replay development issuances and ref observations since review
         start, even when the head has already returned. Include the
         interval from ordinary issuance to submission even when the ref
@@ -1542,7 +1546,8 @@ paths:
         bound branch. This also applies when restoring submitted reviews.
         An authorized correction retires the rejected candidate without
         marking a violation. On upgrade this includes a direct submission
-        followed by rejection and one unambiguous confirmed correction push.
+        followed by rejection and one unambiguous confirmed correction push,
+        including rejection by the sole same-candidate timeout replacement.
         Retire the old reports and reproduction authority together.
         An invalidation successor waiting for ref
         confirmation may proceed on a match after restart.
@@ -1576,7 +1581,8 @@ paths:
         PR read. It cannot erase a departure seen in that read. Observing a SHA
         alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
-        The transfer ends the observation interval. It does not erase
+        The first completed transfer of both roles ends the observation
+        interval even if the developer returns to the task. It does not erase
         departures or conditional merge conflicts preceding acceptance.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
@@ -1590,6 +1596,8 @@ paths:
         owning the task when the original judgment was recorded.
         Exclude an assignment already retired by that point. Use the effective
         time of the original observation when restoring a retirement.
+        Where linked journal entries exist, order the observation and claim
+        by sequence, even if a transaction started before waiting for a lock.
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
@@ -1607,7 +1615,9 @@ paths:
         A matching closing checkpoint can follow the blocked proposal. Verify
         the actual reviewer's accepted takeover even if its pointer moved.
         A restored violation is not a new round or a new owner and does
-        not supersede the terminal rejection for handoff.
+        not supersede the terminal rejection for handoff. A departure during
+        that final review still retires its reports. A departure during an
+        earlier review alone does not retire the final generation's reports.
         The last actual session may precede unclaimed corrections
         and the sole replacement. Timeout and replacement must match the candidate.
         For a legacy replacement starting a fresh ID, verify the immediately
@@ -1640,7 +1650,9 @@ paths:
         override it. A current rejection or confirmation hold after acceptance
         requires a new verified judgment. This includes an independent GitHub
         changes_requested on the accepted PR and SHA, even if later dismissed
-        or superseded. Exclude a report already retired when it arrived,
+        or superseded. Require the same continued support for an independent
+        handoff based on acceptance, retaining the reviewer until reacceptance.
+        Exclude a report already retired when it arrived,
         including on upgrade. Changing the reviewer generation
         or submitting a new claim alone does not restore prerequisite credit.
         For a prerequisite in another repository, the coordinator

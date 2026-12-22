@@ -7912,6 +7912,8 @@ fn r22_shared(
     b: &str,
 ) {
     let (server, config) = fixture;
+    let switching = phase.starts_with("deferred-bind");
+    let opened = switching && !phase.contains("-before");
     let deferred = phase.starts_with("deferred");
     let preopen = deferred || matches!(phase, "preissued" | "other" | "omitted");
     let late = phase.starts_with("deferred-late");
@@ -7967,10 +7969,29 @@ fn r22_shared(
     } else if !deferred {
         assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
     }
-    let pr = if phase == "same-ref" { 8 } else { 7 };
+    if opened {
+        let issue = assign(
+            e,
+            "development",
+            "D1",
+            1,
+            "01-01",
+            a,
+            json!({"assignment_id":"D1","generation":0}),
+        );
+        assert_eq!(issue.0, 201, "{issue:?}");
+        let mut x = r10_event("open-x", "open", a, 1);
+        x["assignment_id"] = json!("D1");
+        assert_eq!(e.post("assigner", REVIEW, &x).0, 201);
+    }
+    let pr = if phase == "same-ref" || switching {
+        8
+    } else {
+        7
+    };
     let dev = json!({"repo_id":"repo-a","role":"development","assignment_id":"D2","generation":0,
         "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-02","target_sha":a,
-        "expected_current":{"assignment_id":"D1","generation":0},"branch_ref":"refs/heads/p07"});
+        "expected_current":{"assignment_id":"D1","generation":u64::from(opened)},"branch_ref":"refs/heads/p07"});
     assert_eq!(
         e.post("assigner", "/v0/coordinator/assignments", &dev).0,
         201
@@ -8072,7 +8093,7 @@ fn r22_shared(
         let mut back = dev.clone();
         back["assignment_id"] = json!("D3");
         back["task_id"] = json!("01-01");
-        if phase == "other" {
+        if phase == "other" || (switching && !phase.ends_with("-same")) {
             back["branch_ref"] = json!("refs/heads/other");
         }
         if phase == "omitted" || late {
@@ -8086,7 +8107,51 @@ fn r22_shared(
         if deferred {
             let mut open = r10_event("open-x", "open", a, 0);
             open["assignment_id"] = json!("D3");
-            assert_eq!(e.post("assigner", REVIEW, &open).0, 201);
+            if !opened {
+                assert_eq!(e.post("assigner", REVIEW, &open).0, 201);
+            }
+            if switching {
+                let mismatch = phase.ends_with("-mismatch");
+                let same = phase.ends_with("-same");
+                if !same {
+                    let seen = evidence(
+                        e,
+                        "switch",
+                        "branch_head",
+                        json!({"sha":if mismatch{b}else{a},"ref":"refs/heads/other","source_ref":"switch"}),
+                    );
+                    assert_eq!(seen.0, 201, "{seen:?}");
+                }
+                for pass in 0..2 {
+                    if pass == 1 {
+                        drop(e.http_server.take());
+                        ieo_coord::api::migrate(&mut e.db()).unwrap();
+                        e.reopen_server(None);
+                    }
+                    let issue = r19_guard(e, 0, a);
+                    let expected = if mismatch || same {
+                        409
+                    } else if pass == 0 {
+                        201
+                    } else {
+                        200
+                    };
+                    println!("P07 R30-6 phase={phase} pass={pass} issue={}", issue.0);
+                    assert_eq!(issue.0, expected, "{issue:?}");
+                    if expected != 409 {
+                        assert_eq!(
+                            e.post(
+                                "assigner",
+                                REVIEW,
+                                &r10_event("submit-bound", "submit", a, 0)
+                            )
+                            .0,
+                            expected
+                        );
+                    }
+                }
+                return;
+            }
             if late {
                 assert_eq!(r19_guard(e, 0, a).0, 201);
                 assert_eq!(

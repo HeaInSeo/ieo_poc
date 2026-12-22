@@ -515,9 +515,25 @@ fn check_observed_candidate(
         return Ok(());
     };
     let same_scope = pinned.is_none_or(|p| p == reference);
-    let preopen_copy = departure.as_ref().is_some_and(|d| d["departure_seq"] == 0);
+    // Opening an unlabelled PR advances the transition number but
+    // does not bind a ref. Compare the actual journal positions.
+    let before_binding = if binding.is_some() && !same_scope {
+        tx.query_one(
+            "SELECT coalesce((SELECT p.seq<b.seq FROM history p CROSS JOIN LATERAL (
+                SELECT seq FROM history WHERE action='review.branch_bound'
+                  AND subject->>'repo_id'=$1 AND subject->>'sprint_id'=$2
+                  AND subject->>'task_id'=$3 ORDER BY seq LIMIT 1
+             ) b WHERE p.action='review.push_observed' AND p.subject->>'repo_id'=$1
+               AND p.subject->>'sprint_id'=$2 AND p.subject->>'task_id'=$3
+               AND (p.subject->>'departure_seq')::bigint >= $4 ORDER BY p.seq DESC LIMIT 1),false)",
+            &[&repo, &sprint, &task, &since],
+        )?
+        .get::<_, bool>(0)
+    } else {
+        false
+    };
     let conflicting_ref = branch.is_some_and(|b| b != reference)
-        || (binding.is_some() && !same_scope && !preopen_copy);
+        || (binding.is_some() && !same_scope && !before_binding);
     let shared = tx
         .query_opt(
             "SELECT subject FROM history WHERE action='review.remote_head'
@@ -1267,23 +1283,38 @@ fn completed_review(
         return Ok(false);
     }
     let event = format!("claim:{}", claim.get::<_, &str>(2));
-    Ok(tx
-        .query_one(
-            "SELECT coalesce((SELECT j.outcome='accepted' AND j.policy_digest=$4 AND j.head_sha=$5
-                AND j.facts->'inputs' ? $6 AND j.event_seq>$7
-            FROM judgments j WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3
-            ORDER BY j.event_seq DESC LIMIT 1), false)",
-            &[
-                &repo,
-                &sprint,
-                &task,
-                &policy,
-                &head,
-                &event,
-                &claim.get::<_, i64>("sprint_seq"),
-            ],
-        )?
-        .get(0))
+    let Some(verdict) = tx.query_opt(
+        "SELECT outcome='accepted' AND policy_digest=$4 AND head_sha=$5 AND facts->'inputs' ? $6
+                  AND event_seq>$7, facts->'inputs',event_seq
+           FROM judgments WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
+          ORDER BY event_seq DESC LIMIT 1",
+        &[
+            &repo,
+            &sprint,
+            &task,
+            &policy,
+            &head,
+            &event,
+            &claim.get::<_, i64>("sprint_seq"),
+        ],
+    )?
+    else {
+        return Ok(false);
+    };
+    // Keep the approving owner available for a fresh judgment while
+    // G1 treats the old one as withdrawn, even after a dismissal.
+    if verdict.get::<_, Option<bool>>(0) != Some(true) {
+        return Ok(false);
+    }
+    crate::api::acceptance_still_supported(
+        tx,
+        repo,
+        sprint,
+        task,
+        head,
+        &verdict.get(1),
+        verdict.get(2),
+    )
 }
 
 // A generation without a final receipt may still have run. Check the

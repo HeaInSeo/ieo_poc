@@ -631,12 +631,18 @@ $$;
 -- Only starting a fresh review can supersede a recorded departure.
 CREATE OR REPLACE FUNCTION review_head_departed(text,text,text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
-    SELECT coalesce((SELECT request->>'action'='development_changed'
-        FROM review_transitions
-        WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
-          AND response->>'outcome'='recorded'
-          AND request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
-        ORDER BY seq DESC LIMIT 1), false)
+    -- A terminal rejection retains the CAS pointer. An older violation
+    -- belongs to its own submission, not to a later corrected generation.
+    SELECT coalesce((SELECT t.request->>'action'='development_changed'
+            OR EXISTS (SELECT FROM review_transitions v
+                WHERE (v.repo_id,v.sprint_id,v.task_id)=($1,$2,$3)
+                  AND v.request->>'action'='prior_violation'
+                  AND v.request->>'review_seq'=t.seq::text AND v.response->>'outcome'='recorded')
+        FROM review_transitions t
+        WHERE t.repo_id=$1 AND t.sprint_id=$2 AND t.task_id=$3
+          AND t.response->>'outcome'='recorded'
+          AND t.request->>'action' IN ('submit','head_changed','reassign','replace','development_changed')
+        ORDER BY t.seq DESC LIMIT 1), false)
         OR EXISTS (SELECT FROM assignment_heads h JOIN assignments a
             USING(repo_id,role,assignment_id,generation)
             WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2 AND a.task_id=$3
@@ -817,9 +823,9 @@ CREATE OR REPLACE FUNCTION review_departure(
     ORDER BY d.observed,d.seq,d.source LIMIT 1
 $$;
 
--- The last transfer away from an accepted task ends its observation
--- window. Use the issuance journal rather than the current heads alone:
--- release cannot erase an observation made while the task still owned a slot.
+-- End at the first handoff that left neither role on the accepted
+-- task. A return and a second transfer must not extend this interval.
+-- Each slot's previous issuance is determined by append order.
 CREATE OR REPLACE FUNCTION review_handoff_cut(repo text, sprint text, task text, target text)
 RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STABLE AS $$
     WITH verdict AS (
@@ -831,22 +837,19 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
         WHERE (j.repo_id,j.sprint_id,j.task_id)=(repo,sprint,task)
         ORDER BY j.event_seq DESC LIMIT 1
     ), issued AS (
-        SELECT seq,at,subject,subject->>'role' AS role FROM history
-        WHERE action='assignment.issued' AND subject->>'repo_id'=repo
+        SELECT seq,at,subject,subject->>'role' AS role,
+               (subject->>'sprint_id',subject->>'task_id')=(sprint,task) AS here
+        FROM history WHERE action='assignment.issued' AND subject->>'repo_id'=repo
           AND subject->>'role' IN ('development','guardrail')
-    ), owned AS (
-        SELECT role,max(seq) AS last_seq FROM issued
-        WHERE subject->>'sprint_id'=sprint AND subject->>'task_id'=task GROUP BY role
-    ), transfers AS (
-        SELECT DISTINCT ON (i.role) i.* FROM owned o JOIN issued i USING(role)
-        WHERE i.seq>o.last_seq ORDER BY i.role,i.seq
+    ), moves AS (
+        SELECT *,lag(here) OVER (PARTITION BY role ORDER BY seq) AS was_here FROM issued
     )
-    SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM transfers t CROSS JOIN verdict v
+    SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM moves t CROSS JOIN verdict v
     WHERE v.outcome='accepted' AND v.head_sha=target AND coalesce(t.seq>v.verdict_seq,t.at>=v.judged_at)
-      AND NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
-          USING(repo_id,role,assignment_id,generation)
-          WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task))
-    ORDER BY t.seq DESC LIMIT 1
+      AND t.was_here AND NOT t.here
+      AND NOT coalesce((SELECT other.here FROM issued other
+              WHERE other.role<>t.role AND other.seq<t.seq ORDER BY other.seq DESC LIMIT 1),false)
+    ORDER BY t.seq LIMIT 1
 $$;
 
 -- A pre-existing mismatch is a hold, not evidence of a change during
@@ -1003,18 +1006,22 @@ CREATE OR REPLACE FUNCTION review_retired_before(
         WHERE retired.action='review.guardrail_retired'
           AND retired.subject->>'repo_id'=repo
           AND retired.subject->>'assignment_id'=aid AND retired.subject->>'generation'=gen::text
-          AND (coalesce(retired.seq<cut,retired.at<cut_time) OR
-            CASE WHEN retired.subject ? 'cause_seq' THEN
-                CASE WHEN (retired.subject->>'cause_evidence')::boolean
-                     THEN (retired.subject->>'cause_time')::timestamptz<cut_time
-                     ELSE coalesce((retired.subject->>'cause_seq')::bigint<cut,
+          AND CASE WHEN retired.subject ? 'cause_seq' THEN
+              -- Restored rows have a later insertion sequence. Map the
+              -- original evidence into the same journal as the claim.
+              CASE WHEN (retired.subject->>'cause_evidence')::boolean THEN
+                  coalesce((SELECT max(h.seq)<cut FROM evidence e JOIN history h
+                        ON h.action='evidence.ingested' AND h.at=e.stored_at
+                       AND h.subject->>'kind'='branch_head' AND h.subject->>'sha'=e.sha
+                       AND h.subject->>'evidence_id'=e.evidence_id
+                       AND coalesce(h.subject->>'repo_id',repo)=repo
+                      WHERE e.repo_id=repo AND e.seq=(retired.subject->>'cause_seq')::bigint),
+                      (retired.subject->>'cause_time')::timestamptz<cut_time)
+              ELSE coalesce((retired.subject->>'cause_seq')::bigint<cut,
                              (retired.subject->>'cause_time')::timestamptz<cut_time) END
-            ELSE EXISTS (
-                SELECT FROM review_unsubmitted_departures(repo,sprint,task) d
-                WHERE d.assignment_id=aid AND d.generation=gen
-                  AND CASE WHEN d.is_evidence THEN d.observed<cut_time
-                           ELSE coalesce(d.seq<cut,d.observed<cut_time) END)
-            END))
+          -- Live retirement and report both hold the role lock. now()
+          -- dates the transaction start and can precede a lock wait.
+          ELSE coalesce(retired.seq<cut,retired.at<cut_time) END)
 $$;
 
 CREATE OR REPLACE FUNCTION restore_review_observations(repo text, sprint text, task text)
@@ -1072,17 +1079,29 @@ RETURNS void LANGUAGE sql AS $$
           AND a.generation::text=w.request->'candidate'->>'generation'
           AND a.request->>'branch_ref'='refs/heads/' || (w.request->>'branch')
         WHERE s.history_cut IS NULL AND l.response->>'phase'='Correction'
-          AND s.request->>'action'='submit' AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+          AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+          AND s.request->>'action' IN ('submit','replace')
           AND a.target_sha=s.request->>'head_sha' AND a.request->>'branch_ref'=pin.subject->>'branch_ref'
           AND w.pull_request::text=s.request->>'pull_request'
           AND w.request->'candidate' @> jsonb_build_object('repo_id',repo,'sprint_id',sprint,
               'task_id',task,'pull_request',w.pull_request,'head_sha',w.result->>'head_sha')
           AND w.request->'merge'='false' AND w.result->>'outcome'='pushed'
           AND w.result->>'head_sha'<>s.request->>'head_sha'
-          AND NOT EXISTS (SELECT FROM review_transitions first
-              WHERE (first.repo_id,first.sprint_id,first.task_id)=(repo,sprint,task)
-                AND first.seq<s.seq AND first.response->>'outcome'='recorded'
-                AND first.request->>'action' IN ('open','submit'))
+          -- A timeout and its single replacement never opened a
+          -- development window. Require the exact recorded prefix of
+          -- this PR and candidate, starting at a direct submission.
+          AND (SELECT array_agg(t.request->>'action' ORDER BY t.seq)
+                   FROM review_transitions t
+                  WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
+                    AND t.seq<=s.seq AND t.response->>'outcome'='recorded')
+              = CASE WHEN s.request->>'action'='replace'
+                     THEN ARRAY['submit','timeout','replace'] ELSE ARRAY['submit'] END
+          AND NOT EXISTS (SELECT FROM review_transitions t
+              WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
+                AND t.seq<s.seq AND t.response->>'outcome'='recorded'
+                AND (t.request->'pull_request' IS DISTINCT FROM s.request->'pull_request'
+                  OR t.request->'head_sha' IS DISTINCT FROM s.request->'head_sha'
+                  OR (t.request->>'action'='timeout' AND t.response->>'replacement_candidate' IS DISTINCT FROM 'true')))
           AND NOT EXISTS (SELECT FROM github_write_intents other
               WHERE (other.repo_id,other.pull_request)=(w.repo_id,w.pull_request)
                 AND other.request_id<>w.request_id AND other.request->'merge'='false'
@@ -1139,8 +1158,16 @@ RETURNS void LANGUAGE sql AS $$
         stop.history_cut,stop.evidence_cut,stop.recorded_at) d
     WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task)
       AND s.request->>'action' IN ('submit','head_changed','reassign','replace')
-      AND s.response->>'outcome'='recorded' AND l.response->>'unauthorized_head_change'='false'
-    ORDER BY s.seq,d.observed,d.seq LIMIT 1;
+      AND s.response->>'outcome'='recorded'
+      AND (l.response->>'unauthorized_head_change'='false'
+        OR (stop.request->>'action'='reject' AND stop.response->>'phase'='Blocked'
+            AND NOT EXISTS (SELECT FROM review_transitions v
+              WHERE (v.repo_id,v.sprint_id,v.task_id)=(repo,sprint,task)
+                AND v.request->>'action'='prior_violation' AND v.request->>'review_seq'=s.seq::text)))
+    -- A terminal interval needs its own fence even when a previous
+    -- round already disqualified the PR. Keep replay idempotent.
+    ORDER BY (stop.response->>'phase'='Blocked' AND stop.request->>'action'='reject') DESC,
+             s.seq,d.observed,d.seq LIMIT 1;
 $$;
 
 SELECT restore_review_observations(repo_id,sprint_id,task_id) FROM (
