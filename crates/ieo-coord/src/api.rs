@@ -4152,6 +4152,36 @@ fn acceptance_still_supported(
             .as_array()
             .is_some_and(|items| items.iter().any(|v| v == &key))
     };
+    // Older judgments picked the last arrival instead of the highest
+    // revision. Resolve G3 again at the original cut, even after a later
+    // handoff. A pre-judgment handoff to a different task excludes the
+    // former owner. The verdict and its history row share one transaction.
+    let disputed = tx.query_opt(
+        "WITH verdict AS (
+            SELECT h.seq FROM judgments j JOIN history h ON h.action='verdict.recorded'
+              AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
+              AND h.at=j.judged_at
+            WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3 AND j.event_seq=$5
+        ), owner AS (
+            SELECT subject FROM history WHERE action='assignment.issued'
+              AND subject->>'repo_id'=$1 AND subject->>'role'='guardrail'
+              AND seq<(SELECT seq FROM verdict) ORDER BY seq DESC LIMIT 1
+        ), claims AS (
+            SELECT DISTINCT ON (event_id) event_id,sprint_seq,report,report_type
+            FROM events e CROSS JOIN owner o WHERE e.scope_repo=$1 AND e.sprint_id=$2
+              AND e.task_id=$3 AND e.attributed_sha=$4 AND e.sprint_seq<$5
+              AND e.scope_role='guardrail' AND e.disposition='current'
+              AND e.assignment_id=o.subject->>'assignment_id'
+              AND e.generation::text=o.subject->>'generation'
+            ORDER BY event_id,event_revision DESC
+        )
+        SELECT report->'body'->>'verdict' FROM claims WHERE report_type='guardrail_review'
+        ORDER BY sprint_seq DESC LIMIT 1",
+        &[&repo, &sprint, &task, &head, &verdict_seq],
+    )?;
+    if disputed.is_some_and(|r| matches!(r.get::<_, &str>(0), "reject" | "needs_confirmation")) {
+        return Ok(false);
+    }
     // A rejection issued while its owner was current withdraws this
     // particular acceptance. Reassignment and later claims cannot turn
     // it back into a verified verdict. A fresh judgment sets a new cut.
@@ -4180,9 +4210,6 @@ fn acceptance_still_supported(
     }
     let mut approved = false;
     if let Some(claim) = crate::review_store::prerequisite_claim(tx, repo, sprint, task, head)? {
-        // A same-head objection effective at judgment would have prevented
-        // acceptance. A former owner's older objection was already excluded
-        // by G3. Only a later live objection can withdraw this acceptance.
         // Both sequence numbers belong to the prerequisite's own sprint.
         if claim.get::<_, &str>(1) == "approve" {
             // A claim ID is reusable across revisions and generations.
@@ -6383,9 +6410,58 @@ fn report_session_status(
     ok(201, receipt(&r))
 }
 
-/// Apply the schema (idempotent `CREATE ... IF NOT EXISTS`).
-pub fn migrate(db: &mut impl GenericClient) -> Result<(), postgres::Error> {
-    db.batch_execute(include_str!("schema.sql"))
+/// Apply the schema and restore missing terminal notifications atomically.
+pub fn migrate(
+    db: &mut impl GenericClient,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut tx = db.transaction()?;
+    tx.batch_execute(include_str!("schema.sql"))?;
+    // Pre-notification releases stored the terminal transition and its
+    // owner but did not attach a decision. Use the normal decision and
+    // outbox writer once. Never change the immutable original response.
+    let stops = tx.query(
+        "SELECT t.seq,t.request,e.event_id FROM review_transitions t
+         JOIN assignments a ON a.repo_id=t.repo_id AND a.role='guardrail'
+           AND a.sprint_id=t.sprint_id AND a.task_id=t.task_id
+           AND a.assignment_id=t.request->>'assignment_id' AND a.generation::text=t.request->>'generation'
+         LEFT JOIN events e ON e.scope_repo=t.repo_id AND e.scope_role='coordinator'
+           AND e.sprint_id=t.sprint_id AND e.task_id=t.task_id AND e.assignment_id=a.assignment_id
+           AND e.generation=a.generation AND e.report->'evidence' ? ('review-transition:'||t.event_id)
+         WHERE t.history_cut IS NULL AND t.response->>'outcome'='recorded'
+           AND t.response->>'phase'='Blocked' AND t.request->>'action' IN ('timeout','reject','invalidate')
+           AND (SELECT prior.response->>'phase' FROM review_transitions prior
+                WHERE (prior.repo_id,prior.sprint_id,prior.task_id)=(t.repo_id,t.sprint_id,t.task_id)
+                  AND prior.seq<t.seq AND prior.response->>'outcome'<>'preserved_late'
+                ORDER BY prior.seq DESC LIMIT 1)<>'Blocked'
+           AND NOT review_has_stop(t.seq,t.response)
+           AND (t.request->>'action'='timeout' OR 4=(SELECT count(*) FROM review_transitions s
+              WHERE (s.repo_id,s.sprint_id,s.task_id)=(t.repo_id,t.sprint_id,t.task_id)
+                AND s.seq<t.seq AND s.response->>'outcome'='recorded'
+                AND s.request->>'action' IN ('submit','head_changed','replace','reassign')))
+         ORDER BY t.seq", &[])?;
+    for row in stops {
+        let seq: i64 = row.get(0);
+        let request: Value = row.get(1);
+        let id = match row.get::<_, Option<String>>(2) {
+            Some(existing) => json!(existing),
+            None => review_stop_decision(&mut tx, &request)
+                .map_err(|_| format!("could not restore terminal review {seq}"))?["event_id"]
+                .clone(),
+        };
+        let link = json!({
+            "transition_seq": seq, "decision_event_id": id, "repo_id": request["repo_id"],
+            "assignment_id": request["assignment_id"], "generation": request["generation"]
+        });
+        history(
+            &mut tx,
+            "coordinator-migration",
+            "review.stop_restored",
+            &link,
+        )
+        .map_err(|_| format!("could not link terminal review {seq}"))?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]

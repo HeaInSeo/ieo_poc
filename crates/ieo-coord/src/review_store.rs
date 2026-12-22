@@ -14,6 +14,14 @@ fn apply(state: &mut ReviewLifecycle, event: &Value, can_replace: bool) -> Resul
     match event["action"].as_str() {
         // Internal observation under both role locks. No client action
         // can set or clear the per-round fence.
+        Some("prior_violation") => {
+            state.restore_prior_violation();
+            Ok(())
+        }
+        Some("development_changed") if event["pre_submission"] == true => {
+            state.retire_preissued();
+            Ok(())
+        }
         Some("development_changed") if state.note_development_head(event["head_sha"].as_str()) => {
             Ok(())
         }
@@ -1196,11 +1204,13 @@ pub(crate) fn follows_revocation(
 ) -> Result<bool, crate::api::Resp> {
     let row = tx.query_opt(
         "SELECT CASE WHEN request->>'action'='timeout' THEN request
-                     ELSE response->'revoked_assignment' END
-         FROM review_transitions
+                     ELSE coalesce(response->'revoked_assignment',restored.subject) END
+         FROM review_transitions t
+         LEFT JOIN history restored ON restored.action='review.revocation_restored'
+             AND restored.subject->>'seq'=t.seq::text
          WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 AND response->>'outcome'='recorded'
-           AND (request->>'action'='timeout' OR response ? 'revoked_assignment')
-         ORDER BY seq DESC LIMIT 1",
+           AND (request->>'action'='timeout' OR response ? 'revoked_assignment' OR restored.seq IS NOT NULL)
+         ORDER BY t.seq DESC LIMIT 1",
         &[&repo, &sprint, &task],
     )?;
     let Some(row) = row else { return Ok(false) };
@@ -1383,7 +1393,7 @@ fn stopped_after_revocation(
         .query_one(
             "SELECT EXISTS (SELECT 1 FROM review_transitions
          WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 AND response->>'phase'='Blocked'
-           AND response ? 'decision_event_id' AND response->>'outcome'='recorded'
+           AND review_has_stop(seq,response) AND response->>'outcome'='recorded'
            AND request->>'action' IN ('timeout','invalidate')
            AND request->>'assignment_id'=$4 AND (request->>'generation')::bigint=$5)",
             &[&repo, &other, &prior_task, &id, &generation],
@@ -1457,7 +1467,7 @@ pub(crate) fn check_assignment(
                     .query_one(
                         "SELECT coalesce((SELECT request->>'action'='reject'
                       AND request->>'assignment_id'=$4 AND (request->>'generation')::bigint=$5
-                      AND response->>'phase'='Blocked' AND response ? 'decision_event_id'
+                      AND response->>'phase'='Blocked' AND review_has_stop(seq,response)
                       FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
                         AND response->>'outcome'='recorded' ORDER BY seq DESC LIMIT 1),false)",
                         &[
@@ -1753,7 +1763,25 @@ pub(crate) fn blocks_judgment(
             &[&repo, &id, &generation],
         )?
         .get(0);
-    Ok(!current || state.approved_head() != Some(sha))
+    if !current || state.approved_head() != Some(sha) {
+        return Ok(true);
+    }
+    // Old push receipts do not establish when a branch changed. Hold
+    // the approval until a fresh observation settles the imported ref.
+    if let Some(branch) = bound_branch(tx, repo, sprint, task)? {
+        return Ok(tx
+            .query_one(
+                "SELECT coalesce((SELECT h.subject->>'source'='legacy_push'
+                 AND (h.subject->>'head_sha') IS DISTINCT FROM $3
+                 AND NOT EXISTS (SELECT FROM evidence e WHERE e.repo_id=$1 AND e.kind='branch_head'
+                     AND e.body->>'ref'=$2 AND e.seq>(h.subject->>'prior_branch_seq')::bigint)
+             FROM history h WHERE h.action='review.remote_head' AND h.subject->>'repo_id'=$1
+                AND h.subject->>'branch_ref'=$2 ORDER BY h.seq DESC LIMIT 1),false)",
+                &[&repo, &branch, &sha],
+            )?
+            .get(0));
+    }
+    Ok(false)
 }
 
 pub(crate) fn check_delivery(

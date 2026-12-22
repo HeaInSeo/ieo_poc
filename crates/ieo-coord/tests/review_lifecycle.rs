@@ -4715,6 +4715,9 @@ fn p07_r15_closed_pull_preserves_only_bound_departures() {
 
 #[test]
 fn p07_r15_reassignment_needs_current_branch_at_issue_and_transition() {
+    reassignment_confirmation(0);
+}
+fn reassignment_confirmation(upgrades: usize) {
     for returned in [true, false] {
         let Some((mut e, config, _dir, _receiver)) = r11_fixture() else {
             return;
@@ -4761,10 +4764,19 @@ fn p07_r15_reassignment_needs_current_branch_at_issue_and_transition() {
         assert_eq!(issue(&e, sha).0, 201);
         let event = r10_event("fresh", "reassign", sha, 1);
         branch(&e, "moved-again", SHA3);
+        for _ in 0..upgrades {
+            ieo_coord::api::migrate(&mut e.db()).unwrap();
+        }
         e.reopen_github_server(config);
         assert_eq!(e.post("assigner", REVIEW, &event).0, 409);
         branch(&e, "back-again", sha);
         let fresh = e.post("assigner", REVIEW, &event);
+        if upgrades > 0 {
+            println!(
+                "P07 R26-8 returned={returned} upgrades={upgrades} status={}",
+                fresh.0
+            );
+        }
         assert_eq!(fresh.1["phase"], "Pending", "{fresh:?}");
         assert_eq!(fresh.1["unauthorized_head_change"], true);
         println!(
@@ -8740,3 +8752,6 @@ fn p07_r24_7_new_preopen_scope_does_not_inherit_old_ref() {
         push_sequence(PushCase::Shared(phase));
     }
 }
+
+#[path = "review_lifecycle/r26.rs"]
+mod r26;

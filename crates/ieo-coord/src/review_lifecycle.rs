@@ -102,6 +102,16 @@ impl ReviewLifecycle {
         self.head_departed
     }
 
+    // Recovered evidence must not rewrite the original verdict or debit
+    // another round. A pre-submit change only fences that generation.
+    pub(crate) fn retire_preissued(&mut self) {
+        self.head_departed = true;
+    }
+
+    pub(crate) fn restore_prior_violation(&mut self) {
+        self.unauthorized_head_change = true;
+    }
+
     // None means the conditional merge proved a mismatch without
     // returning the replacement SHA. Never invent a candidate for it.
     pub(crate) fn note_development_head(&mut self, head: Option<&str>) -> bool {
@@ -286,7 +296,10 @@ impl ReviewLifecycle {
 
     /// A fresh approval alone cannot clear a recorded unauthorized push.
     pub fn approved_head(&self) -> Option<&str> {
-        if self.phase == ReviewPhase::Approved && !self.unauthorized_head_change {
+        if self.phase == ReviewPhase::Approved
+            && !self.head_departed
+            && !self.unauthorized_head_change
+        {
             self.candidate.as_deref()
         } else {
             None
