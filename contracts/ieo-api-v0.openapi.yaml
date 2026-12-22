@@ -1519,8 +1519,15 @@ paths:
         before opening. The PR retains its bound ref across development
         reissues even when the latest request omits or changes branch_ref.
         On upgrade restore the first explicit binding, including one added
-        after an unlabelled open. Preserve a branch departure observed
-        during the active review even when the head has already returned.
+        after an unlabelled open. At the first binding and on upgrade,
+        replay development issuances and ref observations since review
+        start, even when the head has already returned. Before submission,
+        apply departures since reviewer issuance to that generation only.
+        Retain confirmed remote heads by repository and ref for later
+        reviewers across tasks, including direct and reconciled pushes.
+        If legacy receipts cannot establish the latest head, wait for a
+        fresh ref observation. A fresh pre-open generation on another
+        explicit ref does not inherit the former ref's push results.
         Before binding, preissued reviewers observe the latest explicit ref
         at issuance and those named subsequently. Omitting the ref does
         not detach it. An independent task cannot authorize writes to a
@@ -1546,6 +1553,8 @@ paths:
         under the current policy. A Guardrail claim supporting a judgment must
         already have existed at that judgment. A new revision or generation
         reusing its event ID cannot reinstate withdrawn prerequisite credit.
+        An objection that was already superseded by a higher revision of
+        the same event at arrival does not withdraw that credit.
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
@@ -1557,7 +1566,9 @@ paths:
         and the sole replacement. Timeout and replacement must match the candidate.
         For every generation since that closing checkpoint through the final
         timeout or rejection, require an issuance, no takeover and no accepted, missing
-        or unresolved delivery result. For a checkpoint from another task,
+        or unresolved delivery result. Without any checkpoint, check the
+        prior identity from generation zero even after revocation removed
+        the owner. For a checkpoint from another task,
         also verify the exact original handoff pin from generation zero.
         This keeps the prior task
         blocked, preserves counts, decisions and checkpoints, and grants no

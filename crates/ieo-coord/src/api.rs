@@ -3351,14 +3351,30 @@ pub(crate) fn issue_assignment(
             None,
         )?;
     }
-    history(
-        tx,
-        issuer,
-        "assignment.issued",
-        &json!({"assignment_id": aid, "generation": generation, "repo_id": repo, "role": role,
+    let mut issuance = json!({"assignment_id": aid, "generation": generation, "repo_id": repo, "role": role,
                     "sprint_id": sprint_id, "task_id": task_id, "target_sha": sha,
-                    "replaced": book.current}),
-    )?;
+                    "replaced": book.current});
+    if role == "guardrail" {
+        // Use the journal cut under both role locks, not the transaction
+        // start time, when the reviewer's branch is learned later.
+        issuance["evidence_cut"] =
+            json!(tx.query_one(
+            "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='branch_head'",
+            &[&repo])?.get::<_,i64>(0));
+    }
+    history(tx, issuer, "assignment.issued", &issuance)?;
+    if role == "development"
+        && body["branch_ref"].is_string()
+        && crate::review_store::pull_request(tx, &repo, &sprint_id, &task_id)?.is_none()
+    {
+        // No PR yet, so the ref is not pinned. It may nevertheless
+        // identify evidence relevant to a preissued reviewer. The
+        // issuance must be in history before computing that scope.
+        tx.query_one(
+            "SELECT restore_review_observations($1,$2,$3)",
+            &[&repo, &sprint_id, &task_id],
+        )?;
+    }
     let mut issued = json!({"outcome": "issued", "assignment_id": aid, "generation": generation,
                    "repo_id": repo, "role": role, "sprint_id": sprint_id,
                    "sprint_revision": sprint_rev, "task_id": task_id, "target_sha": sha,
@@ -4139,13 +4155,23 @@ fn acceptance_still_supported(
     // A rejection issued while its owner was current withdraws this
     // particular acceptance. Reassignment and later claims cannot turn
     // it back into a verified verdict. A fresh judgment sets a new cut.
+    // Match latest_claim at the instant each objection arrived. A
+    // higher revision already present then made it ineffective, while
+    // a higher revision arriving later cannot undo the withdrawal.
     if tx
         .query_one(
-            "SELECT EXISTS (SELECT FROM events WHERE scope_repo=$1
+            "SELECT EXISTS (SELECT FROM events objection WHERE scope_repo=$1
            AND sprint_id=$2 AND task_id=$3 AND attributed_sha=$4
            AND scope_role='guardrail' AND report_type='guardrail_review'
            AND disposition='current' AND sprint_seq>$5
-           AND report->'body'->>'verdict' IN ('reject','needs_confirmation'))",
+           AND report->'body'->>'verdict' IN ('reject','needs_confirmation')
+           AND NOT EXISTS (
+             SELECT FROM events prior
+             WHERE prior.scope_repo=$1 AND prior.sprint_id=$2 AND prior.task_id=$3
+               AND prior.scope_role='guardrail' AND prior.attributed_sha=$4
+               AND prior.assignment_id=objection.assignment_id AND prior.generation=objection.generation
+               AND prior.event_id=objection.event_id AND prior.disposition='current'
+               AND prior.event_revision>objection.event_revision AND prior.sprint_seq<objection.sprint_seq))",
             &[&repo, &sprint, &task, &head, &verdict_seq],
         )?
         .get::<_, bool>(0)

@@ -5905,7 +5905,7 @@ fn push_sequence(scenario: PushCase) {
     );
     let mut e = start_with_github(Some(config.clone())).unwrap();
     if let PushCase::Shared(phase) = scenario {
-        return r22_shared(&mut e, phase, &server, &remote, &a, &b);
+        return r22_shared(&mut e, phase, (&server, config), &remote, &a, &b);
     }
     ready_sprint(&e, 4);
     if let PushCase::ObservedBeforePush(_) = scenario {
@@ -7894,11 +7894,15 @@ fn p07_r22_shared_pr_respects_the_other_tasks_review() {
 fn r22_shared(
     e: &mut Env,
     phase: &str,
-    server: &tiny_http::Server,
+    fixture: (&tiny_http::Server, ieo_coord::github_write::Config),
     remote: &std::path::Path,
     a: &str,
     b: &str,
 ) {
+    let (server, config) = fixture;
+    let deferred = phase.starts_with("deferred");
+    let preopen = deferred || matches!(phase, "preissued" | "other" | "omitted");
+    let lost = phase == "deferred-recovery";
     let mut plan = spec("repo-a", 5, 4);
     plan["tasks"][1]["prerequisites"] = json!([]);
     plan["digest"] = json!(ieo_spec::spec_digest(&plan));
@@ -7922,9 +7926,11 @@ fn r22_shared(
         201
     );
     r11_develop(e, 0, a);
-    assert_eq!(r19_guard(e, 0, a).0, 201);
+    if !deferred {
+        assert_eq!(r19_guard(e, 0, a).0, 201);
+    }
     let claim = r10_claim("claim-accepted", "G1", 0, a, 1, false);
-    if phase != "preissued" {
+    if !preopen {
         assert_eq!(
             e.post("assigner", REVIEW, &r10_event("submit-x", "submit", a, 0))
                 .0,
@@ -7938,7 +7944,7 @@ fn r22_shared(
             let got = judge(e, "accept-x", "01-01");
             assert_eq!(got.1["outcome"], "accepted", "{got:?}");
         }
-    } else {
+    } else if !deferred {
         assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
     }
     let pr = if phase == "same-ref" { 8 } else { 7 };
@@ -7958,6 +7964,11 @@ fn r22_shared(
     open["pull_request"] = json!(pr);
     let got = e.post("assigner", REVIEW, &open);
     assert_eq!(got.0, 201, "{got:?}");
+    if lost {
+        e.db().batch_execute("CREATE FUNCTION lose_shared() RETURNS trigger LANGUAGE plpgsql AS
+            $$ BEGIN RAISE EXCEPTION 'fixture lost result'; END; $$;
+            CREATE TRIGGER drop_receipt BEFORE UPDATE ON github_write_intents FOR EACH ROW EXECUTE FUNCTION lose_shared()").unwrap();
+    }
     let mut calls = 0;
     let got =
         std::thread::scope(|scope| {
@@ -7985,7 +7996,7 @@ fn r22_shared(
             }
             send.join().unwrap()
         });
-    let allowed = matches!(phase, "preissued" | "handed-off");
+    let allowed = preopen || phase == "handed-off";
     let changed = fixture_git(remote, &["rev-parse", "refs/heads/p07"]);
     let intents = e
         .db()
@@ -7999,28 +8010,158 @@ fn r22_shared(
     );
     assert_eq!(changed, if allowed { b } else { a });
     assert_eq!((calls, intents), (i32::from(allowed), i64::from(allowed)));
+    if lost {
+        assert_eq!(got.0, 500);
+        e.db()
+            .batch_execute("DROP TRIGGER drop_receipt ON github_write_intents")
+            .unwrap();
+        e.reopen_github_server(config);
+        let recovered = std::thread::scope(|scope| {
+            let send = scope.spawn(|| {
+                e.post(
+                    "judge",
+                    "/v0/coordinator/github/reconcile",
+                    &json!({"repo_id":"repo-a","request_id":"shared-branch"}),
+                )
+            });
+            for body in [
+                json!({"number":pr,"state":"open","head":{"repo":{"full_name":"example/fixture"},"ref":"p07","sha":b},
+                    "base":{"repo":{"full_name":"example/fixture"},"ref":"main"}}),
+                json!({"ref":"refs/heads/p07","object":{"sha":b}}),
+            ] {
+                let req = server
+                    .recv_timeout(std::time::Duration::from_secs(6))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(req.method(), &tiny_http::Method::Get);
+                req.respond(tiny_http::Response::from_string(body.to_string()))
+                    .unwrap();
+            }
+            send.join().unwrap()
+        });
+        assert_eq!(recovered.1["reconciled"], true, "{recovered:?}");
+    } else if allowed {
+        assert_eq!(got.1["outcome"], "pushed");
+    }
     e.reopen_server(None);
     if !allowed {
         assert_eq!((got.0, code(&got.1)), (409, "GITHUB_PUSH_DENIED".into()));
-    } else if phase == "preissued" {
+    } else if preopen {
         // The old task has no PR transition yet. The shared push is
         // still newer than its local target, even for a fresh reviewer.
         let mut back = dev.clone();
         back["assignment_id"] = json!("D3");
         back["task_id"] = json!("01-01");
+        if phase == "other" {
+            back["branch_ref"] = json!("refs/heads/other");
+        }
+        if phase == "omitted" {
+            back.as_object_mut().unwrap().remove("branch_ref");
+        }
         back["expected_current"] = json!({"assignment_id":"D2","generation":0});
         assert_eq!(
             e.post("assigner", "/v0/coordinator/assignments", &back).0,
             201
         );
+        if deferred {
+            let mut open = r10_event("open-x", "open", a, 0);
+            open["assignment_id"] = json!("D3");
+            assert_eq!(e.post("assigner", REVIEW, &open).0, 201);
+            let stale = r19_guard(e, 0, a);
+            println!("P07 R24-3 recovered={lost} stale={}", stale.0);
+            r19_mismatch(stale);
+            let head = if lost {
+                r19_branch(e, "confirmed-return", a);
+                a
+            } else {
+                back["generation"] = json!(1);
+                back["expected_current"] = json!({"assignment_id":"D3","generation":0});
+                back["target_sha"] = json!(b);
+                assert_eq!(
+                    e.post("assigner", "/v0/coordinator/assignments", &back).0,
+                    201
+                );
+                b
+            };
+            assert_eq!(r19_guard(e, 0, head).0, 201);
+            assert_eq!(
+                e.post(
+                    "assigner",
+                    REVIEW,
+                    &r10_event("submit-x", "submit", head, 0)
+                )
+                .0,
+                201
+            );
+            return;
+        }
         assert_eq!(
             e.post("gr-a", "/v0/agent/reports", &claim).1["counts_for_current_judgment"],
             false
         );
         assert_eq!(r19_guard(e, 1, a).0, 201);
         let next = r10_event("return-x", "submit", a, 1);
+        if phase == "other" {
+            assert_eq!(
+                evidence(
+                    e,
+                    "other-head",
+                    "branch_head",
+                    json!({"ref":"refs/heads/other","sha":a,"source_ref":"other"})
+                )
+                .0,
+                201
+            );
+            e.reopen_server(None);
+            let mut different = next;
+            different["pull_request"] = json!(8);
+            let fresh = e.post("assigner", REVIEW, &different);
+            println!("P07 R24-7 scope=other submit={}", fresh.0);
+            assert_eq!(fresh.0, 201, "{fresh:?}");
+            // Once pinned, neither a restart nor the old pre-open
+            // copy may prevent a correction on the new PR.
+            let no = r10_claim("other-review", "G1", 1, a, 1, true);
+            assert_eq!(e.post("gr-a", "/v0/agent/reports", &no).0, 202);
+            let mut reject = r10_event("other-reject", "reject", a, 1);
+            reject["pull_request"] = json!(8);
+            reject["report_id"] = json!("other-review");
+            reject["report_revision"] = json!(1);
+            assert_eq!(e.post("assigner", REVIEW, &reject).1["phase"], "Correction");
+            back["generation"] = json!(1);
+            back["expected_current"] = json!({"assignment_id":"D3","generation":0});
+            back["target_sha"] = json!(b);
+            assert_eq!(
+                e.post("assigner", "/v0/coordinator/assignments", &back).0,
+                201
+            );
+            assert_eq!(
+                evidence(
+                    e,
+                    "other-b",
+                    "branch_head",
+                    json!({"ref":"refs/heads/other","sha":b,"source_ref":"other-b"})
+                )
+                .0,
+                201
+            );
+            ieo_coord::api::migrate(&mut e.db()).unwrap();
+            e.reopen_server(None);
+            let successor = r19_guard(e, 2, b);
+            assert_eq!(successor.0, 201, "{successor:?}");
+            let mut retry = r10_event("other-submit", "submit", b, 2);
+            retry["pull_request"] = json!(8);
+            assert_eq!(e.post("assigner", REVIEW, &retry).0, 201);
+            println!("P07 R24-7 scope=other correction=201 restart=true");
+            return;
+        }
         r19_mismatch(e.post("assigner", REVIEW, &next));
         r19_branch(e, "confirmed-return", a);
+        if phase == "omitted" {
+            let got = e.post("assigner", REVIEW, &next);
+            println!("P07 R24-7 scope=omitted confirmed={}", got.0);
+            assert_eq!(got.0, 201, "{got:?}");
+            return;
+        }
         assert_eq!(e.post("assigner", REVIEW, &next).0, 201);
     } else {
         assert_eq!(e.db().query_one("SELECT count(*) FROM review_transitions WHERE task_id='01-01' AND request->>'action'='development_changed'",&[]).unwrap().get::<_,i64>(0),0);
@@ -8177,5 +8318,425 @@ fn p07_r22_fourth_rejection_after_unclaimed_issuance_can_yield() {
             if control == "none" { 201 } else { 409 },
             "{next:?}"
         );
+    }
+}
+
+// The first concrete ref may appear only after approval. A departure
+// must affect the very next read, not just replay during service startup.
+#[test]
+fn p07_r24_1_late_binding_is_effective_in_the_assignment_transaction() {
+    for mode in ["return", "away", "before", "same"] {
+        let Some((init, config, _dir, receiver)) = github_before_submit() else {
+            return;
+        };
+        drop(init);
+        let mut e = start_with_github(Some(config.clone())).unwrap();
+        ready_sprint(&e, 4);
+        assert_eq!(
+            assign(&e, "development", "D1", 0, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        r19_open(&e);
+        if mode == "before" {
+            r19_branch(&e, "old", SHA2);
+            r19_branch(&e, "back", SHA1);
+        }
+        assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
+        assert_eq!(
+            e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0))
+                .0,
+            201
+        );
+        assert_eq!(
+            r10_verdict(&e, "legacy", SHA1, 0, false)["approved_head"],
+            SHA1
+        );
+        let depart = matches!(mode, "return" | "away");
+        if depart {
+            r19_branch(&e, "away", SHA2);
+        }
+        if mode != "away" {
+            r19_branch(&e, "last", SHA1);
+        }
+        r11_develop(&e, 1, SHA1);
+        r24_departure(&mut e, config, &receiver, 1, depart, mode);
+    }
+}
+fn r24_departure(
+    e: &mut Env,
+    config: ieo_coord::github_write::Config,
+    receiver: &tiny_http::Server,
+    generation: u64,
+    depart: bool,
+    mode: &str,
+) {
+    if depart {
+        r11_evidence(e, SHA1, "legacy");
+    }
+    for restart in [false, true] {
+        if restart {
+            ieo_coord::api::migrate(&mut e.db()).unwrap();
+            e.reopen_github_server(config.clone());
+        }
+        let n=e.db().query_one("SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed' AND request->>'head_sha'=$1",&[&SHA2]).unwrap().get::<_,i64>(0);
+        let current = e
+            .post(
+                "gr-a",
+                "/v0/agent/reports",
+                &r10_claim("claim-legacy", "G1", 0, SHA1, 1, false),
+            )
+            .1["counts_for_current_judgment"]
+            .clone();
+        println!(
+            "P07 R24-{} mode={mode} restart={restart} departures={n} current={current}",
+            if generation == 1 { 1 } else { 2 }
+        );
+        assert_eq!(n, i64::from(depart));
+        assert_eq!(current, !depart);
+        if depart {
+            r11_denied(e, "stale-merge", true, generation);
+            assert!(receiver.try_recv().unwrap().is_none());
+        }
+    }
+}
+
+// CI has one checkout. Reproduce the old data shape there as well as
+// cloning the original main HTTP databases in the isolated upgrade run.
+fn r24_seed(e: &mut Env, mode: &str) {
+    if let Ok(template) = std::env::var(format!("IEO_TEST_P07_LEGACY_{mode}")) {
+        drop(e.http_server.take());
+        clone_legacy(e, &template);
+        println!("P07 R24 seed={mode} main=true");
+    } else {
+        ready_sprint(e, 4);
+        r11_develop(e, 0, SHA1);
+        r19_open(e);
+        if matches!(mode, "PUSH" | "RECOVERED" | "AMBIGUOUS") {
+            // Legacy writes had no ordered push journal.
+            for (id, sha) in [("first", SHA2), ("second", SHA3)] {
+                if id == "second" && mode != "AMBIGUOUS" {
+                    break;
+                }
+                let request = json!({"branch":"p07","merge":false,"repository":"example/fixture",
+                    "candidate":{"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01",
+                        "assignment_id":"D1","generation":0,"pull_request":7,"head_sha":sha}});
+                let result =
+                    json!({"outcome":"pushed","head_sha":sha,"reconciled":mode=="RECOVERED"});
+                e.db()
+                    .execute(
+                        "INSERT INTO github_write_intents VALUES('repo-a',$1,7,'dev-a',$2,$3)",
+                        &[&id, &request, &result],
+                    )
+                    .unwrap();
+            }
+        } else {
+            if mode == "BEFOREISSUE" {
+                r19_branch(e, "away", SHA2);
+                r19_branch(e, "back", SHA1);
+            }
+            assert_eq!(r19_guard(e, 0, SHA1).0, 201);
+            if mode == "ASSIGNED" {
+                assert_eq!(
+                    e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0))
+                        .0,
+                    201
+                );
+                assert_eq!(
+                    r10_verdict(e, "legacy", SHA1, 0, false)["phase"],
+                    "Approved"
+                );
+                // As in main, retain the issuances but not the new fence.
+                e.db().batch_execute("CREATE FUNCTION omit_departure() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN IF NEW.request->>'action'='development_changed' THEN RETURN NULL; END IF; RETURN NEW; END $$;
+                    CREATE TRIGGER legacy_issue BEFORE INSERT ON review_transitions FOR EACH ROW EXECUTE FUNCTION omit_departure()").unwrap();
+                r11_develop(e, 1, SHA2);
+                r11_develop(e, 2, SHA1);
+                e.db().batch_execute("DROP TRIGGER legacy_issue ON review_transitions; DROP FUNCTION omit_departure()").unwrap();
+            } else {
+                assert_eq!(
+                    e.post(
+                        "gr-a",
+                        "/v0/agent/reports",
+                        &r10_claim("claim-legacy", "G1", 0, SHA1, 1, false)
+                    )
+                    .0,
+                    202
+                );
+                if mode == "PREISSUED" {
+                    for (id, sha) in [("away", SHA2), ("back", SHA1)] {
+                        let body = json!({"repo_id":"repo-a","evidence_id":id,"kind":"branch_head","sha":sha,"ref":"refs/heads/p07","source_ref":id});
+                        e.db().execute("INSERT INTO evidence(repo_id,evidence_id,kind,sha,body,ingested_by) VALUES('repo-a',$1,'branch_head',$2,$3,'fixture')",&[&id,&sha,&body]).unwrap();
+                    }
+                }
+            }
+        }
+        drop(e.http_server.take());
+        println!("P07 R24 seed={mode} main=false");
+    }
+    ieo_coord::api::migrate(&mut e.db()).unwrap();
+}
+
+#[test]
+fn p07_r24_2_restore_departure_from_issuances_alone() {
+    for (mode, depart) in [("ASSIGNED", true), ("native", true), ("same", false)] {
+        let Some((mut e, config, _dir, receiver)) = github_before_submit() else {
+            return;
+        };
+        if mode == "ASSIGNED" {
+            drop(e);
+            e = start().unwrap();
+            r24_seed(&mut e, mode);
+            e.reopen_github_server(config.clone());
+        } else {
+            assert_eq!(
+                e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0))
+                    .0,
+                201
+            );
+            assert_eq!(
+                r10_verdict(&e, "legacy", SHA1, 0, false)["phase"],
+                "Approved"
+            );
+            r11_develop(&e, 1, if depart { SHA2 } else { SHA1 });
+            r11_develop(&e, 2, SHA1);
+        }
+        r24_departure(&mut e, config, &receiver, 2, depart, mode);
+    }
+}
+
+#[test]
+fn p07_r24_5_upgrade_checks_preissued_generation_before_submission() {
+    for mode in ["PREISSUED", "BEFOREISSUE", "native", "late-ref"] {
+        let Some(mut e) = start() else { return };
+        let claim = r10_claim("claim-legacy", "G1", 0, SHA1, 1, false);
+        if mode == "late-ref" {
+            ready_sprint(&e, 4);
+            assert_eq!(
+                assign(&e, "development", "D1", 0, "01-01", SHA1, json!(null)).0,
+                201
+            );
+            assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
+            assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
+            r19_branch(&e, "away", SHA2);
+            r19_branch(&e, "back", SHA1);
+            r11_develop(&e, 1, SHA1);
+            let old = e.post("assigner", REVIEW, &r10_event("old", "submit", SHA1, 0));
+            r19_mismatch(old);
+        } else if mode == "native" {
+            ready_sprint(&e, 4);
+            r11_develop(&e, 0, SHA1);
+            r19_open(&e);
+            assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
+            assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
+            r19_branch(&e, "away", SHA2);
+            r19_branch(&e, "back", SHA1);
+        } else {
+            r24_seed(&mut e, mode);
+        }
+        ieo_coord::api::migrate(&mut e.db()).unwrap();
+        e.reopen_server(None);
+        let current =
+            e.post("gr-a", "/v0/agent/reports", &claim).1["counts_for_current_judgment"].clone();
+        let submit = e.post("assigner", REVIEW, &r10_event("submit", "submit", SHA1, 0));
+        let n = e
+            .db()
+            .query_one(
+                "SELECT count(*) FROM history WHERE action='review.guardrail_retired'",
+                &[],
+            )
+            .unwrap()
+            .get::<_, i64>(0);
+        println!(
+            "P07 R24-5 mode={mode} retired={n} current={current} submit={}",
+            submit.0
+        );
+        let retired = mode != "BEFOREISSUE";
+        assert_eq!(current, !retired);
+        assert_eq!(n, i64::from(retired));
+        if retired {
+            r19_mismatch(submit);
+            assert_eq!(r16_queue(&e, "stale-repro", 0, SHA1).0, 409);
+            assert_eq!(r19_guard(&e, 1, SHA1).0, 201);
+            assert_eq!(
+                e.post("assigner", REVIEW, &r10_event("fresh", "submit", SHA1, 1))
+                    .0,
+                201
+            );
+        } else {
+            assert_eq!(submit.0, 201);
+        }
+    }
+}
+
+#[test]
+fn p07_r24_6_honor_legacy_push_and_wait_if_unordered() {
+    for mode in ["PUSH", "RECOVERED", "AMBIGUOUS"] {
+        let Some(mut e) = start() else { return };
+        r24_seed(&mut e, mode);
+        ieo_coord::api::migrate(&mut e.db()).unwrap();
+        e.reopen_server(None);
+        let row=e.db().query_one("SELECT a.target_sha,w.result->>'head_sha' FROM assignments a CROSS JOIN github_write_intents w ORDER BY w.request_id LIMIT 1",&[]).unwrap();
+        let (a, b) = (row.get::<_, String>(0), row.get::<_, String>(1));
+        let got = r19_guard(&e, 0, &a);
+        println!("P07 R24-6 mode={mode} stale={}", got.0);
+        r19_mismatch(got);
+        r11_develop(&e, 1, &b);
+        if mode == "AMBIGUOUS" {
+            r19_mismatch(r19_guard(&e, 0, &b));
+            r19_branch(&e, "confirmed", &b);
+            ieo_coord::api::migrate(&mut e.db()).unwrap();
+            e.reopen_server(None);
+        }
+        let fresh = r19_guard(&e, 0, &b);
+        assert_eq!(fresh.0, 201, "{fresh:?}");
+        assert_eq!(
+            e.post("assigner", REVIEW, &r10_event("current", "submit", &b, 0))
+                .0,
+            201
+        );
+    }
+}
+
+#[test]
+fn p07_r24_4_terminal_timeout_without_any_checkpoint_checks_deliveries() {
+    for control in ["accepted", "unknown", "missing", "none", "not_accepted"] {
+        let Some(mut e) = start() else { return };
+        let digest = r13_two_tasks(&e);
+        let expire = |n| {
+            age_all_reviews(&e);
+            e.post(
+                "assigner",
+                REVIEW,
+                &r10_event(&format!("timeout-{n}"), "timeout", SHA1, n),
+            )
+        };
+        assert_eq!(expire(0).1["replacement_candidate"], true);
+        assert_eq!(
+            assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null)).0,
+            201
+        );
+        if control != "none" {
+            let raw = checkpoint(
+                1,
+                1,
+                &digest,
+                json!({"role":"guardrail","assignment_id":"G1","phase":"takeover",
+                "session_id":"no-takeover","delivery_id":"D-t-unclaimed","target_sha":SHA1}),
+            );
+            ensure_delivery(&e, raw.as_bytes());
+            if control != "missing" {
+                e.db().execute("INSERT INTO role_delivery_results(delivery_id,n,reasons,outcome) VALUES ('D-t-unclaimed',1,'[]',$1)",&[&control]).unwrap();
+            }
+        }
+        let stop = expire(1);
+        let unresolved = matches!(control, "unknown" | "missing");
+        if unresolved {
+            assert_eq!(stop.0, 409, "{stop:?}")
+        } else {
+            assert_eq!(stop.1["phase"], "Blocked", "{stop:?}");
+        }
+        let allowed = matches!(control, "none" | "not_accepted");
+        for restart in [false, true] {
+            if restart {
+                e.reopen_server(None);
+            }
+            let next = if unresolved {
+                assign(
+                    &e,
+                    "guardrail",
+                    "G2",
+                    0,
+                    "01-02",
+                    SHA2,
+                    json!({"assignment_id":"G1","generation":1}),
+                )
+            } else {
+                r16_next(&e, true, true)
+            };
+            let n = e
+                .db()
+                .query_one(
+                    "SELECT count(*) FROM assignments WHERE assignment_id='G2'",
+                    &[],
+                )
+                .unwrap()
+                .get::<_, i64>(0);
+            println!(
+                "P07 R24-4 result={control} restart={restart} stop={} next={} assignments={n}",
+                stop.0, next.0
+            );
+            assert_eq!(
+                next.0,
+                if allowed {
+                    if restart { 200 } else { 201 }
+                } else {
+                    409
+                },
+                "{next:?}"
+            );
+            assert_eq!(n, i64::from(allowed));
+        }
+    }
+}
+
+#[test]
+fn p07_r24_8_only_an_effective_revision_withdraws_acceptance() {
+    for hold in [false, true] {
+        for late in [true, false] {
+            let Some(mut e) = start() else { return };
+            r18_plan(&e, false);
+            assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
+            full_evidence(&e, SHA1, "verified");
+            let send = |n| {
+                let mut claim = r10_claim("one", "G1", 0, SHA1, n, n == 2 && !hold);
+                if hold && n == 2 {
+                    claim["body"]["verdict"] = json!("needs_confirmation");
+                }
+                let got = e.post("gr-a", "/v0/agent/reports", &claim);
+                assert_eq!(got.0, 202, "{got:?}");
+                assert_eq!(got.1["disposition"], "current");
+            };
+            send(1);
+            if late {
+                send(3);
+            }
+            assert_eq!(judge(&e, "accepted", "01-01").1["outcome"], "accepted");
+            send(2);
+            if !late {
+                send(3);
+            }
+            for restart in [false, true] {
+                if restart {
+                    e.reopen_server(None);
+                }
+                let got = r13_next(&e, false);
+                println!(
+                    "P07 R24-8 late={late} hold={hold} restart={restart} next={}",
+                    got.0
+                );
+                if late {
+                    assert_eq!(got.0, if restart { 200 } else { 201 }, "{got:?}");
+                } else {
+                    r17_prerequisite_denied(got);
+                }
+            }
+            if !late {
+                assert_eq!(judge(&e, "again", "01-01").1["outcome"], "accepted");
+                assert_eq!(r13_next(&e, false).0, 201);
+            }
+        }
+    }
+}
+
+#[test]
+fn p07_r24_3_shared_push_precedes_first_reviewer() {
+    for phase in ["deferred", "deferred-recovery"] {
+        push_sequence(PushCase::Shared(phase));
+    }
+}
+#[test]
+fn p07_r24_7_new_preopen_scope_does_not_inherit_old_ref() {
+    for phase in ["other", "omitted"] {
+        push_sequence(PushCase::Shared(phase));
     }
 }

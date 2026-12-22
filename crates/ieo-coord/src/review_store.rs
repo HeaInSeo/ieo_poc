@@ -121,6 +121,12 @@ fn bind_branch(
                 "branch_ref":branch,"assignment_id":dev.get::<_,&str>(1),"generation":dev.get::<_,i64>(2)
             }),
         )?;
+        // The collector may have observed a departure and a return
+        // before this task first identified the PR branch.
+        tx.query_one(
+            "SELECT restore_review_observations($1,$2,$3)",
+            &[&repo, &sprint, &task],
+        )?;
     }
     Ok(())
 }
@@ -139,6 +145,12 @@ pub(crate) fn observe_development(
     let repo = str_field(assignment, "repo_id", 256)?;
     let sprint = str_field(assignment, "sprint_id", 256)?;
     let task = str_field(assignment, "task_id", 32)?;
+    if source == "assignment"
+        && let Some(pr) = pull_request(tx, repo, sprint, task)?
+    {
+        bind_branch(tx, issuer, repo, sprint, task, pr)?;
+    }
+    // Load after binding: replay may just have appended a departure.
     let review = load(tx, repo, sprint, task)?;
     // In development or correction a reviewer may already be assigned
     // for the next submission. A different SHA (even an assignment
@@ -177,11 +189,6 @@ pub(crate) fn observe_development(
         return Ok(());
     }
     let mut state = review.unwrap_or_default();
-    if source == "assignment"
-        && let Some(pr) = pull_request(tx, repo, sprint, task)?
-    {
-        bind_branch(tx, issuer, repo, sprint, task, pr)?;
-    }
     // A preissued reviewer is fenced above by its own target. There
     // is no submitted candidate yet against which to compare a ref.
     // Keep the observation without suppressing newer reports on the
@@ -386,6 +393,24 @@ pub(crate) fn observe_remote(
     let candidate = &intent["candidate"];
     let repo = str_field(candidate, "repo_id", 256)?;
     let branch = format!("refs/heads/{}", str_field(intent, "branch", 256)?);
+    // Record the actual ref read even when the next task has no PR
+    // or reviewer yet. Assignment changes cannot overwrite this fact.
+    let cut: i64 = tx
+        .query_one(
+            "SELECT coalesce(max(seq),0) FROM evidence
+        WHERE repo_id=$1 AND kind='branch_head' AND body->>'ref'=$2",
+            &[&repo, &branch],
+        )?
+        .get(0);
+    let observed = json!({"repo_id":repo,"branch_ref":branch,"head_sha":head,
+        "prior_branch_seq":cut,"source":source});
+    tx.execute(
+        "INSERT INTO history(actor,action,subject)
+          SELECT $1,'review.remote_head',$2 WHERE (SELECT subject FROM history
+            WHERE action='review.remote_head' AND subject->>'repo_id'=$3
+              AND subject->>'branch_ref'=$4 ORDER BY seq DESC LIMIT 1) IS DISTINCT FROM $2",
+        &[&issuer, &observed, &repo, &branch],
+    )?;
     observe_development(tx, issuer, candidate, head, source, Some(&branch))?;
     for related in related_reviews(tx, repo, &branch, candidate["pull_request"].as_i64())? {
         if related["sprint_id"] != candidate["sprint_id"]
@@ -458,26 +483,43 @@ fn check_observed_candidate(
     let departure =
         push_observation(tx, repo, sprint, task, since)?.or_else(|| remote.map(|r| r.get(0)));
     let binding = bound_branch(tx, repo, sprint, task)?;
-    let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
-    let prior_ref = if binding.is_none() && branch.is_none() && pinned.is_none() {
+    // Choose the ref from the PR binding or the current development
+    // scope first. A task-local pre-open copy from another branch
+    // cannot pin a new generation. Omission keeps the latest named ref.
+    let prior_ref = if binding.is_none() && branch.is_none() {
         unbound_refs(tx, repo, sprint, task)?.into_iter().next()
     } else {
         None
     };
+    let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
     let Some(reference) = binding
         .as_deref()
-        .or(pinned)
         .or(branch)
         .or(prior_ref.as_deref())
+        .or(pinned)
     else {
         return Ok(());
     };
+    let same_scope = pinned.is_none_or(|p| p == reference);
+    let preopen_copy = departure.as_ref().is_some_and(|d| d["departure_seq"] == 0);
+    let conflicting_ref = branch.is_some_and(|b| b != reference)
+        || (binding.is_some() && !same_scope && !preopen_copy);
+    let shared = tx
+        .query_opt(
+            "SELECT subject FROM history WHERE action='review.remote_head'
+        AND subject->>'repo_id'=$1 AND subject->>'branch_ref'=$2 ORDER BY seq DESC LIMIT 1",
+            &[&repo, &reference],
+        )?
+        .map(|r| r.get::<_, Value>(0));
+    let departure = shared
+        .as_ref()
+        .or_else(|| departure.as_ref().filter(|_| same_scope));
     let observed = tx.query_opt(
         "SELECT seq,sha FROM evidence WHERE repo_id=$1 AND kind='branch_head'
          AND body->>'ref'=$2 ORDER BY seq DESC LIMIT 1",
         &[&repo, &reference],
     )?;
-    let current = if let Some(d) = departure.as_ref()
+    let current = if let Some(d) = departure
         && let Some(prior) = d["prior_branch_seq"].as_i64()
         && observed
             .as_ref()
@@ -487,12 +529,6 @@ fn check_observed_candidate(
     } else {
         observed.is_none_or(|r| r.get::<_, &str>(1) == head)
     };
-    // A PR binding identifies which evidence to read. It is not by
-    // itself evidence of a remote head. A local-only successor without
-    // a ref can still review when there is no such observation. Never
-    // let it displace a pinned observation or authorize a GitHub write.
-    let conflicting_ref = branch.is_some_and(|b| b != reference)
-        || pinned.is_some_and(|p| p != reference || branch != Some(p));
     if !current || conflicting_ref {
         return Err(crate::api::one(
             409,
@@ -1138,8 +1174,9 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         bind_branch(tx, &who.name, repo, sprint, task, pull_request)?;
     }
     tx.execute(
-        "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO review_transitions (repo_id,sprint_id,task_id,event_id,principal,request,response,history_cut,evidence_cut)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,(SELECT coalesce(max(seq),0) FROM history),
+                 (SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='branch_head'))",
         &[&repo, &sprint, &task, &event_id, &who.name, &request, &response],
     )?;
     ok(201, response)
@@ -1452,16 +1489,24 @@ pub(crate) fn check_assignment(
     lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
     let mut handoff = None;
     let checkpoint = crate::api::latest_row(tx, repo, "guardrail")?;
-    if final_rejection
-        && checkpoint.is_none()
-        && let Some(h) = &owner
-        && !unclaimed_interval(tx, repo, h.get(2), 0, h.get(3))?
+    // A timeout removes the owner row even if no reviewer has
+    // written a checkpoint. Check the entire previous identity before
+    // giving the slot to another task, just as for a final rejection.
+    if checkpoint.is_none()
+        && let Some(last) = tx.query_opt(
+            "SELECT subject->>'assignment_id', (subject->>'generation')::bigint
+             FROM history WHERE action='assignment.issued' AND subject->>'repo_id'=$1
+               AND subject->>'role'='guardrail' ORDER BY seq DESC LIMIT 1",
+            &[&repo],
+        )?
+        && last.get::<_, &str>(0) != assignment
+        && !unclaimed_interval(tx, repo, last.get(0), 0, last.get(1))?
     {
         return Err(crate::api::one(
             409,
             "OWNERSHIP_CONFLICT",
             "assignment_id",
-            "the rejected review has an outstanding delivery",
+            "the previous reviewer has an outstanding delivery",
             "reconcile every delivery before handing off the reviewer",
         ));
     }

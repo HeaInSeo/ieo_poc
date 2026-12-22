@@ -699,51 +699,141 @@ WHERE NOT EXISTS (SELECT FROM history h WHERE h.action='review.branch_bound'
       AND h.subject->>'repo_id'=p.repo_id AND h.subject->>'sprint_id'=p.sprint_id
       AND h.subject->>'task_id'=p.task_id);
 
--- A legacy collector could already have stored B or even B then A
--- without retiring A. Append the first departure of the current round.
--- Earlier rounds and detached, completed tasks do not consume it.
--- Preserve the original approval and evidence, never synthesize a return.
-WITH latest AS (
-    SELECT DISTINCT ON (repo_id,sprint_id,task_id) *
-    FROM review_transitions WHERE response->>'outcome'<>'preserved_late'
-    ORDER BY repo_id,sprint_id,task_id,seq DESC
-), started AS (
-    SELECT DISTINCT ON (repo_id,sprint_id,task_id) *
-    FROM review_transitions
-    WHERE request->>'action' IN ('submit','head_changed','reassign','replace')
-      AND response->>'outcome'='recorded'
-    ORDER BY repo_id,sprint_id,task_id,seq DESC
+-- An intent has no completion sequence in the old schema. Never sort
+-- successes by request ID. Import the unambiguous ref value once, or
+-- require new evidence if outcomes or the existing ref disagree.
+WITH legacy AS (
+    SELECT repo_id,'refs/heads/' || (request->>'branch') AS ref,
+           CASE WHEN count(DISTINCT result->>'head_sha')=1 THEN min(result->>'head_sha') END AS sha
+    FROM github_write_intents WHERE result->>'outcome'='pushed'
+      AND request->'merge'='false' AND request->>'branch' IS NOT NULL
+    GROUP BY repo_id,request->>'branch'
 )
-INSERT INTO review_transitions(repo_id,sprint_id,task_id,event_id,principal,request,response)
-SELECT s.repo_id,s.sprint_id,s.task_id,'observed-' || gen_random_uuid()::text,'coordinator-migration',
-       jsonb_build_object('action','development_changed','head_sha',e.sha,
-           'source','branch_head:' || e.evidence_id, 'prior_branch_seq',e.seq-1,
-           'branch_ref',e.body->>'ref','pull_request',s.request->'pull_request',
-           'assignment_id',pin.subject->>'assignment_id','generation',pin.subject->'generation'),
-       jsonb_build_object('outcome','recorded','phase',l.response->>'phase',
-           'unauthorized_head_change',true,'approved_head',null)
-FROM started s JOIN latest l USING (repo_id,sprint_id,task_id)
-JOIN LATERAL (
-    SELECT h.subject FROM history h WHERE h.action='review.branch_bound'
-       AND h.subject->>'repo_id'=s.repo_id AND h.subject->>'sprint_id'=s.sprint_id
-       AND h.subject->>'task_id'=s.task_id ORDER BY h.seq LIMIT 1
-) pin ON true
-JOIN LATERAL (
-    SELECT * FROM evidence e WHERE e.repo_id=s.repo_id AND e.kind='branch_head'
-       AND e.body->>'ref'=pin.subject->>'branch_ref' AND e.sha<>s.request->>'head_sha'
-       AND e.stored_at>=s.recorded_at ORDER BY e.seq LIMIT 1
+INSERT INTO history(actor,action,subject)
+SELECT 'coordinator-migration','review.remote_head',jsonb_build_object(
+     'repo_id',p.repo_id,'branch_ref',p.ref,'source','legacy_push',
+     'head_sha',CASE WHEN e.sha IS NULL OR e.sha=p.sha THEN p.sha END,
+     'prior_branch_seq',coalesce(e.seq,0))
+FROM legacy p
+LEFT JOIN LATERAL (
+    SELECT sha,seq FROM evidence WHERE repo_id=p.repo_id
+       AND kind='branch_head' AND body->>'ref'=p.ref ORDER BY seq DESC LIMIT 1
 ) e ON true
-WHERE l.response->>'phase' IN ('Pending','Approved','TimedOut')
-  AND NOT EXISTS (SELECT FROM review_transitions t
-      WHERE (t.repo_id,t.sprint_id,t.task_id)=(s.repo_id,s.sprint_id,s.task_id)
-        AND t.seq>s.seq AND t.request->>'action'='development_changed')
-  AND NOT (l.response->>'phase'='Approved'
-      AND NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
-          USING(repo_id,role,assignment_id,generation)
-          WHERE (a.repo_id,a.sprint_id,a.task_id)=(s.repo_id,s.sprint_id,s.task_id))
-      AND coalesce((SELECT outcome='accepted' AND head_sha=s.request->>'head_sha'
-          FROM judgments j WHERE (j.repo_id,j.sprint_id,j.task_id)=(s.repo_id,s.sprint_id,s.task_id)
-          ORDER BY event_seq DESC LIMIT 1),false));
+WHERE NOT EXISTS (SELECT FROM history h WHERE h.action='review.remote_head'
+    AND h.subject->>'repo_id'=p.repo_id AND h.subject->>'branch_ref'=p.ref);
+
+-- New rounds capture both append-only cursors under the scope locks.
+-- A timeout clock adjustment must not move this cut. Older rows have
+-- only recorded_at, issued_at and stored_at.
+ALTER TABLE review_transitions ADD COLUMN IF NOT EXISTS history_cut bigint;
+ALTER TABLE review_transitions ADD COLUMN IF NOT EXISTS evidence_cut bigint;
+
+-- Shared by upgrade and the transaction that first names a branch.
+-- A local issuance is a departure, never proof of a remote return.
+CREATE OR REPLACE FUNCTION review_departure(
+    repo text, sprint text, task text, ref text, target text,
+    h_cut bigint, e_cut bigint, since_time timestamptz
+) RETURNS TABLE (sha text, source text) LANGUAGE sql STABLE AS $$
+    SELECT d.sha,d.source FROM (
+        SELECT a.target_sha AS sha,'assignment'::text AS source,a.issued_at AS observed,h.seq
+        FROM assignments a JOIN history h ON h.action='assignment.issued'
+            AND h.subject->>'repo_id'=a.repo_id AND h.subject->>'role'=a.role
+            AND h.subject->>'assignment_id'=a.assignment_id AND h.subject->>'generation'=a.generation::text
+        WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task) AND a.role='development'
+          AND coalesce(h.seq>h_cut,a.issued_at>=since_time)
+        UNION ALL
+        SELECT e.sha,'branch_head:' || e.evidence_id,e.stored_at,e.seq FROM evidence e
+        WHERE e.repo_id=repo AND e.kind='branch_head' AND e.body->>'ref'=ref
+          AND coalesce(e.seq>e_cut,e.stored_at>=since_time)
+        UNION ALL
+        SELECT h.subject->>'head_sha',h.subject->>'source',h.at,h.seq FROM history h
+        WHERE h.action='review.remote_head' AND h.subject->>'repo_id'=repo
+          AND h.subject->>'branch_ref'=ref AND coalesce(h.seq>h_cut,h.at>=since_time)
+    ) d WHERE d.sha IS DISTINCT FROM target ORDER BY d.observed,d.seq,d.source LIMIT 1
+$$;
+
+CREATE OR REPLACE FUNCTION restore_review_observations(repo text, sprint text, task text)
+RETURNS void LANGUAGE sql AS $$
+    -- A reviewer issued before the first submit owns no round yet.
+    -- Retire just that generation, retaining its CAS pointer.
+    WITH guard AS (
+        SELECT a.*,h.seq,(h.subject->>'evidence_cut')::bigint AS e_cut
+        FROM assignment_heads ah JOIN assignments a USING(repo_id,role,assignment_id,generation)
+        JOIN history h ON h.action='assignment.issued' AND h.subject->>'repo_id'=a.repo_id
+          AND h.subject->>'role'=a.role AND h.subject->>'assignment_id'=a.assignment_id
+          AND h.subject->>'generation'=a.generation::text
+        WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task) AND a.role='guardrail'
+          AND NOT review_guard_retired(repo,a.assignment_id,a.generation)
+          AND NOT EXISTS (SELECT FROM review_transitions t WHERE t.repo_id=repo
+              AND t.request->>'action' IN ('submit','head_changed','reassign','replace')
+              AND t.request->>'assignment_id'=a.assignment_id
+              AND t.request->>'generation'=a.generation::text AND t.response->>'outcome'='recorded')
+    ), refs AS (
+        SELECT h.seq,a.request->>'branch_ref' AS ref FROM assignments a JOIN history h
+          ON h.action='assignment.issued' AND h.subject->>'assignment_id'=a.assignment_id
+          AND h.subject->>'generation'=a.generation::text
+        WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+          AND a.role='development' AND a.request->>'branch_ref' IS NOT NULL
+    )
+    INSERT INTO history(actor,action,subject)
+    SELECT 'coordinator','review.guardrail_retired',jsonb_build_object(
+        'repo_id',repo,'sprint_id',sprint,'task_id',task,'assignment_id',g.assignment_id,
+        'generation',g.generation,'target_sha',g.target_sha,'observed_sha',d.sha,'source',d.source)
+    FROM guard g
+    LEFT JOIN LATERAL (
+        SELECT subject->>'branch_ref' AS ref FROM history WHERE action='review.branch_bound'
+          AND subject->>'repo_id'=repo AND subject->>'sprint_id'=sprint AND subject->>'task_id'=task
+        ORDER BY seq LIMIT 1
+    ) pin ON true
+    LEFT JOIN refs r ON pin.ref IS NULL AND r.seq>=coalesce((SELECT max(seq) FROM refs WHERE seq<g.seq),0)
+    CROSS JOIN LATERAL review_departure(repo,sprint,task,coalesce(pin.ref,r.ref),g.target_sha,
+                                        g.seq,g.e_cut,g.issued_at) d
+    ORDER BY r.seq LIMIT 1;
+
+    -- For a submitted review retain the original transition and append
+    -- just one fence, including when the branch has already returned.
+    WITH latest AS (
+        SELECT * FROM review_transitions WHERE (repo_id,sprint_id,task_id)=(repo,sprint,task)
+          AND response->>'outcome'<>'preserved_late' ORDER BY seq DESC LIMIT 1
+    ), started AS (
+        SELECT * FROM review_transitions WHERE (repo_id,sprint_id,task_id)=(repo,sprint,task)
+          AND request->>'action' IN ('submit','head_changed','reassign','replace')
+          AND response->>'outcome'='recorded' ORDER BY seq DESC LIMIT 1
+    )
+    INSERT INTO review_transitions(repo_id,sprint_id,task_id,event_id,principal,request,response)
+    SELECT repo,sprint,task,'observed-' || gen_random_uuid()::text,'coordinator',
+           jsonb_build_object('action','development_changed','head_sha',d.sha,
+               'source',d.source,'pull_request',s.request->'pull_request',
+               'assignment_id',pin.subject->>'assignment_id','generation',pin.subject->'generation'),
+           jsonb_build_object('outcome','recorded','phase',l.response->>'phase',
+               'unauthorized_head_change',true,'approved_head',null)
+    FROM started s CROSS JOIN latest l
+    LEFT JOIN LATERAL (
+        SELECT h.subject FROM history h WHERE h.action='review.branch_bound'
+           AND h.subject->>'repo_id'=repo AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task
+        ORDER BY h.seq LIMIT 1
+    ) pin ON true
+    CROSS JOIN LATERAL review_departure(repo,sprint,task,pin.subject->>'branch_ref',
+        s.request->>'head_sha',s.history_cut,s.evidence_cut,s.recorded_at) d
+    WHERE l.response->>'phase' IN ('Pending','Approved','TimedOut')
+      AND NOT EXISTS (SELECT FROM review_transitions t
+          WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
+            AND t.seq>s.seq AND t.request->>'action'='development_changed')
+      AND NOT (l.response->>'phase'='Approved'
+          AND NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
+              USING(repo_id,role,assignment_id,generation)
+              WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task))
+          AND coalesce((SELECT outcome='accepted' AND head_sha=s.request->>'head_sha'
+              FROM judgments j WHERE (j.repo_id,j.sprint_id,j.task_id)=(repo,sprint,task)
+              ORDER BY event_seq DESC LIMIT 1),false));
+$$;
+
+SELECT restore_review_observations(repo_id,sprint_id,task_id) FROM (
+    SELECT repo_id,sprint_id,task_id FROM review_transitions
+    UNION
+    SELECT repo_id,sprint_id,task_id FROM assignment_heads JOIN assignments
+        USING(repo_id,role,assignment_id,generation) WHERE role='guardrail'
+) scopes;
 
 -- 02-06: additive migration, preserving older queued requests and their IDs.
 ALTER TABLE repro_requests ADD COLUMN IF NOT EXISTS run_key text;
