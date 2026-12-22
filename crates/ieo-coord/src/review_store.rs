@@ -120,13 +120,19 @@ fn bind_branch(
         && let Some(dev) = crate::api::development_head(tx, repo, sprint, task)?
         && let Some(branch) = dev.get::<_, Option<&str>>(4)
     {
+        let cut: i64 = tx
+            .query_one(
+                "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='branch_head'",
+                &[&repo],
+            )?
+            .get(0);
         crate::api::history(
             tx,
             issuer,
             "review.branch_bound",
             &json!({
                 "repo_id":repo,"sprint_id":sprint,"task_id":task,"pull_request":pr,
-                "branch_ref":branch,"assignment_id":dev.get::<_,&str>(1),"generation":dev.get::<_,i64>(2)
+                "branch_ref":branch,"evidence_cut":cut,"assignment_id":dev.get::<_,&str>(1),"generation":dev.get::<_,i64>(2)
             }),
         )?;
         // The collector may have observed a departure and a return
@@ -1203,15 +1209,22 @@ pub(crate) fn follows_revocation(
     prev: i64,
 ) -> Result<bool, crate::api::Resp> {
     let row = tx.query_opt(
-        "SELECT CASE WHEN request->>'action'='timeout' THEN request
+        "WITH slot AS (
+             SELECT subject FROM history WHERE action='assignment.issued'
+               AND subject->>'repo_id'=$1 AND subject->>'role'='guardrail'
+             ORDER BY seq DESC LIMIT 1
+         )
+         SELECT CASE WHEN request->>'action'='timeout' THEN request
                      ELSE coalesce(response->'revoked_assignment',restored.subject) END
          FROM review_transitions t
          LEFT JOIN history restored ON restored.action='review.revocation_restored'
              AND restored.subject->>'seq'=t.seq::text
          WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 AND response->>'outcome'='recorded'
            AND (request->>'action'='timeout' OR response ? 'revoked_assignment' OR restored.seq IS NOT NULL)
+           AND EXISTS (SELECT FROM slot WHERE subject->>'assignment_id'=$4
+                 AND (subject->>'generation')::bigint=$5)
          ORDER BY t.seq DESC LIMIT 1",
-        &[&repo, &sprint, &task],
+        &[&repo, &sprint, &task, &id, &prev],
     )?;
     let Some(row) = row else { return Ok(false) };
     let prior: Value = row.get(0);
@@ -1401,6 +1414,45 @@ fn stopped_after_revocation(
         .get(0))
 }
 
+// A legacy head_changed can leave a never-started fifth generation
+// holding the CAS pointer. Its immutable stop link identifies the fourth
+// reviewer. Check the unused proposal separately from that actual session.
+fn stopped_before_proposal(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    id: &str,
+    generation: i64,
+) -> Result<Option<(String, i64)>, crate::api::Resp> {
+    let Some(stop) = tx.query_opt(
+        "SELECT link.subject->>'assignment_id', (link.subject->>'generation')::bigint
+         FROM review_transitions t JOIN history link
+           ON link.action='review.stop_restored' AND link.subject->>'transition_seq'=t.seq::text
+         JOIN events e ON e.scope_repo=t.repo_id AND e.sprint_id=t.sprint_id AND e.task_id=t.task_id
+           AND e.scope_role='coordinator' AND e.event_id=link.subject->>'decision_event_id'
+           AND e.assignment_id=link.subject->>'assignment_id'
+           AND e.generation::text=link.subject->>'generation'
+           AND e.report->'evidence' ? ('review-transition:'||t.event_id)
+         WHERE (t.repo_id,t.sprint_id,t.task_id)=($1,$2,$3) AND t.history_cut IS NULL
+           AND t.request->>'action'='head_changed' AND t.response->>'outcome'='blocked'
+           AND t.response->>'phase'='Blocked' AND t.request->>'assignment_id'=$4
+           AND (t.request->>'generation')::bigint=$5
+           AND NOT EXISTS (SELECT FROM review_transitions later
+               WHERE (later.repo_id,later.sprint_id,later.task_id)=($1,$2,$3) AND later.seq>t.seq
+                 AND later.response->>'outcome'='recorded'
+                 AND later.request->>'action'<>'prior_violation')
+         ORDER BY t.seq DESC LIMIT 1",
+        &[&repo, &sprint, &task, &id, &generation],
+    )?
+    else {
+        return Ok(None);
+    };
+    let last: (String, i64) = (stop.get(0), stop.get(1));
+    let first = if last.0 == id { last.1 + 1 } else { 0 };
+    Ok(unclaimed_interval(tx, repo, id, first, generation)?.then_some(last))
+}
+
 /// A fresh assignment must not act as an early or extra replacement. Both
 /// scope locks are held. Only an actual new development head may supersede
 /// a pending or approved review. After a timeout block it also needs explicit invalidation.
@@ -1448,6 +1500,7 @@ pub(crate) fn check_assignment(
     }
     let mut completed_owner = false;
     let mut final_rejection = false;
+    let mut proposed_stop = None;
     if let Some(owner) = &owner {
         let other = (owner.get::<_, &str>(0), owner.get::<_, &str>(1));
         if other != (sprint, task)
@@ -1481,6 +1534,19 @@ pub(crate) fn check_assignment(
                     )?
                     .get(0);
                 final_rejection = completed_owner;
+            } else if prior.phase() == ReviewPhase::Blocked
+                && prior.exhausted_review_limit().is_some()
+                && prior.invalidated()
+            {
+                proposed_stop = stopped_before_proposal(
+                    tx,
+                    repo,
+                    other.0,
+                    other.1,
+                    owner.get(2),
+                    owner.get(3),
+                )?;
+                completed_owner = proposed_stop.is_some();
             }
             if prior.phase() == ReviewPhase::Pending
                 || (prior.phase() == ReviewPhase::Approved && !completed_owner)
@@ -1528,14 +1594,14 @@ pub(crate) fn check_assignment(
             && cp["phase"]=="after_run" && cp["tamper_recorded"]==false
             && (match &owner {
                 Some(h) => {
-                    let id=h.get::<_,&str>(2);
-                    let n=h.get::<_,i64>(3);
+                    let (id,n)=proposed_stop.as_ref().map(|(id,n)|(id.as_str(),*n))
+                        .unwrap_or_else(||(h.get::<_,&str>(2),h.get::<_,i64>(3)));
                     // Rejection retains the CAS pointer. If the last
                     // reviewer never took over, require the same complete
                     // unclaimed interval as after terminal revocation.
                     completed_owner && ((cp["current_assignment"]==true
                         && cp["assignment_id"]==id && cp["generation"]==n)
-                        || (final_rejection && unclaimed_tail(tx,repo,id,n,&cp)?))
+                        || ((final_rejection || proposed_stop.is_some()) && unclaimed_tail(tx,repo,id,n,&cp)?))
                 },
                 None => stopped_after_revocation(tx,repo,sprint,task,&cp)?,
             })

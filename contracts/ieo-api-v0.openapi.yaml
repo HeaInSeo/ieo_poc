@@ -1503,7 +1503,10 @@ paths:
         records the released ownership and next steps in the single G5 decision.
         Guardrail only: after timeout or invalidation revoked the role head, explicit
         `expected_current: null` can continue the last revoked identity at n+1 for an eligible
-        replacement or an explicitly invalidated new candidate. A release alone does
+        replacement or an explicitly invalidated new candidate. The immediate
+        predecessor is the repository's last Guardrail issuance. An intervening
+        assignment to another task ends the old succession even if the last
+        checkpoint still belongs to the returning task. A release alone does
         not confirm the branch returned. When replacing a departed or invalidated
         review, check the bound branch at issuance and again at review start.
         A conflicting observation prevents use of the candidate (409
@@ -1513,7 +1516,10 @@ paths:
         Reconciliation of a lost merge records a different head on the bound PR even
         while the original outcome remains unknown. A confirmed correction push
         (direct or reconciled) retires the prior candidate without a violation.
-        The first departure remains recorded. Check the latest bound push or
+        Keep the first departure in observation order, independent of evidence
+        ID ordering. Serialize the reconciliation read with the recording of
+        branch evidence so an older reply cannot displace a newer observation.
+        Check the latest bound push or
         branch observation before issuance and submission, including the first
         review after opening the PR. Include matching ref observations made
         before opening. The PR retains its bound ref across development
@@ -1528,8 +1534,10 @@ paths:
         a new generation may review the same confirmed SHA. A subsequent
         change during review still disqualifies the PR. Preserve violations
         during each review even after rejection, timeout, replacement
-        or resubmission. Historical submission uses all refs watched
-        while the reviewer was preissued, not just the final PR ref.
+        or resubmission. Include the final review up to its terminal timeout.
+        Replay preissued generations even after handoff or without submission.
+        Watch the earlier explicit refs only until the first PR branch
+        binding. From that binding onward follow the bound branch.
         An authorized correction retires the rejected candidate without
         marking a violation. An invalidation successor waiting for ref
         confirmation may proceed on a match after restart.
@@ -1575,7 +1583,8 @@ paths:
         the same event at arrival does not withdraw that credit.
         On upgrade also check the effective revisions of the reviewer
         owning the task when the original judgment was recorded.
-        Exclude an assignment already retired by that point.
+        Exclude an assignment already retired by that point. Use the effective
+        time of the original observation when restoring a retirement.
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
@@ -1588,6 +1597,8 @@ paths:
         or revoking a successor. A blocked head_changed at the review
         limit names a proposed assignment. Attribute the decision to the
         last actual reviewer and distinguish reviewed and changed SHAs.
+        For an independent handoff verify the closed session of that reviewer
+        and the absence of a possible takeover through the proposed generation.
         A restored violation is not a new round or a new owner and does
         not supersede the terminal rejection for handoff.
         The last actual session may precede unclaimed corrections

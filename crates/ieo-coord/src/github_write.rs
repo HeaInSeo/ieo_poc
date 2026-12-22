@@ -775,6 +775,9 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     }
     let api = github_api(config, slug, token);
     let read = |path: &str| api("GET", path).call().ok()?.into_json::<Value>().ok();
+    // Serialize from the first read. Otherwise a newer branch observation
+    // can commit between this GET and the cursor saved for its result.
+    lock_review(tx, repo)?;
     let Some(remote) = read(&format!("/pulls/{pr}")) else {
         return unresolved();
     };
@@ -789,7 +792,6 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     if !merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
         // A bound PR read proves which SHA was observed even when the
         // independent ref check fails. Only both reads can confirm a push.
-        lock_review(tx, repo)?;
         crate::review_store::observe_remote(
             tx,
             &who.name,
@@ -802,7 +804,6 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         // The merge is unresolved, but the bound PR has left its approved
         // head. Preserve that fact even if the next read sees the old SHA.
         if merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
-            lock_review(tx, repo)?;
             crate::review_store::observe_remote(
                 tx,
                 &who.name,
@@ -868,10 +869,6 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         }
         json!({"outcome":"pushed","head_sha":sha,"reconciled":true})
     };
-    // A push already holds these locks from its bound head observation.
-    if merging {
-        lock_review(tx, repo)?;
-    }
     tx.execute(
         "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2
            AND (result IS NULL OR result->>'outcome'='unknown')",

@@ -4160,7 +4160,7 @@ fn acceptance_still_supported(
     // former owner. The verdict and its history row share one transaction.
     let disputed = tx.query_opt(
         "WITH verdict AS (
-            SELECT h.seq FROM judgments j JOIN history h ON h.action='verdict.recorded'
+            SELECT h.seq,h.at FROM judgments j JOIN history h ON h.action='verdict.recorded'
               AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
               AND h.at=j.judged_at
             WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3 AND j.event_seq=$5
@@ -4177,7 +4177,20 @@ fn acceptance_still_supported(
               AND e.generation::text=o.subject->>'generation'
               AND NOT EXISTS (SELECT FROM history retired
                   WHERE retired.action='review.guardrail_retired'
-                    AND retired.seq>o.seq AND retired.seq<(SELECT seq FROM verdict)
+                    AND retired.seq>o.seq
+                    -- A restored retirement takes effect at the original
+                    -- observation. Its insert can be years after the verdict.
+                    AND (retired.seq<(SELECT seq FROM verdict)
+                      OR CASE WHEN retired.subject ? 'cause_seq' THEN
+                         CASE WHEN (retired.subject->>'cause_evidence')::boolean
+                              THEN (retired.subject->>'cause_time')::timestamptz<(SELECT at FROM verdict)
+                              ELSE (retired.subject->>'cause_seq')::bigint<(SELECT seq FROM verdict) END
+                      ELSE EXISTS (
+                        SELECT FROM review_unsubmitted_departures($1,$2,$3) d
+                        WHERE d.assignment_id=e.assignment_id AND d.generation=e.generation
+                          AND CASE WHEN d.is_evidence THEN d.observed<(SELECT at FROM verdict)
+                                   ELSE d.seq<(SELECT seq FROM verdict) END)
+                      END)
                     AND retired.subject->>'repo_id'=$1
                     AND retired.subject->>'assignment_id'=e.assignment_id
                     AND retired.subject->>'generation'=e.generation::text)

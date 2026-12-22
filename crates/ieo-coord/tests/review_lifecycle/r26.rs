@@ -655,3 +655,6 @@ fn p07_r26_9_preserve_invalidation_and_restore_successor() {
 
 #[path = "r27.rs"]
 pub(super) mod r27;
+
+#[path = "r28.rs"]
+mod r28;
