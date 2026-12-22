@@ -1,0 +1,85 @@
+running 9 tests
+test r26::r28::r29::r30::r31::p07_r31_1_replay_prior_reassignment ... P07 prior DB REISSUE
+P07 R31-1 pass=0 query=200 judgment=500
+
+thread 'r26::r28::r29::r30::r31::p07_r31_1_replay_prior_reassignment' (1927) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:27:9:
+assertion `left == right` failed: (500, Object {"code": String("REVIEW_LEDGER_INCONSISTENT"), "message": String("stored transition could not be replayed")})
+  left: 500
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_2_recorded_order_of_receipt ... P07 prior DB WAITIN
+P07 R31-2 lost=true credit=true submit=201 queue=202
+
+thread 'r26::r28::r29::r30::r31::p07_r31_2_recorded_order_of_receipt' (1957) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:121:5:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_3_reconcile_same_observation ... P07 R22-4 phase=repeat-read-recovery push=500 GET=1 intents=1 changed=true
+P07 R31-3 lost=true pass=0 credit=true submit=201 repro=202
+
+thread 'r26::r28::r29::r30::r31::p07_r31_3_reconcile_same_observation' (2001) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8200:17:
+assertion `left == right` failed
+  left: Bool(true)
+ right: Bool(false)
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_4_return_then_observe ... P07 R31-4 tag=OUTBACK legacy=false pass=0 changes=1 next=409
+
+thread 'r26::r28::r29::r30::r31::p07_r31_4_return_then_observe' (2119) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:187:17:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: (409, 1, 1)
+ right: (201, 0, 0)
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_5_rejected_before_binding ... P07 R31-5 shared=false mismatch=false pass=0 issue=409
+
+thread 'r26::r28::r29::r30::r31::p07_r31_5_rejected_before_binding' (2137) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:232:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("REVIEW_HEAD_MISMATCH"), "correction": String("confirm the candidate on the bound branch before starting a new review"), "field": String("target_sha"), "message": String("the candidate does not match the bound branch"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_6_first_departure_wins ... P07 R31-6 changed=true first=false pass=0 cross=true next=409
+
+thread 'r26::r28::r29::r30::r31::p07_r31_6_first_departure_wins' (2153) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:324:21:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_7_preissue_final_rejection ... P07 prior DB PREFINAL
+P07 R31-7 tag=PREFINAL pass=0 current=true late="current" violations=0
+
+thread 'r26::r28::r29::r30::r31::p07_r31_7_preissue_final_rejection' (2169) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:355:5:
+assertion `left == right` failed
+  left: (200, Bool(true))
+ right: (200, Bool(false))
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_8_dispute_after_transfer ... P07 R31-8 judgment=201 outcome="not_accepted"
+
+thread 'r26::r28::r29::r30::r31::p07_r31_8_dispute_after_transfer' (2200) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:472:5:
+assertion `left == right` failed: (201, Object {"event_id": String("verdict-repo-a-renewed"), "facts": Object {"ci_passed_on_head": Bool(true), "excluded_not_judged": Array [String("optional output 01-01-notes")], "followups_accepted": Bool(true), "head_sha": String("1111111111111111111111111111111111111111"), "inputs": Array [String("evidence:all-pr-ci_run"), String("evidence:external-approval"), String("evidence:all-pr-merge"), String("evidence:all-main"), String("evidence:all-out"), String("evidence:all-fu")], "main_ci_passed": Bool(true), "merged_sha": String("4444444444444444444444444444444444444444"), "required_outputs_present": Bool(true), "review": Object {"ReviewNeededOnCurrentSha": Object {"stale_approvals": Array []}}}, "head_sha": String("1111111111111111111111111111111111111111"), "judgment_id": String("renewed"), "merged_sha": String("4444444444444444444444444444444444444444"), "outcome": String("not_accepted"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "replay": Bool(false), "summary": String("현재 SHA 1111111 CI 통과 · 병합 4444444 · 병합 SHA의 main CI 통과 · 필수 산출물 확인 · 후속 작업 인수만 확인. 미완료: 현재 SHA 1111111 독립 검토 승인")})
+  left: String("not_accepted")
+ right: "accepted"
+FAILED
+test r26::r28::r29::r30::r31::p07_r31_9_terminal_late_decision ... P07 prior DB FINALFAIL
+P07 R31-9 tag=FINALFAIL pass=0 status=409 outcome=null
+
+thread 'r26::r28::r29::r30::r31::p07_r31_9_terminal_late_decision' (2229) panicked at crates/ieo-coord/tests/review_lifecycle/r31.rs:518:13:
+assertion `left == right` failed: (409, Object {"code": String("REVIEW_REPORT_MISMATCH"), "message": String("review verdict has been superseded")})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::p07_r31_1_replay_prior_reassignment
+    r26::r28::r29::r30::r31::p07_r31_2_recorded_order_of_receipt
+    r26::r28::r29::r30::r31::p07_r31_3_reconcile_same_observation
+    r26::r28::r29::r30::r31::p07_r31_4_return_then_observe
+    r26::r28::r29::r30::r31::p07_r31_5_rejected_before_binding
+    r26::r28::r29::r30::r31::p07_r31_6_first_departure_wins
+    r26::r28::r29::r30::r31::p07_r31_7_preissue_final_rejection
+    r26::r28::r29::r30::r31::p07_r31_8_dispute_after_transfer
+    r26::r28::r29::r30::r31::p07_r31_9_terminal_late_decision
+
+test result: FAILED. 0 passed; 9 failed; 0 ignored; 0 measured; 140 filtered out; finished in 3.29s
