@@ -1,0 +1,68 @@
+running 7 tests
+test r26::r28::r29::r30::p07_r30_1_report_before_delayed_departure ... P07 R30-1 claim_first=true pass=0 cross=true next=201
+
+thread 'r26::r28::r29::r30::p07_r30_1_report_before_delayed_departure' (1806) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:57:17:
+assertion `left == right` failed: (201, Object {"assignment_id": String("B1"), "attempts_issued": Number(1), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-b"), "role": String("development"), "sprint_id": String("P06-B"), "sprint_revision": Number(1), "target_sha": String("3333333333333333333333333333333333333333"), "task_id": String("00-02")})
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::p07_r30_2_replacement_correction ... P07 prior DB SWAPFIX
+P07 R30-2 mode=SWAPFIX pass=0 current=true late="current" queue=202
+
+thread 'r26::r28::r29::r30::p07_r30_2_replacement_correction' (1825) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:178:13:
+assertion `left == right` failed
+  left: (Bool(true), String("current"), 202, 0)
+ right: (Bool(false), String("preserved_late"), 409, 0)
+FAILED
+test r26::r28::r29::r30::p07_r30_3_preserve_rejudgment_owner ... P07 R30-3 mode=live pass=0 transfer=201
+
+thread 'r26::r28::r29::r30::p07_r30_3_preserve_rejudgment_owner' (1858) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:262:17:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G3"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("3333333333333333333333333333333333333333"), "task_id": String("01-03")})
+  left: 201
+ right: 409
+FAILED
+test r26::r28::r29::r30::p07_r30_4_preserve_original_handoff_cut ... P07 prior DB BACK
+P07 R30-4 mode=BACK legacy=true pass=0 changes=1 next=409
+
+thread 'r26::r28::r29::r30::p07_r30_4_preserve_original_handoff_cut' (1874) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:357:17:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: (409, 1, 1)
+ right: (201, 0, 0)
+FAILED
+test r26::r28::r29::r30::p07_r30_5_direct_merge_reads ... P07 R30-5 mode=405 reads=0 flags=0
+
+thread 'r26::r28::r29::r30::p07_r30_5_direct_merge_reads' (1906) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:423:9:
+assertion `left == right` failed
+  left: []
+ right: [Some("1111111111111111111111111111111111111111")]
+FAILED
+test r26::r28::r29::r30::p07_r30_6_first_binding_after_shared_push ... P07 R22-4 phase=deferred-bind push=200 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind pass=0 issue=409
+
+thread 'r26::r28::r29::r30::p07_r30_6_first_binding_after_shared_push' (1958) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8140:21:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("REVIEW_HEAD_MISMATCH"), "correction": String("confirm the candidate on the bound branch before starting a new review"), "field": String("target_sha"), "message": String("the candidate does not match the bound branch"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test r26::r28::r29::r30::p07_r30_7_rejection_report_lifetime ... P07 prior DB FINALFAIL
+P07 R30-7 mode=FINALFAIL pass=0 current=true violations=1
+
+thread 'r26::r28::r29::r30::p07_r30_7_rejection_report_lifetime' (2058) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:511:13:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::p07_r30_1_report_before_delayed_departure
+    r26::r28::r29::r30::p07_r30_2_replacement_correction
+    r26::r28::r29::r30::p07_r30_3_preserve_rejudgment_owner
+    r26::r28::r29::r30::p07_r30_4_preserve_original_handoff_cut
+    r26::r28::r29::r30::p07_r30_5_direct_merge_reads
+    r26::r28::r29::r30::p07_r30_6_first_binding_after_shared_push
+    r26::r28::r29::r30::p07_r30_7_rejection_report_lifetime
+
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 133 filtered out; finished in 2.51s
