@@ -1311,6 +1311,45 @@ fn unclaimed_interval(
         &[&repo,&id,&first,&last])?.get(0))
 }
 
+// Legacy expiry released the CAS pointer. A replacement could thus
+// begin at generation zero of another ID. Only an adjacent issuance
+// for the very same timed-out review can carry that session forward.
+fn legacy_replacement_parent(
+    tx: &mut Transaction,
+    repo: &str,
+    id: &str,
+) -> Result<Option<(String, i64)>, crate::api::Resp> {
+    Ok(tx.query_opt(
+        "WITH slots AS (
+            SELECT h.subject,lag(h.subject) OVER (ORDER BY h.seq) AS prev
+            FROM history h WHERE h.action='assignment.issued'
+              AND h.subject->>'repo_id'=$1 AND h.subject->>'role'='guardrail'
+        )
+        SELECT a.assignment_id,a.generation FROM slots s
+        JOIN assignments a ON a.repo_id=$1 AND a.role='guardrail'
+            AND a.assignment_id=s.prev->>'assignment_id' AND a.generation::text=s.prev->>'generation'
+        JOIN assignments b ON b.repo_id=$1 AND b.role='guardrail' AND b.assignment_id=$2 AND b.generation=0
+            AND (b.sprint_id,b.task_id,b.target_sha)=(a.sprint_id,a.task_id,a.target_sha)
+        JOIN review_transitions r ON (r.repo_id,r.sprint_id,r.task_id)=(b.repo_id,b.sprint_id,b.task_id)
+            AND r.request->>'action'='replace' AND r.response->>'outcome'='recorded'
+            AND r.request->>'assignment_id'=b.assignment_id AND r.request->>'generation'='0'
+            AND r.request->>'head_sha'=b.target_sha AND r.history_cut IS NULL
+        JOIN LATERAL (
+            SELECT request,response FROM review_transitions t
+            WHERE (t.repo_id,t.sprint_id,t.task_id)=(r.repo_id,r.sprint_id,r.task_id)
+              AND t.seq<r.seq AND t.response->>'outcome'='recorded'
+              AND t.request->>'action' NOT IN ('development_changed','prior_violation')
+            ORDER BY t.seq DESC LIMIT 1
+        ) expired ON expired.request->>'action'='timeout'
+          AND expired.request->>'assignment_id'=a.assignment_id
+          AND expired.request->>'generation'=a.generation::text
+          AND expired.request->>'head_sha'=a.target_sha
+          AND expired.request->>'pull_request'=r.request->>'pull_request'
+          AND expired.response->>'replacement_candidate'='true'
+        WHERE s.subject->>'assignment_id'=$2 AND s.subject->>'generation'='0'",
+        &[&repo,&id])?.map(|r|(r.get(0),r.get(1))))
+}
+
 // The last actual session may precede one or more unclaimed corrections.
 // Check a timeout link for every actual replacement, including one
 // before a later ordinary correction. Exhausting the fourth round
@@ -1323,6 +1362,7 @@ fn unclaimed_tail(
     generation: i64,
     cp: &Value,
 ) -> Result<bool, crate::api::Resp> {
+    let mut legacy_parent = false;
     let first = if cp["assignment_id"] == id {
         let Some(prior) = cp["generation"]
             .as_i64()
@@ -1331,6 +1371,22 @@ fn unclaimed_tail(
             return Ok(false);
         };
         prior + 1
+    } else if let Some((parent, last)) = legacy_replacement_parent(tx, repo, id)? {
+        let first = if cp["assignment_id"] == parent {
+            let Some(n) = cp["generation"].as_i64().filter(|n| *n >= 0 && *n <= last) else {
+                return Ok(false);
+            };
+            n + 1
+        } else if pinned_handoff(tx, repo, &parent, cp)? {
+            0
+        } else {
+            return Ok(false);
+        };
+        if first <= last && !unclaimed_interval(tx, repo, &parent, first, last)? {
+            return Ok(false);
+        }
+        legacy_parent = true;
+        0
     } else if pinned_handoff(tx, repo, id, cp)? {
         0
     } else {
@@ -1352,7 +1408,8 @@ fn unclaimed_tail(
          )
          SELECT EXISTS (SELECT FROM starts WHERE (r->>'generation')::bigint=$4)
           AND NOT EXISTS (
-            SELECT FROM starts s WHERE s.r->>'action'='replace' AND NOT EXISTS (
+            SELECT FROM starts s WHERE s.r->>'action'='replace'
+            AND NOT ($5 AND s.r->>'generation'='0') AND NOT EXISTS (
               SELECT FROM review_transitions old
               WHERE old.repo_id=$1 AND old.seq<s.seq AND old.request->>'assignment_id'=$2
                 AND old.request->>'action'='timeout'
@@ -1361,7 +1418,7 @@ fn unclaimed_tail(
                 AND old.request->>'head_sha'=s.r->>'head_sha'
                 AND old.response->>'outcome'='recorded'
                 AND old.response->>'replacement_candidate'='true'))",
-            &[&repo, &id, &first, &generation],
+            &[&repo, &id, &first, &generation, &legacy_parent],
         )?
         .get(0))
 }
@@ -1566,26 +1623,34 @@ pub(crate) fn check_assignment(
     lock(tx, &format!("checkpoint:{repo}:guardrail"))?;
     let mut handoff = None;
     let checkpoint = crate::api::latest_row(tx, repo, "guardrail")?;
-    // A timeout removes the owner row even if no reviewer has
-    // written a checkpoint. Check the entire previous identity before
-    // giving the slot to another task, just as for a final rejection.
-    if checkpoint.is_none()
-        && let Some(last) = tx.query_opt(
-            "SELECT subject->>'assignment_id', (subject->>'generation')::bigint
+    // No takeover checkpoint can anchor a shorter interval. On an
+    // identity switch check the entire preceding issuance history.
+    // This includes the actual reviewer behind an unused cap proposal
+    // and the original owner behind a replacement with a different ID.
+    if checkpoint.is_none() {
+        let previous = tx.query(
+            "SELECT subject->>'assignment_id',max((subject->>'generation')::bigint)
              FROM history WHERE action='assignment.issued' AND subject->>'repo_id'=$1
-               AND subject->>'role'='guardrail' ORDER BY seq DESC LIMIT 1",
+               AND subject->>'role'='guardrail'
+             GROUP BY subject->>'assignment_id' ORDER BY max(seq) DESC",
             &[&repo],
-        )?
-        && last.get::<_, &str>(0) != assignment
-        && !unclaimed_interval(tx, repo, last.get(0), 0, last.get(1))?
-    {
-        return Err(crate::api::one(
-            409,
-            "OWNERSHIP_CONFLICT",
-            "assignment_id",
-            "the previous reviewer has an outstanding delivery",
-            "reconcile every delivery before handing off the reviewer",
-        ));
+        )?;
+        if previous
+            .first()
+            .is_some_and(|last| last.get::<_, &str>(0) != assignment)
+        {
+            for prior in previous {
+                if !unclaimed_interval(tx, repo, prior.get(0), 0, prior.get(1))? {
+                    return Err(crate::api::one(
+                        409,
+                        "OWNERSHIP_CONFLICT",
+                        "assignment_id",
+                        "the previous reviewer has an outstanding delivery",
+                        "reconcile every delivery before handing off the reviewer",
+                    ));
+                }
+            }
+        }
     }
     if let Some(cp) = checkpoint
         && cp["assignment_id"] != assignment
@@ -1599,7 +1664,10 @@ pub(crate) fn check_assignment(
                     // Rejection retains the CAS pointer. If the last
                     // reviewer never took over, require the same complete
                     // unclaimed interval as after terminal revocation.
-                    completed_owner && ((cp["current_assignment"]==true
+                    // A legacy proposal supersedes the pointer, not the
+                    // actual session. Its closing checkpoint can arrive
+                    // afterwards. The accepted takeover is checked below.
+                    completed_owner && (((cp["current_assignment"]==true || proposed_stop.is_some())
                         && cp["assignment_id"]==id && cp["generation"]==n)
                         || ((final_rejection || proposed_stop.is_some()) && unclaimed_tail(tx,repo,id,n,&cp)?))
                 },

@@ -789,29 +789,20 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     {
         return unresolved();
     }
-    if !merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
-        // A bound PR read proves which SHA was observed even when the
-        // independent ref check fails. Only both reads can confirm a push.
+    // Each valid bound read updates the observed ref, including a
+    // return to the requested SHA. This neither clears a departure
+    // nor establishes that the requested write actually happened.
+    if let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
+        let operation = if merging { "merge" } else { "push" };
         crate::review_store::observe_remote(
             tx,
             &who.name,
             &intent,
             Some(head),
-            &format!("push:{key}"),
+            &format!("{operation}:{key}"),
         )?;
     }
     if remote["head"]["sha"] != sha {
-        // The merge is unresolved, but the bound PR has left its approved
-        // head. Preserve that fact even if the next read sees the old SHA.
-        if merging && let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
-            crate::review_store::observe_remote(
-                tx,
-                &who.name,
-                &intent,
-                Some(head),
-                &format!("merge:{key}"),
-            )?;
-        }
         return unresolved();
     }
     let result = if merging {

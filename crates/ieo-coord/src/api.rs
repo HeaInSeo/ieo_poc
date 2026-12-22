@@ -4175,25 +4175,8 @@ fn acceptance_still_supported(
               AND e.scope_role='guardrail' AND e.disposition='current'
               AND e.assignment_id=o.subject->>'assignment_id'
               AND e.generation::text=o.subject->>'generation'
-              AND NOT EXISTS (SELECT FROM history retired
-                  WHERE retired.action='review.guardrail_retired'
-                    AND retired.seq>o.seq
-                    -- A restored retirement takes effect at the original
-                    -- observation. Its insert can be years after the verdict.
-                    AND (retired.seq<(SELECT seq FROM verdict)
-                      OR CASE WHEN retired.subject ? 'cause_seq' THEN
-                         CASE WHEN (retired.subject->>'cause_evidence')::boolean
-                              THEN (retired.subject->>'cause_time')::timestamptz<(SELECT at FROM verdict)
-                              ELSE (retired.subject->>'cause_seq')::bigint<(SELECT seq FROM verdict) END
-                      ELSE EXISTS (
-                        SELECT FROM review_unsubmitted_departures($1,$2,$3) d
-                        WHERE d.assignment_id=e.assignment_id AND d.generation=e.generation
-                          AND CASE WHEN d.is_evidence THEN d.observed<(SELECT at FROM verdict)
-                                   ELSE d.seq<(SELECT seq FROM verdict) END)
-                      END)
-                    AND retired.subject->>'repo_id'=$1
-                    AND retired.subject->>'assignment_id'=e.assignment_id
-                    AND retired.subject->>'generation'=e.generation::text)
+              AND NOT review_retired_before($1,$2,$3,e.assignment_id,e.generation,
+                  (SELECT seq FROM verdict),(SELECT at FROM verdict))
             ORDER BY event_id,event_revision DESC
         )
         SELECT report->'body'->>'verdict' FROM claims WHERE report_type='guardrail_review'
@@ -4203,12 +4186,9 @@ fn acceptance_still_supported(
     if disputed.is_some_and(|r| matches!(r.get::<_, &str>(0), "reject" | "needs_confirmation")) {
         return Ok(false);
     }
-    // A rejection issued while its owner was current withdraws this
-    // particular acceptance. Reassignment and later claims cannot turn
-    // it back into a verified verdict. A fresh judgment sets a new cut.
-    // Match latest_claim at the instant each objection arrived. A
-    // higher revision already present then made it ineffective, while
-    // a higher revision arriving later cannot undo the withdrawal.
+    // A current objection withdraws this acceptance even after a new
+    // approval. For upgraded rows, reconstruct eligibility when the
+    // report arrived, not at migration or at this prerequisite check.
     if tx
         .query_one(
             "SELECT EXISTS (SELECT FROM events objection WHERE scope_repo=$1
@@ -4216,6 +4196,13 @@ fn acceptance_still_supported(
            AND scope_role='guardrail' AND report_type='guardrail_review'
            AND disposition='current' AND sprint_seq>$5
            AND report->'body'->>'verdict' IN ('reject','needs_confirmation')
+           AND NOT review_retired_before($1,$2,$3,objection.assignment_id,objection.generation,
+             (SELECT min(h.seq) FROM history h WHERE h.action='claim.stored'
+                 AND h.subject->>'assignment_id'=objection.assignment_id
+                 AND h.subject->>'generation'=objection.generation::text
+                 AND h.subject->>'event_id'=objection.event_id
+                 AND h.subject->>'event_revision'=objection.event_revision::text),
+             objection.stored_at)
            AND NOT EXISTS (
              SELECT FROM events prior
              WHERE prior.scope_repo=$1 AND prior.sprint_id=$2 AND prior.task_id=$3
@@ -4243,6 +4230,33 @@ fn acceptance_still_supported(
         }
     }
     let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
+    // A later dismissal clears the live external rejection, but
+    // cannot reinstate a judgment withdrawn in the meantime. Evidence
+    // and verdicts are serialized by the same scope locks. Match the
+    // original immutable ingest journal on older databases.
+    if tx
+        .query_one(
+            "SELECT EXISTS (
+            SELECT FROM judgments j
+            JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
+                AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=j.task_id
+            JOIN evidence e ON e.repo_id=j.repo_id AND e.kind='review' AND e.sha=j.head_sha
+            WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3 AND j.event_seq=$4
+              AND e.body->>'reviewer'<>e.body->>'author'
+              AND e.body->>'state'='changes_requested'
+              AND ($5::bigint IS NULL OR e.body->>'pull_request'=$5::bigint::text)
+              AND coalesce(e.seq>(v.subject->>'review_cut')::bigint,
+                  (SELECT max(h.seq)>v.seq FROM history h
+                   WHERE h.action='evidence.ingested' AND h.at=e.stored_at
+                     AND h.subject->>'kind'='review' AND h.subject->>'sha'=e.sha
+                     AND h.subject->>'evidence_id'=e.evidence_id),
+                  e.stored_at>=j.judged_at))",
+            &[&repo, &sprint, &task, &verdict_seq, &pr],
+        )?
+        .get::<_, bool>(0)
+    {
+        return Ok(false);
+    }
     for row in latest_external_reviews(tx, repo, head, pr)? {
         match row.get::<_, &str>(1) {
             "changes_requested" => return Ok(false),
@@ -4642,11 +4656,17 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
         &[&repo, &jid, &body, &sprint_id, &rev, &task_id, &outcome, &head_sha, &merged, &facts_json,
           &ctx.policy.digest, &sprint_id, &seq, &who.name],
     )?;
+    let review_cut: i64 = tx
+        .query_one(
+            "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='review'",
+            &[&repo],
+        )?
+        .get(0);
     history(
         tx,
         &who.name,
         "verdict.recorded",
-        &json!({"judgment_id": jid, "task_id": task_id, "outcome": outcome, "head_sha": head_sha}),
+        &json!({"judgment_id": jid, "task_id": task_id, "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut}),
     )?;
     ok(
         201,

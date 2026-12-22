@@ -1513,8 +1513,9 @@ paths:
         `REVIEW_HEAD_MISMATCH`). Ordinary supervisor comparison assignments
         without such a review retain their existing checks. A later merge conflict
         supersedes earlier branch evidence until a fresh observation confirms the ref.
-        Reconciliation of a lost merge records a different head on the bound PR even
-        while the original outcome remains unknown. A confirmed correction push
+        Reconciliation of a lost merge records every verified head of the bound
+        PR, including a return to the requested SHA. That return alone cannot
+        confirm the merge or clear a prior departure. A confirmed correction push
         (direct or reconciled) retires the prior candidate without a violation.
         Keep the first departure in observation order, independent of evidence
         ID ordering. Serialize the reconciliation read with the recording of
@@ -1536,10 +1537,14 @@ paths:
         during each review even after rejection, timeout, replacement
         or resubmission. Include the final review up to its terminal timeout.
         Replay preissued generations even after handoff or without submission.
-        Watch the earlier explicit refs only until the first PR branch
-        binding. From that binding onward follow the bound branch.
+        Watch the earlier explicit refs through the interval between submission
+        and the first PR branch binding. From that binding onward follow the
+        bound branch. This also applies when restoring submitted reviews.
         An authorized correction retires the rejected candidate without
-        marking a violation. An invalidation successor waiting for ref
+        marking a violation. On upgrade this includes a direct submission
+        followed by rejection and one unambiguous confirmed correction push.
+        Retire the old reports and reproduction authority together.
+        An invalidation successor waiting for ref
         confirmation may proceed on a match after restart.
         Retain confirmed remote heads by repository and ref for later
         reviewers across tasks, including direct and reconciled pushes.
@@ -1599,15 +1604,20 @@ paths:
         last actual reviewer and distinguish reviewed and changed SHAs.
         For an independent handoff verify the closed session of that reviewer
         and the absence of a possible takeover through the proposed generation.
+        A matching closing checkpoint can follow the blocked proposal. Verify
+        the actual reviewer's accepted takeover even if its pointer moved.
         A restored violation is not a new round or a new owner and does
         not supersede the terminal rejection for handoff.
         The last actual session may precede unclaimed corrections
         and the sole replacement. Timeout and replacement must match the candidate.
+        For a legacy replacement starting a fresh ID, verify the immediately
+        preceding owner's timeout and check both unclaimed intervals.
         For every generation since that closing checkpoint through the final
         timeout or rejection, require an issuance, no takeover and no accepted, missing
         or unresolved delivery result. Without any checkpoint, check the
-        prior identity from generation zero even after revocation removed
-        the owner. For a checkpoint from another task,
+        full issuance history from generation zero of each prior identity on
+        handoff, including a separate actual reviewer and proposed ID, even
+        after revocation removed the owner. For a checkpoint from another task,
         also verify the exact original handoff pin from generation zero.
         This keeps the prior task
         blocked, preserves counts, decisions and checkpoints, and grants no
@@ -1628,7 +1638,10 @@ paths:
         blocks issuance immediately, even before another transition or judgment.
         A former owner's objection already excluded by that judgment does not
         override it. A current rejection or confirmation hold after acceptance
-        requires a new verified judgment. Changing the reviewer generation
+        requires a new verified judgment. This includes an independent GitHub
+        changes_requested on the accepted PR and SHA, even if later dismissed
+        or superseded. Exclude a report already retired when it arrived,
+        including on upgrade. Changing the reviewer generation
         or submitting a new claim alone does not restore prerequisite credit.
         For a prerequisite in another repository, the coordinator
         holds that repository's role locks across the verdict and review reads
