@@ -1,0 +1,87 @@
+running 9 tests
+test r26::r28::p07_r28_1_open_without_submission_still_retires_earlier_ref ... P07 prior DB OPENWAIT
+P07 R28-1 legacy=true pass=0 retired=0 current=true submit=201 repro=202 merge=(409, 0)
+
+thread 'r26::r28::p07_r28_1_open_without_submission_still_retires_earlier_ref' (290011) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:138:13:
+assertion `left == right` failed
+  left: (0, Bool(true), 201, 202, (409, 0))
+ right: (1, Bool(false), 409, 409, (409, 0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::p07_r28_2_transferred_owner_requires_historical_retirement ... P07 prior DB RETMOVE
+P07 R28-2 mode=RETMOVE pass=1 retired=0 next=201 attempts=1
+
+thread 'r26::r28::p07_r28_2_transferred_owner_requires_historical_retirement' (290073) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:205:9:
+assertion `left == right` failed: (201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+  left: 201
+ right: 409
+FAILED
+test r26::r28::p07_r28_3_return_to_older_task_must_fence_intervening_delivery ... P07 R28-3 outcome=accepted pass=0 old=201
+
+thread 'r26::r28::p07_r28_3_return_to_older_task_must_fence_intervening_delivery' (290107) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:409:13:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(3), "ceiling": Number(4), "generation": Number(2), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("3333333333333333333333333333333333333333"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+test r26::r28::p07_r28_4_reconcile_read_and_observation_are_serialized ... P07 R28-4 newer=true pass=0 wrong=201
+
+thread 'r26::r28::p07_r28_4_reconcile_read_and_observation_are_serialized' (290199) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:676:13:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G3"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-03")})
+  left: 201
+ right: 409
+FAILED
+test r26::r28::p07_r28_5_objection_uses_effective_retirement_time ... P07 prior DB BEFOREV
+P07 R28-5 mode=BEFOREV pass=1 retired=1 next=409 attempts=0
+
+thread 'r26::r28::p07_r28_5_objection_uses_effective_retirement_time' (290242) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:205:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test r26::r28::p07_r28_6_watch_old_ref_only_until_open ... P07 prior DB OPENOK
+P07 R28-6 mode=OPENOK pass=1 current=false violations=0
+
+thread 'r26::r28::p07_r28_6_watch_old_ref_only_until_open' (290278) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:265:13:
+assertion `left == right` failed
+  left: Bool(false)
+ right: true
+FAILED
+test r26::r28::p07_r28_7_stopped_owner_and_unstarted_proposal ... P07 prior DB CAPEND
+P07 R28-7 mode=closed pass=1 next=409 handoff=0
+
+thread 'r26::r28::p07_r28_7_stopped_owner_and_unstarted_proposal' (290310) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:492:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test r26::r28::p07_r28_8_final_timeout_closes_the_observation_interval ... P07 prior DB LASTTIMEOUT
+P07 R28-8 kind=prior early=true pass=0 flags=0
+
+thread 'r26::r28::p07_r28_8_final_timeout_closes_the_observation_interval' (290346) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:583:17:
+assertion `left == right` failed
+  left: 0
+ right: 1
+FAILED
+test r26::r28::p07_r28_9_observation_order_not_identifier_order ... P07 prior DB REVERSE
+P07 R28-9 legacy=true pass=0 first="branch_head:a-second" latest=1111111111111111111111111111111111111111
+
+thread 'r26::r28::p07_r28_9_observation_order_not_identifier_order' (290438) panicked at crates/ieo-coord/tests/review_lifecycle/r28.rs:296:13:
+assertion `left == right` failed
+  left: String("branch_head:a-second")
+ right: "branch_head:z-first"
+FAILED
+
+failures:
+
+failures:
+    r26::r28::p07_r28_1_open_without_submission_still_retires_earlier_ref
+    r26::r28::p07_r28_2_transferred_owner_requires_historical_retirement
+    r26::r28::p07_r28_3_return_to_older_task_must_fence_intervening_delivery
+    r26::r28::p07_r28_4_reconcile_read_and_observation_are_serialized
+    r26::r28::p07_r28_5_objection_uses_effective_retirement_time
+    r26::r28::p07_r28_6_watch_old_ref_only_until_open
+    r26::r28::p07_r28_7_stopped_owner_and_unstarted_proposal
+    r26::r28::p07_r28_8_final_timeout_closes_the_observation_interval
+    r26::r28::p07_r28_9_observation_order_not_identifier_order
+
+test result: FAILED. 0 passed; 9 failed; 0 ignored; 0 measured; 116 filtered out; finished in 11.47s
