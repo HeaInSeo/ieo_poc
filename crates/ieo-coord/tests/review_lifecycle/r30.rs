@@ -288,7 +288,7 @@ fn p07_r30_3_preserve_rejudgment_owner() {
     }
 }
 
-fn return_to_work(e: &Env, release: bool) {
+fn return_to_work(e: &Env, release: bool, after: bool) {
     accepted(e, false);
     assert_eq!(
         assign(
@@ -304,9 +304,14 @@ fn return_to_work(e: &Env, release: bool) {
         201
     );
     assert_eq!(transfer(e).0, 201);
-    turn(e);
+    if !after {
+        turn(e);
+    }
     let got=e.post("assigner","/v0/coordinator/assignments",&json!({"repo_id":"repo-a","role":"development","assignment_id":"D4","generation":0,"task_id":"01-01","target_sha":SHA1,"expected_current":{"assignment_id":"D3","generation":0},"branch_ref":"refs/heads/p07","sprint_id":"POC-01","sprint_revision":5}));
     assert_eq!(got.0, 201, "{got:?}");
+    if after {
+        turn(e);
+    }
     if release {
         assert_eq!(
             assign(
@@ -330,7 +335,7 @@ fn p07_r30_4_preserve_original_handoff_cut() {
             let Some(mut e) = start() else { return };
             let restored = legacy && old(&mut e, mode);
             if !restored {
-                return_to_work(&e, release);
+                return_to_work(&e, release, false);
             }
             for pass in 0..2 {
                 if legacy || pass == 1 {
@@ -540,3 +545,6 @@ fn p07_r30_7_rejection_report_lifetime() {
         assert_eq!(handoffs(&e), 1);
     }
 }
+
+#[path = "r31.rs"]
+pub(crate) mod r31;

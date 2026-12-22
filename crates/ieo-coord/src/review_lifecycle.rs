@@ -195,6 +195,21 @@ impl ReviewLifecycle {
         self.start_review(head, generation)
     }
 
+    // Replay only. The prior coordinator allowed a new candidate after
+    // a terminal timeout when an earlier change had marked this PR.
+    // Never synthesize an invalidation or grant this to new requests.
+    pub(crate) fn restore_reassignment(&mut self, head: &str) -> Result<(), ReviewError> {
+        if !self.invalidated()
+            && self.timeout_blocks_replacement()
+            && self.unauthorized_head_change
+            && self.candidate.as_deref() != Some(head)
+        {
+            self.start_review(head, self.review_round() + 1)
+        } else {
+            self.reassign_invalidated(head, self.review_round() + 1)
+        }
+    }
+
     pub(crate) fn review_round(&self) -> u64 {
         self.reviews.into()
     }

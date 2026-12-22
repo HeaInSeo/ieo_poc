@@ -787,6 +787,20 @@ WITH revoked AS (
 INSERT INTO history(actor,action,subject)
 SELECT 'coordinator-migration','review.revocation_restored',to_jsonb(r) FROM revoked r;
 
+-- Earlier issuances did not record an evidence cursor. Map a branch
+-- observation to its unique immutable ingest entry when possible.
+CREATE OR REPLACE FUNCTION review_observation_seq(repo text, pos bigint, from_evidence boolean)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN NOT from_evidence THEN pos ELSE (
+        SELECT CASE WHEN count(*)=1 THEN min(h.seq) END
+        FROM evidence e JOIN history h ON h.action='evidence.ingested'
+          AND h.at=e.stored_at AND h.subject->>'kind'='branch_head'
+          AND h.subject->>'sha'=e.sha AND h.subject->>'evidence_id'=e.evidence_id
+          AND coalesce(h.subject->>'repo_id',repo)=repo
+        WHERE e.repo_id=repo AND e.kind='branch_head' AND e.seq=pos
+    ) END
+$$;
+
 -- Shared by upgrade and the transaction that first names a branch.
 -- A local issuance is a departure, never proof of a remote return.
 CREATE OR REPLACE FUNCTION review_changes(
@@ -804,7 +818,7 @@ LANGUAGE sql STABLE AS $$
         UNION ALL
         SELECT e.sha,'branch_head:' || e.evidence_id,e.stored_at,e.seq,true FROM evidence e
         WHERE e.repo_id=repo AND e.kind='branch_head' AND e.body->>'ref'=ref
-          AND coalesce(e.seq>e_cut,e.stored_at>=since_time)
+          AND coalesce(e.seq>e_cut,review_observation_seq(repo,e.seq,true)>h_cut,e.stored_at>=since_time)
         UNION ALL
         SELECT h.subject->>'head_sha',h.subject->>'source',h.at,h.seq,false FROM history h
         WHERE h.action='review.remote_head' AND h.subject->>'repo_id'=repo
@@ -820,7 +834,7 @@ CREATE OR REPLACE FUNCTION review_departure(
     h_cut bigint, e_cut bigint, since_time timestamptz
 ) RETURNS TABLE (sha text, source text) LANGUAGE sql STABLE AS $$
     SELECT d.sha,d.source FROM review_changes(repo,sprint,task,ref,target,h_cut,e_cut,since_time) d
-    ORDER BY d.observed,d.seq,d.source LIMIT 1
+    ORDER BY review_observation_seq(repo,d.seq,d.is_evidence),d.observed,d.seq,d.source LIMIT 1
 $$;
 
 -- End at the first handoff that left neither role on the accepted
@@ -924,11 +938,13 @@ LANGUAGE sql STABLE AS $$
     SELECT d.* FROM watched w LEFT JOIN binding b ON true
     CROSS JOIN LATERAL review_changes(repo,sprint,task,w.ref,target,issued_seq,issued_cut,issued_time) d
     WHERE coalesce(d.seq<=CASE WHEN d.is_evidence THEN end_cut ELSE end_seq END,
+                   review_observation_seq(repo,d.seq,d.is_evidence)<=end_seq,
                    d.observed<=end_time,true)
       AND (w.ref IS NOT DISTINCT FROM pinned OR d.source='assignment'
            OR coalesce(d.seq<=CASE WHEN d.is_evidence THEN b.e_cut ELSE b.h_cut END,
+                       review_observation_seq(repo,d.seq,d.is_evidence)<=b.h_cut,
                        d.observed<=b.bound_at,true))
-    ORDER BY d.observed,d.seq,d.source LIMIT 1
+    ORDER BY review_observation_seq(repo,d.seq,d.is_evidence),d.observed,d.seq,d.source LIMIT 1
 $$;
 
 CREATE OR REPLACE FUNCTION review_preissue_observation(
@@ -1007,21 +1023,16 @@ CREATE OR REPLACE FUNCTION review_retired_before(
           AND retired.subject->>'repo_id'=repo
           AND retired.subject->>'assignment_id'=aid AND retired.subject->>'generation'=gen::text
           AND CASE WHEN retired.subject ? 'cause_seq' THEN
-              -- Restored rows have a later insertion sequence. Map the
-              -- original evidence into the same journal as the claim.
-              CASE WHEN (retired.subject->>'cause_evidence')::boolean THEN
-                  coalesce((SELECT max(h.seq)<cut FROM evidence e JOIN history h
-                        ON h.action='evidence.ingested' AND h.at=e.stored_at
-                       AND h.subject->>'kind'='branch_head' AND h.subject->>'sha'=e.sha
-                       AND h.subject->>'evidence_id'=e.evidence_id
-                       AND coalesce(h.subject->>'repo_id',repo)=repo
-                      WHERE e.repo_id=repo AND e.seq=(retired.subject->>'cause_seq')::bigint),
-                      (retired.subject->>'cause_time')::timestamptz<cut_time)
-              ELSE coalesce((retired.subject->>'cause_seq')::bigint<cut,
-                             (retired.subject->>'cause_time')::timestamptz<cut_time) END
-          -- Live retirement and report both hold the role lock. now()
-          -- dates the transaction start and can precede a lock wait.
+              coalesce(review_observation_seq(repo,(retired.subject->>'cause_seq')::bigint,
+                  (retired.subject->>'cause_evidence')::boolean)<cut,
+                  (retired.subject->>'cause_time')::timestamptz<cut_time)
           ELSE coalesce(retired.seq<cut,retired.at<cut_time) END)
+        -- A newly identified ref can reveal a departure earlier than
+        -- an already recorded retirement. Keep the receipt immutable.
+        OR EXISTS (SELECT FROM review_unsubmitted_departures(repo,sprint,task) d
+            WHERE d.assignment_id=aid AND d.generation=gen
+              AND coalesce(review_observation_seq(repo,d.seq,d.is_evidence)<cut,
+                           d.observed<cut_time))
 $$;
 
 CREATE OR REPLACE FUNCTION restore_review_observations(repo text, sprint text, task text)
@@ -1033,6 +1044,36 @@ RETURNS void LANGUAGE sql AS $$
         'cause_time',d.observed,'cause_seq',d.seq,'cause_evidence',d.is_evidence)
     FROM review_unsubmitted_departures(repo,sprint,task) d
     WHERE NOT review_guard_retired(repo,d.assignment_id,d.generation);
+
+    -- Terminal rejection leaves a CAS pointer but no open review.
+    -- An earlier pre-submission departure retires only its issuance.
+    -- Preserve the terminal transition and handoff evidence unchanged.
+    INSERT INTO history(actor,action,subject)
+    SELECT 'coordinator','review.guardrail_retired',jsonb_build_object(
+        'repo_id',repo,'sprint_id',sprint,'task_id',task,'assignment_id',a.assignment_id,
+        'generation',a.generation,'target_sha',a.target_sha,'observed_sha',d.sha,'source',d.source,
+        'cause_time',d.observed,'cause_seq',d.seq,'cause_evidence',d.is_evidence)
+    FROM review_transitions s
+    JOIN assignments a ON (a.repo_id,a.sprint_id,a.task_id)=(s.repo_id,s.sprint_id,s.task_id)
+        AND a.role='guardrail' AND a.assignment_id=s.request->>'assignment_id'
+        AND a.generation::text=s.request->>'generation'
+    JOIN history h ON h.action='assignment.issued' AND h.subject->>'repo_id'=a.repo_id
+        AND h.subject->>'role'=a.role AND h.subject->>'assignment_id'=a.assignment_id
+        AND h.subject->>'generation'=a.generation::text
+    LEFT JOIN LATERAL (
+        SELECT subject->>'branch_ref' AS ref FROM history WHERE action='review.branch_bound'
+          AND subject->>'repo_id'=repo AND subject->>'sprint_id'=sprint AND subject->>'task_id'=task
+        ORDER BY seq LIMIT 1
+    ) pin ON true
+    CROSS JOIN LATERAL review_preissue_observation(repo,sprint,task,pin.ref,a.target_sha,
+        h.seq,(h.subject->>'evidence_cut')::bigint,a.issued_at,s.history_cut,s.evidence_cut,s.recorded_at) d
+    WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task) AND s.request->>'action'='submit'
+      AND s.response->>'outcome'='recorded' AND NOT review_guard_retired(repo,a.assignment_id,a.generation)
+      AND EXISTS (SELECT FROM review_transitions r
+        WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) AND r.seq>s.seq
+          AND r.request->>'action'='reject' AND r.response->>'outcome'='recorded'
+          AND r.response->>'phase'='Blocked' AND r.request->>'assignment_id'=a.assignment_id
+          AND r.request->>'generation'=a.generation::text);
 
     -- A submitted review has two intervals. During ordinary preissue
     -- only that generation can be retired. During review the change

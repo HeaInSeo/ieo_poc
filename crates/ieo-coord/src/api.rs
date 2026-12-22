@@ -4416,8 +4416,14 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     )? {
         reviews.push((r.get(0), "approve".to_string()));
     }
-    let lifecycle_blocked =
-        crate::review_store::blocks_judgment(tx, &repo, &sprint_id, &task_id, &head_sha)?;
+    let lifecycle_blocked = crate::review_store::blocks_rejudgment(
+        tx,
+        &repo,
+        &sprint_id,
+        &task_id,
+        &head_sha,
+        &ctx.policy.digest,
+    )?;
     let write_unresolved = match pull_request {
         Some(pr) => crate::github_write::has_unresolved(tx, &repo, pr)?,
         None => false,

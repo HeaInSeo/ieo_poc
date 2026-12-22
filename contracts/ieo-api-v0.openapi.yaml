@@ -1516,7 +1516,8 @@ paths:
         Record the verified PR head on the direct merge path even if the
         write is refused, its response is lost or a conditional 409 follows.
         Reconciliation of a lost merge records every verified head of the bound
-        PR, including a return to the requested SHA. That return alone cannot
+        PR, including a return to the requested SHA. Keep repeated reads
+        on opposite sides of a reviewer issuance. That return alone cannot
         confirm the merge or clear a prior departure. A confirmed correction push
         (direct or reconciled) retires the prior candidate without a violation.
         Keep the first departure in observation order, independent of evidence
@@ -1530,6 +1531,9 @@ paths:
         On upgrade restore the first explicit binding, including one added
         after an unlabelled open. Order a push relative to the actual binding
         by journal sequence, including a push between open and binding.
+        A different ref observed before binding through the branch collector
+        or a shared push can retire the old candidate without vetoing
+        the corrected candidate on the newly bound ref.
         At the first binding and on upgrade,
         replay development issuances and ref observations since review
         start, even when the head has already returned. Include the
@@ -1582,7 +1586,8 @@ paths:
         alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
         The first completed transfer of both roles ends the observation
-        interval even if the developer returns to the task. It does not erase
+        interval even if the developer returns to the task. Apply this
+        boundary to live reads and on upgrade. It does not erase
         departures or conditional merge conflicts preceding acceptance.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
@@ -1598,9 +1603,16 @@ paths:
         time of the original observation when restoring a retirement.
         Where linked journal entries exist, order the observation and claim
         by sequence, even if a transaction started before waiting for a lock.
+        Use the same order for older assignments without evidence cursors.
+        Discovering an earlier departure at first binding takes effect from
+        that departure even if a later issuance already retired the owner.
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
+        Replay a legacy reassignment recorded after this timeout under
+        the former rules when the PR already had an unauthorized head
+        change. Preserve the old responses, violation and round count.
+        New requests still require explicit invalidation.
         A fourth ordinary review can likewise expire without a replacement.
         A failed replacement reservation returns the assignment rejection
         list and spends neither an issuance nor a replacement.
@@ -1618,6 +1630,9 @@ paths:
         not supersede the terminal rejection for handoff. A departure during
         that final review still retires its reports. A departure during an
         earlier review alone does not retire the final generation's reports.
+        A change before that final submission retires the issuance without
+        adding a violation. Preserve a matching late verdict and its attempt
+        reference without granting approval or changing the stop decision.
         The last actual session may precede unclaimed corrections
         and the sole replacement. Timeout and replacement must match the candidate.
         For a legacy replacement starting a fresh ID, verify the immediately
@@ -1652,6 +1667,12 @@ paths:
         changes_requested on the accepted PR and SHA, even if later dismissed
         or superseded. Require the same continued support for an independent
         handoff based on acceptance, retaining the reviewer until reacceptance.
+        If an external change request arrives after the reviewer has
+        transferred to another task, a new judgment of the same accepted
+        PR and SHA may use a fresh independent external approval after
+        the latest objection. All current objections must be resolved and
+        the other judgment inputs must still pass. This never reactivates
+        a transferred assignment or grants merge authority.
         Exclude a report already retired when it arrived,
         including on upgrade. Changing the reviewer generation
         or submitting a new claim alone does not restore prerequisite credit.

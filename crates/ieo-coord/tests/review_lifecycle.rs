@@ -7912,9 +7912,11 @@ fn r22_shared(
     b: &str,
 ) {
     let (server, config) = fixture;
+    let repeat = phase.ends_with("read-recovery");
+    let rejected = phase == "deferred-bind-rejected";
     let switching = phase.starts_with("deferred-bind");
     let opened = switching && !phase.contains("-before");
-    let deferred = phase.starts_with("deferred");
+    let deferred = repeat || phase.starts_with("deferred");
     let preopen = deferred || matches!(phase, "preissued" | "other" | "omitted");
     let late = phase.starts_with("deferred-late");
     let lost = phase.ends_with("-recovery");
@@ -7940,7 +7942,12 @@ fn r22_shared(
         .0,
         201
     );
-    if late {
+    if repeat {
+        assert_eq!(
+            assign(e, "development", "D1", 0, "01-01", b, json!(null)).0,
+            201
+        );
+    } else if late {
         assert_eq!(
             assign(e, "development", "D1", 0, "01-01", a, json!(null)).0,
             201
@@ -7984,7 +7991,19 @@ fn r22_shared(
         x["assignment_id"] = json!("D1");
         assert_eq!(e.post("assigner", REVIEW, &x).0, 201);
     }
-    let pr = if phase == "same-ref" || switching {
+    if rejected {
+        assert_eq!(r19_guard(e, 0, a).0, 201);
+        assert_eq!(
+            e.post("assigner", REVIEW, &r10_event("submit-x", "submit", a, 0))
+                .0,
+            201
+        );
+        assert_eq!(
+            r10_verdict(e, "reject-a", a, 0, true)["phase"],
+            "Correction"
+        );
+    }
+    let pr = if phase == "same-ref" || switching || repeat {
         8
     } else {
         7
@@ -8057,6 +8076,44 @@ fn r22_shared(
             .batch_execute("DROP TRIGGER drop_receipt ON github_write_intents")
             .unwrap();
         e.reopen_github_server(config);
+        if repeat {
+            // A lost Git result. Observe the old PR head before issuance,
+            // then optionally again after the previously unrelated issuance.
+            let read_old = || {
+                let got = std::thread::scope(|scope| {
+                    let read = scope.spawn(|| {
+                        e.post(
+                            "judge",
+                            "/v0/coordinator/github/reconcile",
+                            &json!({"repo_id":"repo-a","request_id":"shared-branch"}),
+                        )
+                    });
+                    let req = server
+                        .recv_timeout(std::time::Duration::from_secs(5))
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(req.method(), &tiny_http::Method::Get);
+                    req.respond(tiny_http::Response::from_string(json!({"number":pr,"state":"open","head":{"repo":{"full_name":"example/fixture"},"ref":"p07","sha":a},"base":{"repo":{"full_name":"example/fixture"},"ref":"main"}}).to_string())).unwrap();
+                    read.join().unwrap()
+                });
+                assert_eq!(got.0, 202, "{got:?}");
+            };
+            read_old();
+            assert_eq!(r19_guard(e, 0, b).0, 201);
+            assert_eq!(
+                e.post(
+                    "gr-a",
+                    "/v0/agent/reports",
+                    &r10_claim("shared-ok", "G1", 0, b, 1, false)
+                )
+                .0,
+                202
+            );
+            if phase.starts_with("repeat") {
+                read_old();
+                read_old();
+            }
+        }
         let recovered = std::thread::scope(|scope| {
             let send = scope.spawn(|| {
                 e.post(
@@ -8085,6 +8142,93 @@ fn r22_shared(
         assert_eq!(got.1["outcome"], "pushed");
     }
     e.reopen_server(None);
+    if repeat || rejected {
+        let lost = phase.starts_with("repeat");
+        let mut back = dev.clone();
+        back["task_id"] = json!("01-01");
+        back["target_sha"] = json!(b);
+        back["assignment_id"] = json!("D3");
+        back["expected_current"] = json!({"assignment_id":"D2","generation":0});
+        if rejected {
+            back["branch_ref"] = json!("refs/heads/other");
+        }
+        assert_eq!(
+            e.post("assigner", "/v0/coordinator/assignments", &back).0,
+            201
+        );
+        if rejected {
+            assert_eq!(
+                evidence(
+                    e,
+                    "corrected-other",
+                    "branch_head",
+                    json!({"sha":b,"ref":"refs/heads/other","source_ref":"other"})
+                )
+                .0,
+                201
+            );
+        }
+        for pass in 0..2 {
+            if pass == 1 {
+                drop(e.http_server.take());
+                ieo_coord::api::migrate(&mut e.db()).unwrap();
+                e.reopen_server(None);
+            }
+            if rejected {
+                let issue = r19_guard(e, 1, b);
+                println!("P07 R31-5 shared=true pass={pass} issue={}", issue.0);
+                let status = if pass == 0 { 201 } else { 200 };
+                assert_eq!(issue.0, status, "{issue:?}");
+                assert_eq!(
+                    e.post("assigner", REVIEW, &r10_event("new", "submit", b, 1))
+                        .0,
+                    status
+                );
+            } else {
+                let report = e.post(
+                    "gr-a",
+                    "/v0/agent/reports",
+                    &r10_claim("shared-ok", "G1", 0, b, 1, false),
+                );
+                let credit = &report.1["counts_for_current_judgment"];
+                let submit = e.post("assigner", REVIEW, &r10_event("check-same", "submit", b, 0));
+                let repro = r16_queue(e, "queue-check", 0, b);
+                println!(
+                    "P07 R31-3 lost={lost} pass={pass} credit={credit} submit={} repro={}",
+                    submit.0, repro.0
+                );
+                assert_eq!(credit, &json!(!lost));
+                if lost {
+                    assert_eq!((submit.0, repro.0), (409, 409));
+                } else {
+                    assert_eq!(submit.0, if pass == 0 { 201 } else { 200 });
+                    assert!(matches!(repro.0, 200 | 202));
+                }
+                assert_eq!(e.db().query_one("SELECT count(*) FROM history WHERE action='review.guardrail_retired' AND subject->>'assignment_id'='G1'",&[]).unwrap().get::<_,i64>(0),i64::from(lost));
+            }
+        }
+        if lost {
+            assert_eq!(r19_guard(e, 1, b).0, 201);
+            assert_eq!(
+                e.post("assigner", REVIEW, &r10_event("restored", "submit", b, 1))
+                    .0,
+                201
+            );
+        }
+        assert_eq!(
+            e.db()
+                .query_one(
+                    "SELECT count(*) FROM github_write_intents WHERE result->>'outcome'='pushed'",
+                    &[]
+                )
+                .unwrap()
+                .get::<_, i64>(0),
+            1
+        );
+        assert_eq!(e.db().query_one("SELECT count(*) FROM review_transitions WHERE response->>'unauthorized_head_change'='true'",&[]).unwrap().get::<_,i64>(0),0);
+        assert_eq!(fixture_git(remote, &["rev-parse", "refs/heads/p07"]), b);
+        return;
+    }
     if !allowed {
         assert_eq!((got.0, code(&got.1)), (409, "GITHUB_PUSH_DENIED".into()));
     } else if preopen {

@@ -45,7 +45,7 @@ pub(crate) fn load(
     task: &str,
 ) -> Result<Option<ReviewLifecycle>, crate::api::Resp> {
     let rows = tx.query(
-        "SELECT request, response FROM review_transitions
+        "SELECT request, response, history_cut IS NULL AND evidence_cut IS NULL FROM review_transitions
          WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 ORDER BY seq",
         &[&repo, &sprint, &task],
     )?;
@@ -61,11 +61,18 @@ pub(crate) fn load(
         }
         // A head change can invalidate the previous approval even at the limit.
         // A stale verdict is deliberately replayed as a no-op.
-        let replay = apply(
-            &mut state,
-            &request,
-            response["replacement_candidate"] == true,
-        );
+        let replay = if row.get::<_, bool>(2)
+            && request["action"] == "reassign"
+            && response["outcome"] == "recorded"
+        {
+            state.restore_reassignment(request["head_sha"].as_str().unwrap_or_default())
+        } else {
+            apply(
+                &mut state,
+                &request,
+                response["replacement_candidate"] == true,
+            )
+        };
         let valid = match response["outcome"].as_str() {
             Some("recorded") => replay.is_ok(),
             Some("blocked") => matches!(
@@ -234,6 +241,7 @@ pub(crate) fn observe_development(
             .get(0);
         request["branch_ref"] = json!(branch);
         request["prior_branch_seq"] = json!(seq);
+        request["before_binding"] = json!(bound_branch(tx, repo, sprint, task)?.is_none());
     }
     if !first {
         // Use the existing history key also when no departure has yet
@@ -418,13 +426,10 @@ pub(crate) fn observe_remote(
         .get(0);
     let observed = json!({"repo_id":repo,"branch_ref":branch,"head_sha":head,
         "prior_branch_seq":cut,"source":source});
-    tx.execute(
-        "INSERT INTO history(actor,action,subject)
-          SELECT $1,'review.remote_head',$2 WHERE (SELECT subject FROM history
-            WHERE action='review.remote_head' AND subject->>'repo_id'=$3
-              AND subject->>'branch_ref'=$4 ORDER BY seq DESC LIMIT 1) IS DISTINCT FROM $2",
-        &[&issuer, &observed, &repo, &branch],
-    )?;
+    // The identical value may straddle a Guardrail issuance or review
+    // start on a task whose ref is not yet known. Preserve the read,
+    // while the scoped departure and write remain idempotent.
+    crate::api::history(tx, issuer, "review.remote_head", &observed)?;
     observe_development(tx, issuer, candidate, head, source, Some(&branch))?;
     for related in related_reviews(tx, repo, &branch, candidate["pull_request"].as_i64())? {
         if related["sprint_id"] != candidate["sprint_id"]
@@ -444,11 +449,7 @@ fn handed_off_acceptance(
     sha: &str,
 ) -> Result<bool, crate::api::Resp> {
     Ok(tx.query_one(
-        "SELECT NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
-              USING(repo_id,role,assignment_id,generation)
-              WHERE a.repo_id=$1 AND a.sprint_id=$2 AND a.task_id=$3)
-          AND coalesce((SELECT outcome='accepted' AND head_sha=$4 FROM judgments
-              WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 ORDER BY event_seq DESC LIMIT 1),false)
+        "SELECT EXISTS (SELECT FROM review_handoff_cut($1,$2,$3,$4))
           AND coalesce((SELECT response->>'approved_head'=$4 FROM review_transitions
               WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3 AND response->>'outcome'<>'preserved_late'
               ORDER BY seq DESC LIMIT 1),false)",
@@ -517,18 +518,28 @@ fn check_observed_candidate(
     let same_scope = pinned.is_none_or(|p| p == reference);
     // Opening an unlabelled PR advances the transition number but
     // does not bind a ref. Compare the actual journal positions.
-    let before_binding = if binding.is_some() && !same_scope {
-        tx.query_one(
-            "SELECT coalesce((SELECT p.seq<b.seq FROM history p CROSS JOIN LATERAL (
+    let before_binding = if let Some(known) = departure
+        .as_ref()
+        .and_then(|d| d["before_binding"].as_bool())
+    {
+        known
+    } else if binding.is_some() && !same_scope {
+        departure.as_ref().is_some_and(|d| {
+            d["source"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("branch_head:"))
+        }) || tx
+            .query_one(
+                "SELECT coalesce((SELECT p.seq<b.seq FROM history p CROSS JOIN LATERAL (
                 SELECT seq FROM history WHERE action='review.branch_bound'
                   AND subject->>'repo_id'=$1 AND subject->>'sprint_id'=$2
                   AND subject->>'task_id'=$3 ORDER BY seq LIMIT 1
              ) b WHERE p.action='review.push_observed' AND p.subject->>'repo_id'=$1
                AND p.subject->>'sprint_id'=$2 AND p.subject->>'task_id'=$3
                AND (p.subject->>'departure_seq')::bigint >= $4 ORDER BY p.seq DESC LIMIT 1),false)",
-            &[&repo, &sprint, &task, &since],
-        )?
-        .get::<_, bool>(0)
+                &[&repo, &sprint, &task, &since],
+            )?
+            .get::<_, bool>(0)
     } else {
         false
     };
@@ -1033,6 +1044,7 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     let current = current
         && (!verdict
             || (!state.head_departed()
+                && !claim_retired(tx, repo, sprint, task, assignment, generation)?
                 && active_assignment(tx, repo, sprint, task)?.is_some_and(
                     |(id, prior_generation)| id == assignment && prior_generation == generation,
                 )
@@ -1910,12 +1922,37 @@ pub(crate) fn pull_request(
     .transpose()
 }
 
+// A transferred reviewer cannot vote or authorize a merge. For a new
+// judgment only, the normal independent external review rules can
+// supply a fresh approval after a post-transfer change request.
+pub(crate) fn blocks_rejudgment(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    sha: &str,
+    policy: &str,
+) -> Result<bool, crate::api::Resp> {
+    check_approval(tx, repo, sprint, task, sha, Some(policy))
+}
+
 pub(crate) fn blocks_judgment(
     tx: &mut Transaction,
     repo: &str,
     sprint: &str,
     task: &str,
     sha: &str,
+) -> Result<bool, crate::api::Resp> {
+    check_approval(tx, repo, sprint, task, sha, None)
+}
+
+fn check_approval(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    sha: &str,
+    judgment_policy: Option<&str>,
 ) -> Result<bool, crate::api::Resp> {
     let Some(state) = load(tx, repo, sprint, task)? else {
         return Ok(false);
@@ -1930,10 +1967,58 @@ pub(crate) fn blocks_judgment(
             &[&repo, &id, &generation],
         )?
         .get(0);
-    if !current || state.approved_head() != Some(sha) {
+    if state.approved_head() != Some(sha) || !bound_head_matches(tx, repo, sprint, task, sha)? {
         return Ok(true);
     }
-    Ok(!bound_head_matches(tx, repo, sprint, task, sha)?)
+    if current {
+        return Ok(false);
+    }
+    let Some(policy) = judgment_policy else {
+        return Ok(true);
+    };
+    let Some(pr) = pull_request(tx, repo, sprint, task)? else {
+        return Ok(true);
+    };
+    // Find the original transfer, not a later movement of the same slot.
+    // Do not let a dismissal alone or an approval predating the last
+    // objection replace the old judgment. G3 checks all active objections,
+    // the latest independent reviews, checks and merge evidence separately.
+    let renewed = tx
+        .query_one(
+            "WITH transfer AS (
+            SELECT seq FROM history WHERE action='assignment.issued'
+              AND subject->>'repo_id'=$1 AND subject->>'role'='guardrail'
+              AND subject->'replaced'->>0=$5
+              AND subject->'replaced'->>1=$6::bigint::text
+              AND (subject->>'sprint_id',subject->>'task_id')<>($2,$3)
+        ), reviews AS (
+            SELECT seq,stored_at,evidence_id,body->>'reviewer' AS reviewer,body->>'state' AS state
+              FROM evidence WHERE repo_id=$1 AND kind='review' AND sha=$4
+                AND body->>'pull_request'=$7::bigint::text AND body->>'reviewer'<>body->>'author'
+                AND body->>'state' IN ('approved','changes_requested','dismissed')
+        ), objection AS (
+            SELECT * FROM reviews WHERE state='changes_requested' ORDER BY seq DESC LIMIT 1
+        )
+        SELECT EXISTS (
+            SELECT FROM transfer t JOIN history h ON h.seq>t.seq
+            JOIN objection o ON h.action='evidence.ingested' AND h.at=o.stored_at
+              AND h.subject->>'kind'='review' AND h.subject->>'sha'=$4
+              AND coalesce(h.subject->>'repo_id',$1)=$1 AND h.subject->>'evidence_id'=o.evidence_id
+            WHERE EXISTS (SELECT FROM judgments j JOIN history v ON v.action='verdict.recorded'
+                AND v.at=j.judged_at AND v.subject->>'judgment_id'=j.judgment_id
+                AND v.subject->>'task_id'=j.task_id AND v.seq<t.seq
+                WHERE (j.repo_id,j.sprint_id,j.task_id)=($1,$2,$3) AND j.head_sha=$4
+                  AND j.policy_digest=$8 AND j.outcome='accepted')
+              AND NOT EXISTS (SELECT FROM assignment_heads ah JOIN assignments a
+                USING(repo_id,role,assignment_id,generation)
+                WHERE (ah.repo_id,a.sprint_id,a.task_id)=($1,$2,$3) AND ah.role='guardrail')
+              AND EXISTS (SELECT FROM reviews r WHERE r.state='approved' AND r.seq>o.seq
+                AND NOT EXISTS (SELECT FROM reviews x WHERE x.reviewer=r.reviewer AND x.seq>r.seq))
+        )",
+            &[&repo, &sprint, &task, &sha, &id, &generation, &pr, &policy],
+        )?
+        .get::<_, bool>(0);
+    Ok(!renewed)
 }
 
 // A branch may first be identified *after* approval. Earlier evidence
