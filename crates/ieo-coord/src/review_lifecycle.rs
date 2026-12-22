@@ -52,6 +52,9 @@ pub struct ReviewLifecycle {
     // Per-review fence. Unlike the permanent violation, this is cleared by
     // a fresh review, never by an assignment returning to the original SHA.
     head_departed: bool,
+    // A departure discovered before submission retires the assignee,
+    // but does not count as a change during review.
+    pre_submission_only: bool,
     expired: bool,
     invalidated_for: Option<String>,
 }
@@ -66,6 +69,7 @@ impl Default for ReviewLifecycle {
             corrections: 0,
             unauthorized_head_change: false,
             head_departed: false,
+            pre_submission_only: false,
             expired: false,
             invalidated_for: None,
         }
@@ -106,6 +110,7 @@ impl ReviewLifecycle {
     // another round. A pre-submit change only fences that generation.
     pub(crate) fn retire_preissued(&mut self) {
         self.head_departed = true;
+        self.pre_submission_only = true;
     }
 
     pub(crate) fn restore_prior_violation(&mut self) {
@@ -123,11 +128,12 @@ impl ReviewLifecycle {
                 | ReviewPhase::TimedOut
                 | ReviewPhase::Correction
         ) || self.candidate.as_deref() == head
-            || self.head_departed
+            || (self.head_departed && !self.pre_submission_only)
         {
             return false;
         }
         self.head_departed = true;
+        self.pre_submission_only = false;
         // A rejected candidate is no longer current once correction
         // starts on another SHA. That change was explicitly permitted.
         if !self.developer_push_allowed() {
@@ -168,7 +174,9 @@ impl ReviewLifecycle {
         // Retain the old candidate, its expiry and the review count until a
         // new review starts. G5 can also run between invalidation and reissue.
         self.invalidated_for = Some(head.to_owned());
-        self.unauthorized_head_change = true;
+        if !self.pre_submission_only || self.candidate.as_deref() != Some(head) {
+            self.unauthorized_head_change = true;
+        }
         self.phase = ReviewPhase::Blocked;
         Ok(())
     }
@@ -178,7 +186,7 @@ impl ReviewLifecycle {
         head: &str,
         generation: u64,
     ) -> Result<(), ReviewError> {
-        if self.phase != ReviewPhase::Blocked || !self.unauthorized_head_change {
+        if self.phase != ReviewPhase::Blocked || !self.invalidated() {
             return Err(ReviewError::WrongPhase);
         }
         if self.candidate.as_deref() == Some(head) && !self.head_departed {
@@ -316,6 +324,7 @@ impl ReviewLifecycle {
         }
         self.reviews += 1;
         self.head_departed = false;
+        self.pre_submission_only = false;
         self.invalidated_for = None;
         self.expired = false;
         self.candidate = Some(head.to_owned());

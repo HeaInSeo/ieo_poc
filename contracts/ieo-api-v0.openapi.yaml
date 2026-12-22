@@ -1524,8 +1524,12 @@ paths:
         start, even when the head has already returned. Include the
         interval from ordinary issuance to submission even when the ref
         is first identified after submission. An earlier departure in
-        that interval retires only that generation. Preserve violations
-        during each review even after rejection and resubmission.
+        that interval retires only that generation. After invalidation
+        a new generation may review the same confirmed SHA. A subsequent
+        change during review still disqualifies the PR. Preserve violations
+        during each review even after rejection, timeout, replacement
+        or resubmission. Historical submission uses all refs watched
+        while the reviewer was preissued, not just the final PR ref.
         An authorized correction retires the rejected candidate without
         marking a violation. An invalidation successor waiting for ref
         confirmation may proceed on a match after restart.
@@ -1534,7 +1538,11 @@ paths:
         A legacy conditional merge 409 retires the corresponding PR
         approval even if the ref subsequently returns. If legacy pushes
         cannot establish the latest head, hold judgment and merge until
-        a fresh ref observation. The import time does not imply a violation. A fresh pre-open generation on another
+        a fresh ref observation. The import time does not imply a violation.
+        On first binding, check the latest remote observation even if it
+        predates issuance. A pre-existing mismatch holds judgment and
+        prerequisite credit until confirmed, without counting as a change
+        during review. A fresh pre-open generation on another
         explicit ref does not inherit the former ref's push results.
         Before binding, preissued reviewers observe the latest explicit ref
         at issuance and those named subsequently. Omitting the ref does
@@ -1555,6 +1563,8 @@ paths:
         PR read. It cannot erase a departure seen in that read. Observing a SHA
         alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
+        The transfer ends the observation interval. It does not erase
+        departures or conditional merge conflicts preceding acceptance.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
         a fresh ID at generation zero is allowed after the prior review is approved and accepted
@@ -1565,6 +1575,7 @@ paths:
         the same event at arrival does not withdraw that credit.
         On upgrade also check the effective revisions of the reviewer
         owning the task when the original judgment was recorded.
+        Exclude an assignment already retired by that point.
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
@@ -1574,7 +1585,12 @@ paths:
         The terminal issuance, stop decision and revocation must identify the
         same owner. Restore missing terminal decision links and exact
         invalidated ownership on upgrade without changing old responses
-        or revoking a successor. The last actual session may precede unclaimed corrections
+        or revoking a successor. A blocked head_changed at the review
+        limit names a proposed assignment. Attribute the decision to the
+        last actual reviewer and distinguish reviewed and changed SHAs.
+        A restored violation is not a new round or a new owner and does
+        not supersede the terminal rejection for handoff.
+        The last actual session may precede unclaimed corrections
         and the sole replacement. Timeout and replacement must match the candidate.
         For every generation since that closing checkpoint through the final
         timeout or rejection, require an issuance, no takeover and no accepted, missing

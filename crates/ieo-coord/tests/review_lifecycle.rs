@@ -7914,7 +7914,8 @@ fn r22_shared(
     let (server, config) = fixture;
     let deferred = phase.starts_with("deferred");
     let preopen = deferred || matches!(phase, "preissued" | "other" | "omitted");
-    let lost = phase == "deferred-recovery";
+    let late = phase.starts_with("deferred-late");
+    let lost = phase.ends_with("-recovery");
     let mut plan = spec("repo-a", 5, 4);
     plan["tasks"][1]["prerequisites"] = json!([]);
     plan["digest"] = json!(ieo_spec::spec_digest(&plan));
@@ -7937,7 +7938,14 @@ fn r22_shared(
         .0,
         201
     );
-    r11_develop(e, 0, a);
+    if late {
+        assert_eq!(
+            assign(e, "development", "D1", 0, "01-01", a, json!(null)).0,
+            201
+        );
+    } else {
+        r11_develop(e, 0, a);
+    }
     if !deferred {
         assert_eq!(r19_guard(e, 0, a).0, 201);
     }
@@ -8067,7 +8075,7 @@ fn r22_shared(
         if phase == "other" {
             back["branch_ref"] = json!("refs/heads/other");
         }
-        if phase == "omitted" {
+        if phase == "omitted" || late {
             back.as_object_mut().unwrap().remove("branch_ref");
         }
         back["expected_current"] = json!({"assignment_id":"D2","generation":0});
@@ -8079,6 +8087,25 @@ fn r22_shared(
             let mut open = r10_event("open-x", "open", a, 0);
             open["assignment_id"] = json!("D3");
             assert_eq!(e.post("assigner", REVIEW, &open).0, 201);
+            if late {
+                assert_eq!(r19_guard(e, 0, a).0, 201);
+                assert_eq!(
+                    e.post("assigner", REVIEW, &r10_event("late", "submit", a, 0))
+                        .0,
+                    201
+                );
+                assert_eq!(r10_verdict(e, "pass", a, 0, false)["approved_head"], a);
+                r11_evidence(e, a, "all");
+                back["generation"] = json!(1);
+                back["branch_ref"] = json!("refs/heads/p07");
+                back["expected_current"] = json!({"assignment_id":"D3","generation":0});
+                assert_eq!(
+                    e.post("assigner", "/v0/coordinator/assignments", &back).0,
+                    201
+                );
+                r26::r27::verify_binding(e, a, if lost { "recovery" } else { "push" }, false);
+                return;
+            }
             let stale = r19_guard(e, 0, a);
             println!("P07 R24-3 recovered={lost} stale={}", stale.0);
             r19_mismatch(stale);

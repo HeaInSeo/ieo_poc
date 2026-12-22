@@ -1469,7 +1469,8 @@ pub(crate) fn check_assignment(
                       AND request->>'assignment_id'=$4 AND (request->>'generation')::bigint=$5
                       AND response->>'phase'='Blocked' AND review_has_stop(seq,response)
                       FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
-                        AND response->>'outcome'='recorded' ORDER BY seq DESC LIMIT 1),false)",
+                        AND response->>'outcome'='recorded' AND request->>'action'<>'prior_violation'
+                        ORDER BY seq DESC LIMIT 1),false)",
                         &[
                             &repo,
                             &other.0,
@@ -1606,7 +1607,8 @@ pub(crate) fn check_assignment(
              WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2
                AND a.task_id=$3 AND a.target_sha=$4)
          FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
-           AND response->>'outcome'<>'preserved_late' ORDER BY seq DESC LIMIT 1",
+           AND response->>'outcome'<>'preserved_late' AND request->>'action'<>'prior_violation'
+           ORDER BY seq DESC LIMIT 1",
         &[&repo, &sprint, &task, &head],
     )?;
     let (invalidated, current_dev, already_issued): (bool, bool, bool) =
@@ -1766,22 +1768,24 @@ pub(crate) fn blocks_judgment(
     if !current || state.approved_head() != Some(sha) {
         return Ok(true);
     }
-    // Old push receipts do not establish when a branch changed. Hold
-    // the approval until a fresh observation settles the imported ref.
-    if let Some(branch) = bound_branch(tx, repo, sprint, task)? {
-        return Ok(tx
-            .query_one(
-                "SELECT coalesce((SELECT h.subject->>'source'='legacy_push'
-                 AND (h.subject->>'head_sha') IS DISTINCT FROM $3
-                 AND NOT EXISTS (SELECT FROM evidence e WHERE e.repo_id=$1 AND e.kind='branch_head'
-                     AND e.body->>'ref'=$2 AND e.seq>(h.subject->>'prior_branch_seq')::bigint)
-             FROM history h WHERE h.action='review.remote_head' AND h.subject->>'repo_id'=$1
-                AND h.subject->>'branch_ref'=$2 ORDER BY h.seq DESC LIMIT 1),false)",
-                &[&repo, &branch, &sha],
-            )?
-            .get(0));
-    }
-    Ok(false)
+    Ok(!bound_head_matches(tx, repo, sprint, task, sha)?)
+}
+
+// A branch may first be identified *after* approval. Earlier evidence
+// can suspend that approval without proving a violation during review.
+pub(crate) fn bound_head_matches(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+    sha: &str,
+) -> Result<bool, crate::api::Resp> {
+    Ok(tx
+        .query_one(
+            "SELECT review_bound_head_matches($1,$2,$3,$4)",
+            &[&repo, &sprint, &task, &sha],
+        )?
+        .get(0))
 }
 
 pub(crate) fn check_delivery(

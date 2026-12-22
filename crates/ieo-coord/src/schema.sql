@@ -817,6 +817,104 @@ CREATE OR REPLACE FUNCTION review_departure(
     ORDER BY d.observed,d.seq,d.source LIMIT 1
 $$;
 
+-- The last transfer away from an accepted task ends its observation
+-- window. Use the issuance journal rather than the current heads alone:
+-- release cannot erase an observation made while the task still owned a slot.
+CREATE OR REPLACE FUNCTION review_handoff_cut(repo text, sprint text, task text, target text)
+RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STABLE AS $$
+    WITH verdict AS (
+        SELECT j.outcome,j.head_sha,j.judged_at,
+               (SELECT max(h.seq) FROM history h WHERE h.action='verdict.recorded'
+                  AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
+                  AND h.at=j.judged_at) AS verdict_seq
+        FROM judgments j
+        WHERE (j.repo_id,j.sprint_id,j.task_id)=(repo,sprint,task)
+        ORDER BY j.event_seq DESC LIMIT 1
+    ), issued AS (
+        SELECT seq,at,subject,subject->>'role' AS role FROM history
+        WHERE action='assignment.issued' AND subject->>'repo_id'=repo
+          AND subject->>'role' IN ('development','guardrail')
+    ), owned AS (
+        SELECT role,max(seq) AS last_seq FROM issued
+        WHERE subject->>'sprint_id'=sprint AND subject->>'task_id'=task GROUP BY role
+    ), transfers AS (
+        SELECT DISTINCT ON (i.role) i.* FROM owned o JOIN issued i USING(role)
+        WHERE i.seq>o.last_seq ORDER BY i.role,i.seq
+    )
+    SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM transfers t CROSS JOIN verdict v
+    WHERE v.outcome='accepted' AND v.head_sha=target AND coalesce(t.seq>v.verdict_seq,t.at>=v.judged_at)
+      AND NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
+          USING(repo_id,role,assignment_id,generation)
+          WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task))
+    ORDER BY t.seq DESC LIMIT 1
+$$;
+
+-- A pre-existing mismatch is a hold, not evidence of a change during
+-- review. Apply the same comparison to G1, G3 and publication. A newer
+-- ref observation supersedes a push only beyond its evidence cursor.
+CREATE OR REPLACE FUNCTION review_bound_head_matches(repo text, sprint text, task text, target text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+    WITH pin AS (
+        SELECT subject->>'branch_ref' AS ref FROM history WHERE action='review.branch_bound'
+          AND subject->>'repo_id'=repo AND subject->>'sprint_id'=sprint AND subject->>'task_id'=task
+        ORDER BY seq LIMIT 1
+    )
+    SELECT coalesce((SELECT CASE
+        WHEN remote.seq IS NOT NULL AND coalesce(e.seq,0)<=coalesce((remote.subject->>'prior_branch_seq')::bigint,0)
+            THEN (remote.subject->>'head_sha') IS NOT DISTINCT FROM target
+        ELSE e.seq IS NULL OR e.sha=target END
+    FROM pin LEFT JOIN LATERAL review_handoff_cut(repo,sprint,task,target) cutoff ON true
+    LEFT JOIN LATERAL (
+        SELECT h.seq,h.subject FROM history h WHERE h.action='review.remote_head'
+          AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=pin.ref
+          AND (cutoff.h_cut IS NULL OR h.seq<=cutoff.h_cut)
+        ORDER BY h.seq DESC LIMIT 1
+    ) remote ON true
+    LEFT JOIN LATERAL (
+        SELECT seq,sha FROM evidence WHERE repo_id=repo AND kind='branch_head' AND body->>'ref'=pin.ref
+          AND coalesce(seq<=cutoff.e_cut,stored_at<=cutoff.until_time,true)
+        ORDER BY seq DESC LIMIT 1
+    ) e ON true),true)
+$$;
+
+-- A direct submission can pin S after a reviewer was issued on R.
+-- Include R and every explicit pre-PR ref after it, but only until
+-- submission. Once the PR has a binding, only the bound ref applies.
+CREATE OR REPLACE FUNCTION review_preissue_changes(
+    repo text,sprint text,task text,pinned text,target text,
+    issued_seq bigint,issued_cut bigint,issued_time timestamptz,
+    submit_seq bigint,submit_cut bigint,submit_time timestamptz
+) RETURNS TABLE(sha text,source text) LANGUAGE sql STABLE AS $$
+    WITH refs AS (
+        SELECT h.seq,a.assignment_id,a.generation,a.request->>'branch_ref' AS ref FROM assignments a JOIN history h
+          ON h.action='assignment.issued' AND h.subject->>'repo_id'=a.repo_id
+          AND h.subject->>'role'=a.role AND h.subject->>'assignment_id'=a.assignment_id
+          AND h.subject->>'generation'=a.generation::text
+        WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+          AND a.role='development' AND a.request->>'branch_ref' IS NOT NULL
+          AND coalesce(h.seq<=submit_seq,a.issued_at<=submit_time)
+    ), watched AS (
+        SELECT pinned AS ref
+        UNION
+        SELECT r.ref FROM refs r
+        WHERE r.seq>=coalesce((SELECT max(seq) FROM refs WHERE seq<issued_seq),0)
+          AND NOT EXISTS (SELECT FROM review_transitions p
+            WHERE (p.repo_id,p.sprint_id,p.task_id)=(repo,sprint,task)
+              AND p.request->>'action' IN ('open','submit') AND p.response->>'outcome'='recorded'
+              AND coalesce(p.history_cut<issued_seq,p.recorded_at<issued_time)
+              AND EXISTS (SELECT FROM history b JOIN refs f
+                ON f.assignment_id=b.subject->>'assignment_id' AND f.generation::text=b.subject->>'generation'
+                WHERE b.action='review.branch_bound' AND b.subject->>'repo_id'=repo
+                  AND b.subject->>'sprint_id'=sprint AND b.subject->>'task_id'=task
+                  AND f.seq<issued_seq))
+    )
+    SELECT d.sha,d.source FROM watched w CROSS JOIN LATERAL
+      review_changes(repo,sprint,task,w.ref,target,issued_seq,issued_cut,issued_time) d
+    WHERE coalesce(d.seq<=CASE WHEN d.is_evidence THEN submit_cut ELSE submit_seq END,
+                   d.observed<=submit_time)
+    ORDER BY d.observed,d.seq,d.source LIMIT 1
+$$;
+
 CREATE OR REPLACE FUNCTION restore_review_observations(repo text, sprint text, task text)
 RETURNS void LANGUAGE sql AS $$
     -- A reviewer issued before the first submit owns no round yet.
@@ -888,9 +986,12 @@ RETURNS void LANGUAGE sql AS $$
            AND h.subject->>'repo_id'=repo AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task
         ORDER BY h.seq LIMIT 1
     ) pin ON true
+    LEFT JOIN LATERAL review_handoff_cut(repo,sprint,task,s.request->>'head_sha') cutoff ON true
     CROSS JOIN LATERAL (
-        SELECT false AS pre_submission, sha,source FROM review_departure(repo,sprint,task,
-            pin.subject->>'branch_ref',s.request->>'head_sha',s.history_cut,s.evidence_cut,s.recorded_at)
+        SELECT false AS pre_submission, c.sha,c.source FROM review_changes(repo,sprint,task,
+            pin.subject->>'branch_ref',s.request->>'head_sha',s.history_cut,s.evidence_cut,s.recorded_at) c
+        WHERE coalesce(c.seq<=CASE WHEN c.is_evidence THEN cutoff.e_cut ELSE cutoff.h_cut END,
+                       c.observed<=cutoff.until_time,true)
         UNION ALL
         SELECT false,NULL,'legacy_merge_conflict:' || m.request_id FROM legacy_merge_conflicts m
         WHERE (m.repo_id,m.sprint_id,m.task_id)=(repo,sprint,task)
@@ -900,8 +1001,8 @@ RETURNS void LANGUAGE sql AS $$
         SELECT true,p.sha,p.source FROM assignments a JOIN history h
           ON h.action='assignment.issued' AND h.subject->>'repo_id'=repo AND h.subject->>'role'='guardrail'
           AND h.subject->>'assignment_id'=a.assignment_id AND h.subject->>'generation'=a.generation::text
-        CROSS JOIN LATERAL review_departure(repo,sprint,task,pin.subject->>'branch_ref',a.target_sha,
-            h.seq,(h.subject->>'evidence_cut')::bigint,a.issued_at) p
+        CROSS JOIN LATERAL review_preissue_changes(repo,sprint,task,pin.subject->>'branch_ref',a.target_sha,
+            h.seq,(h.subject->>'evidence_cut')::bigint,a.issued_at,s.history_cut,s.evidence_cut,s.recorded_at) p
         WHERE s.request->>'action'='submit' AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
           AND a.assignment_id=s.request->>'assignment_id' AND a.generation::text=s.request->>'generation'
         ORDER BY pre_submission,source LIMIT 1
@@ -909,17 +1010,11 @@ RETURNS void LANGUAGE sql AS $$
     WHERE l.response->>'phase' IN ('Pending','Approved','TimedOut','Correction')
       AND NOT EXISTS (SELECT FROM review_transitions t
           WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
-            AND t.seq>s.seq AND t.request->>'action'='development_changed')
-      AND NOT (l.response->>'phase'='Approved'
-          AND NOT EXISTS (SELECT FROM assignment_heads h JOIN assignments a
-              USING(repo_id,role,assignment_id,generation)
-              WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task))
-          AND coalesce((SELECT outcome='accepted' AND head_sha=s.request->>'head_sha'
-              FROM judgments j WHERE (j.repo_id,j.sprint_id,j.task_id)=(repo,sprint,task)
-              ORDER BY event_seq DESC LIMIT 1),false));
+            AND t.seq>s.seq AND t.request->>'action'='development_changed'
+            AND (d.pre_submission OR t.request->'pre_submission' IS DISTINCT FROM 'true'::jsonb));
 
     -- A later submission clears the previous round's departure, not
-    -- a PR violation. Inspect every review interval up to its rejection.
+    -- a PR violation. Inspect each prior interval through rejection or replacement.
     -- Record a newly discovered violation after the immutable receipts,
     -- without retiring the current corrected candidate.
     WITH latest AS (
@@ -938,7 +1033,7 @@ RETURNS void LANGUAGE sql AS $$
         WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task) AND t.seq>s.seq
           AND t.request->>'action' IN ('reject','invalidate','replace','head_changed','reassign','submit')
           AND t.response->>'outcome'='recorded' ORDER BY t.seq LIMIT 1
-    ) stop ON stop.request->>'action'='reject'
+    ) stop ON stop.request->>'action' IN ('reject','replace')
     LEFT JOIN LATERAL (
         SELECT h.subject->>'branch_ref' AS ref FROM history h WHERE h.action='review.branch_bound'
           AND h.subject->>'repo_id'=repo AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task

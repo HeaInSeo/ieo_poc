@@ -3354,9 +3354,8 @@ pub(crate) fn issue_assignment(
     let mut issuance = json!({"assignment_id": aid, "generation": generation, "repo_id": repo, "role": role,
                     "sprint_id": sprint_id, "task_id": task_id, "target_sha": sha,
                     "replaced": book.current});
-    if role == "guardrail" {
-        // Use the journal cut under both role locks, not the transaction
-        // start time, when the reviewer's branch is learned later.
+    if matches!(role.as_str(), "guardrail" | "development") {
+        // Pin the evidence cursor for a late branch binding or a handoff.
         issuance["evidence_cut"] =
             json!(tx.query_one(
             "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='branch_head'",
@@ -3606,7 +3605,7 @@ pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Res
          FROM assignments a JOIN sprint_revisions s ON (s.sprint_id,s.revision)=(a.sprint_id,a.sprint_revision)
          WHERE a.assignment_id=$1 AND a.generation=$2 AND a.repo_id=$3 AND a.role='guardrail'
             AND a.sprint_id=$4 AND a.task_id=$5 AND (a.target_sha=$6 OR $7)",
-        &[&assignment, &i64_of(generation), &repo, &sprint, &task, &head, &(request["action"]=="invalidate")],
+        &[&assignment, &i64_of(generation), &repo, &sprint, &task, &head, &matches!(request["action"].as_str(),Some("invalidate" | "head_changed"))],
     )?;
     let reviewed: &str = row.get(3);
     let mut r = base_report(&row.get(0), sprint, row.get(1), task, repo, &now(tx)?);
@@ -4147,6 +4146,9 @@ fn acceptance_still_supported(
     if development_head(tx, repo, sprint, task)?.is_none_or(|dev| dev.get::<_, &str>(0) != head) {
         return Ok(false);
     }
+    if !crate::review_store::bound_head_matches(tx, repo, sprint, task, head)? {
+        return Ok(false);
+    }
     let used = |key: String| {
         inputs
             .as_array()
@@ -4163,7 +4165,7 @@ fn acceptance_still_supported(
               AND h.at=j.judged_at
             WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3 AND j.event_seq=$5
         ), owner AS (
-            SELECT subject FROM history WHERE action='assignment.issued'
+            SELECT subject,seq FROM history WHERE action='assignment.issued'
               AND subject->>'repo_id'=$1 AND subject->>'role'='guardrail'
               AND seq<(SELECT seq FROM verdict) ORDER BY seq DESC LIMIT 1
         ), claims AS (
@@ -4173,6 +4175,12 @@ fn acceptance_still_supported(
               AND e.scope_role='guardrail' AND e.disposition='current'
               AND e.assignment_id=o.subject->>'assignment_id'
               AND e.generation::text=o.subject->>'generation'
+              AND NOT EXISTS (SELECT FROM history retired
+                  WHERE retired.action='review.guardrail_retired'
+                    AND retired.seq>o.seq AND retired.seq<(SELECT seq FROM verdict)
+                    AND retired.subject->>'repo_id'=$1
+                    AND retired.subject->>'assignment_id'=e.assignment_id
+                    AND retired.subject->>'generation'=e.generation::text)
             ORDER BY event_id,event_revision DESC
         )
         SELECT report->'body'->>'verdict' FROM claims WHERE report_type='guardrail_review'
@@ -6420,15 +6428,33 @@ pub fn migrate(
     // owner but did not attach a decision. Use the normal decision and
     // outbox writer once. Never change the immutable original response.
     let stops = tx.query(
-        "SELECT t.seq,t.request,e.event_id FROM review_transitions t
+        "SELECT t.seq,owned.request,e.event_id FROM review_transitions t
+         -- A legacy head_changed at the limit names the proposed
+         -- successor. Notify the last actual reviewer, retaining the
+         -- original event ID and changed head in the evidence.
+         JOIN LATERAL (
+             SELECT r.request FROM review_transitions r
+             WHERE (r.repo_id,r.sprint_id,r.task_id)=(t.repo_id,t.sprint_id,t.task_id)
+               AND r.seq<t.seq AND r.response->>'outcome'='recorded'
+               AND r.request->>'action' IN ('submit','head_changed','replace','reassign')
+             ORDER BY r.seq DESC LIMIT 1
+         ) started ON true
+         CROSS JOIN LATERAL (
+             SELECT CASE WHEN t.request->>'action'='head_changed' THEN
+                t.request || jsonb_build_object('assignment_id',started.request->'assignment_id',
+                                               'generation',started.request->'generation')
+                ELSE t.request END AS request
+         ) owned
          JOIN assignments a ON a.repo_id=t.repo_id AND a.role='guardrail'
            AND a.sprint_id=t.sprint_id AND a.task_id=t.task_id
-           AND a.assignment_id=t.request->>'assignment_id' AND a.generation::text=t.request->>'generation'
+           AND a.assignment_id=owned.request->>'assignment_id' AND a.generation::text=owned.request->>'generation'
          LEFT JOIN events e ON e.scope_repo=t.repo_id AND e.scope_role='coordinator'
            AND e.sprint_id=t.sprint_id AND e.task_id=t.task_id AND e.assignment_id=a.assignment_id
            AND e.generation=a.generation AND e.report->'evidence' ? ('review-transition:'||t.event_id)
-         WHERE t.history_cut IS NULL AND t.response->>'outcome'='recorded'
-           AND t.response->>'phase'='Blocked' AND t.request->>'action' IN ('timeout','reject','invalidate')
+         WHERE t.history_cut IS NULL AND t.response->>'phase'='Blocked'
+           AND ((t.response->>'outcome'='recorded' AND t.request->>'action' IN ('timeout','reject','invalidate'))
+             OR (t.response->>'outcome'='blocked' AND t.request->>'action'='head_changed'
+                 AND a.target_sha=started.request->>'head_sha'))
            AND (SELECT prior.response->>'phase' FROM review_transitions prior
                 WHERE (prior.repo_id,prior.sprint_id,prior.task_id)=(t.repo_id,t.sprint_id,t.task_id)
                   AND prior.seq<t.seq AND prior.response->>'outcome'<>'preserved_late'

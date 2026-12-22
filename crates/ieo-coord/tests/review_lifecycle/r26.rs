@@ -53,6 +53,18 @@ fn remote(
     sha: &str,
     put: u16,
 ) -> (u16, usize) {
+    remote_on(e, api, key, n, sha, put, "p07")
+}
+
+fn remote_on(
+    e: &Env,
+    api: &tiny_http::Server,
+    key: &str,
+    n: u64,
+    sha: &str,
+    put: u16,
+    branch: &str,
+) -> (u16, usize) {
     let before = count(e, "SELECT count(*) FROM github_write_intents");
     let (result, calls) = std::thread::scope(|s| {
         let job = s.spawn(|| merge(e, key, n, sha));
@@ -67,7 +79,7 @@ fn remote(
             let (code, body) = match r.method() {
                 tiny_http::Method::Get if calls == 0 && r.url().ends_with("/pulls/7") => (
                     200,
-                    json!({"state":"open","number":7,"head":{"sha":sha,"ref":"p07","repo":{"full_name":"example/fixture"}},
+                    json!({"state":"open","number":7,"head":{"sha":sha,"ref":branch,"repo":{"full_name":"example/fixture"}},
                         "base":{"ref":"main","repo":{"full_name":"example/fixture"}}}),
                 ),
                 tiny_http::Method::Put if calls == 1 && r.url().ends_with("/pulls/7/merge") => {
@@ -640,3 +652,6 @@ fn p07_r26_9_preserve_invalidation_and_restore_successor() {
     assert_eq!(new.0, 201, "{new:?}");
     assert_eq!(new.1["unauthorized_head_change"], true);
 }
+
+#[path = "r27.rs"]
+pub(super) mod r27;
