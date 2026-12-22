@@ -1,0 +1,77 @@
+running 8 tests
+test p07_r24_1_late_binding_is_effective_in_the_assignment_transaction ... P07 R24-1 mode=return restart=false departures=0 current=true
+
+thread 'p07_r24_1_late_binding_is_effective_in_the_assignment_transaction' (4016063) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8394:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r24_2_restore_departure_from_issuances_alone ... P07 R24 seed=ASSIGNED main=true
+P07 R24-2 mode=ASSIGNED restart=false departures=0 current=true
+
+thread 'p07_r24_2_restore_departure_from_issuances_alone' (4016159) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8394:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+FAILED
+test p07_r24_3_shared_push_precedes_first_reviewer ... P07 R22-4 phase=deferred push=200 GET=1 intents=1 changed=true
+P07 R24-3 recovered=false stale=201
+
+thread 'p07_r24_3_shared_push_precedes_first_reviewer' (4016227) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6634:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("90989c5306df9b2f156143d8138bdf9e8c263871"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+test p07_r24_4_terminal_timeout_without_any_checkpoint_checks_deliveries ... P07 R24-4 result=accepted restart=false stop=201 next=201 assignments=1
+
+thread 'p07_r24_4_terminal_timeout_without_any_checkpoint_checks_deliveries' (4016325) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8668:13:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G2"), "attempts_issued": Number(1), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+  left: 201
+ right: 409
+FAILED
+test p07_r24_5_upgrade_checks_preissued_generation_before_submission ... P07 R24 seed=PREISSUED main=true
+P07 R24-5 mode=PREISSUED retired=0 current=true submit=201
+
+thread 'p07_r24_5_upgrade_checks_preissued_generation_before_submission' (4016393) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8554:9:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+FAILED
+test p07_r24_6_honor_legacy_push_and_wait_if_unordered ... P07 R24 seed=PUSH main=true
+P07 R24-6 mode=PUSH stale=201
+
+thread 'p07_r24_6_honor_legacy_push_and_wait_if_unordered' (4016484) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6634:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("840f2895708eec6c4fd157c6922ae07c83c41e06"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+test p07_r24_7_new_preopen_scope_does_not_inherit_old_ref ... P07 R22-4 phase=other push=200 GET=1 intents=1 changed=true
+P07 R24-7 scope=other submit=409
+
+thread 'p07_r24_7_new_preopen_scope_does_not_inherit_old_ref' (4016517) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8120:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("REVIEW_HEAD_MISMATCH"), "correction": String("confirm the candidate on the bound branch before starting a new review"), "field": String("target_sha"), "message": String("the candidate does not match the bound branch"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r24_8_only_an_effective_revision_withdraws_acceptance ... P07 R24-8 late=true hold=false restart=false next=409
+
+thread 'p07_r24_8_only_an_effective_revision_withdraws_acceptance' (4016649) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8718:21:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    p07_r24_1_late_binding_is_effective_in_the_assignment_transaction
+    p07_r24_2_restore_departure_from_issuances_alone
+    p07_r24_3_shared_push_precedes_first_reviewer
+    p07_r24_4_terminal_timeout_without_any_checkpoint_checks_deliveries
+    p07_r24_5_upgrade_checks_preissued_generation_before_submission
+    p07_r24_6_honor_legacy_push_and_wait_if_unordered
+    p07_r24_7_new_preopen_scope_does_not_inherit_old_ref
+    p07_r24_8_only_an_effective_revision_withdraws_acceptance
+
+test result: FAILED. 0 passed; 8 failed; 0 ignored; 0 measured; 91 filtered out; finished in 14.84s
