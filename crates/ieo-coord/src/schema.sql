@@ -839,17 +839,17 @@ $$;
 
 -- End at the first handoff that left neither role on the accepted
 -- task. A return and a second transfer must not extend this interval.
--- Each slot's previous issuance is determined by append order.
+-- Evaluate the judgment in force at each transfer. A later judgment
+-- changes eligibility, never the end of an already completed handoff.
 CREATE OR REPLACE FUNCTION review_handoff_cut(repo text, sprint text, task text, target text)
 RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STABLE AS $$
     WITH verdict AS (
-        SELECT j.outcome,j.head_sha,j.judged_at,
+        SELECT j.outcome,j.head_sha,j.judged_at,j.event_seq,
                (SELECT max(h.seq) FROM history h WHERE h.action='verdict.recorded'
                   AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
                   AND h.at=j.judged_at) AS verdict_seq
         FROM judgments j
         WHERE (j.repo_id,j.sprint_id,j.task_id)=(repo,sprint,task)
-        ORDER BY j.event_seq DESC LIMIT 1
     ), issued AS (
         SELECT seq,at,subject,subject->>'role' AS role,
                (subject->>'sprint_id',subject->>'task_id')=(sprint,task) AS here
@@ -858,8 +858,13 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
     ), moves AS (
         SELECT *,lag(here) OVER (PARTITION BY role ORDER BY seq) AS was_here FROM issued
     )
-    SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM moves t CROSS JOIN verdict v
-    WHERE v.outcome='accepted' AND v.head_sha=target AND coalesce(t.seq>v.verdict_seq,t.at>=v.judged_at)
+    SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM moves t
+    CROSS JOIN LATERAL (
+        SELECT outcome,head_sha FROM verdict
+        WHERE coalesce(t.seq>verdict_seq,t.at>=judged_at)
+        ORDER BY event_seq DESC LIMIT 1
+    ) v
+    WHERE v.outcome='accepted' AND v.head_sha=target
       AND t.was_here AND NOT t.here
       AND NOT coalesce((SELECT other.here FROM issued other
               WHERE other.role<>t.role AND other.seq<t.seq ORDER BY other.seq DESC LIMIT 1),false)
@@ -889,7 +894,8 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
     ) remote ON true
     LEFT JOIN LATERAL (
         SELECT seq,sha FROM evidence WHERE repo_id=repo AND kind='branch_head' AND body->>'ref'=pin.ref
-          AND coalesce(seq<=cutoff.e_cut,stored_at<=cutoff.until_time,true)
+          AND coalesce(seq<=cutoff.e_cut,review_observation_seq(repo,seq,true)<=cutoff.h_cut,
+                       stored_at<=cutoff.until_time,true)
         ORDER BY seq DESC LIMIT 1
     ) e ON true),true)
 $$;
@@ -912,18 +918,25 @@ LANGUAGE sql STABLE AS $$
         WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
           AND a.role='development' AND a.request->>'branch_ref' IS NOT NULL
     ), binding AS (
-        -- Backfills are written at migration, not at original binding.
-        -- For those rows use the later of PR identification and the
-        -- first explicit development ref. New bindings pin both cursors.
-        SELECT CASE WHEN b.actor<>'coordinator-migration' THEN b.seq END AS h_cut,
+        -- A backfill was appended at migration. If the PR was already
+        -- open when its first explicit ref was issued, that issuance
+        -- closes the old refs. Its transaction may have waited on a lock.
+        -- An earlier issuance cannot shorten the interval up to PR open.
+        SELECT CASE WHEN b.actor<>'coordinator-migration' THEN b.seq
+                    WHEN f.issued_at>p.recorded_at OR (p.request->>'action'='open'
+                         AND (p.request->>'assignment_id',p.request->>'generation')
+                            <>(f.assignment_id,f.generation::text)) THEN f.seq END AS h_cut,
                (b.subject->>'evidence_cut')::bigint AS e_cut,
-               CASE WHEN b.actor='coordinator-migration' THEN greatest(f.issued_at,
-                   (SELECT p.recorded_at FROM review_transitions p
-                    WHERE (p.repo_id,p.sprint_id,p.task_id)=(repo,sprint,task)
-                      AND p.request->>'action' IN ('open','submit') AND p.response->>'outcome'='recorded'
-                    ORDER BY p.seq LIMIT 1)) ELSE b.at END AS bound_at
+               CASE WHEN b.actor='coordinator-migration' THEN greatest(f.issued_at,p.recorded_at)
+                    ELSE b.at END AS bound_at
         FROM history b JOIN refs f ON f.assignment_id=b.subject->>'assignment_id'
            AND f.generation::text=b.subject->>'generation'
+        LEFT JOIN LATERAL (
+            SELECT request,recorded_at FROM review_transitions
+            WHERE (repo_id,sprint_id,task_id)=(repo,sprint,task)
+              AND request->>'action' IN ('open','submit') AND response->>'outcome'='recorded'
+            ORDER BY seq LIMIT 1
+        ) p ON b.actor='coordinator-migration'
         WHERE b.action='review.branch_bound' AND b.subject->>'repo_id'=repo
            AND b.subject->>'sprint_id'=sprint AND b.subject->>'task_id'=task
         ORDER BY b.seq LIMIT 1

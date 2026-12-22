@@ -608,3 +608,6 @@ fn fixture_reassign(e: &Env) {
         &[],
     );
 }
+
+#[path = "r32.rs"]
+mod r32;

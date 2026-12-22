@@ -1547,7 +1547,9 @@ paths:
         Replay preissued generations even after handoff or without submission.
         Watch the earlier explicit refs through the interval between submission
         and the first PR branch binding. From that binding onward follow the
-        bound branch. This also applies when restoring submitted reviews.
+        bound branch. On upgrade, if a later issuance first identified
+        that branch, use its original journal sequence for linked observations.
+        The issuance may have started before waiting for a lock.
         An authorized correction retires the rejected candidate without
         marking a violation. On upgrade this includes a direct submission
         followed by rejection and one unambiguous confirmed correction push,
@@ -1586,8 +1588,10 @@ paths:
         alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
         The first completed transfer of both roles ends the observation
-        interval even if the developer returns to the task. Apply this
-        boundary to live reads and on upgrade. It does not erase
+        interval even if the developer returns or the same SHA is
+        judged again. Determine acceptance at that transfer. Use the
+        same evidence or journal boundary for live reads, restoration
+        and prerequisite checks. The transfer does not erase
         departures or conditional merge conflicts preceding acceptance.
         A prior role checkpoint requires
         the same assignment ID for a correction or replacement on that task. For another task,
@@ -1624,6 +1628,9 @@ paths:
         last actual reviewer and distinguish reviewed and changed SHAs.
         For an independent handoff verify the closed session of that reviewer
         and the absence of a possible takeover through the proposed generation.
+        A legacy invalidate can instead name the actual fourth reviewer
+        after an unused proposal was issued. Verify both identities and
+        preserve the original decision and the successor pointer.
         A matching closing checkpoint can follow the blocked proposal. Verify
         the actual reviewer's accepted takeover even if its pointer moved.
         A restored violation is not a new round or a new owner and does
@@ -1638,8 +1645,10 @@ paths:
         For a legacy replacement starting a fresh ID, verify the immediately
         preceding owner's timeout and check both unclaimed intervals.
         For every generation since that closing checkpoint through the final
-        timeout or rejection, require an issuance, no takeover and no accepted, missing
-        or unresolved delivery result. Without any checkpoint, check the
+        timeout, invalidation, rejection or acceptance, require an issuance,
+        no takeover and no accepted, missing or unresolved delivery result.
+        Acceptance still requires current approval and a supported judgment.
+        Without any checkpoint, check the
         full issuance history from generation zero of each prior identity on
         handoff, including a separate actual reviewer and proposed ID, even
         after revocation removed the owner. For a checkpoint from another task,

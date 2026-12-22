@@ -1514,9 +1514,10 @@ fn stopped_after_revocation(
         .get(0))
 }
 
-// A legacy head_changed can leave a never-started fifth generation
-// holding the CAS pointer. Its immutable stop link identifies the fourth
-// reviewer. Check the unused proposal separately from that actual session.
+// At the old cap, head_changed named the proposal and invalidate
+// named the active reviewer. Both can leave an unused CAS successor.
+// Match the restored decision to the actual session and check the
+// proposal independently. Neither receipt starts another review.
 fn stopped_before_proposal(
     tx: &mut Transaction,
     repo: &str,
@@ -1535,9 +1536,22 @@ fn stopped_before_proposal(
            AND e.generation::text=link.subject->>'generation'
            AND e.report->'evidence' ? ('review-transition:'||t.event_id)
          WHERE (t.repo_id,t.sprint_id,t.task_id)=($1,$2,$3) AND t.history_cut IS NULL
-           AND t.request->>'action'='head_changed' AND t.response->>'outcome'='blocked'
-           AND t.response->>'phase'='Blocked' AND t.request->>'assignment_id'=$4
-           AND (t.request->>'generation')::bigint=$5
+           AND t.response->>'phase'='Blocked'
+           AND ((t.request->>'action'='head_changed' AND t.response->>'outcome'='blocked'
+                 AND t.request->>'assignment_id'=$4 AND (t.request->>'generation')::bigint=$5)
+             OR (t.request->>'action'='invalidate' AND t.response->>'outcome'='recorded'
+                 AND t.request->>'assignment_id'=e.assignment_id
+                 AND (t.request->>'generation')::bigint=e.generation
+                 AND EXISTS (
+                    SELECT FROM history actual JOIN history proposal ON proposal.seq>actual.seq
+                    WHERE actual.action='assignment.issued' AND proposal.action='assignment.issued'
+                      AND actual.subject->>'repo_id'=$1 AND actual.subject->>'role'='guardrail'
+                      AND actual.subject->>'assignment_id'=e.assignment_id
+                      AND actual.subject->>'generation'=e.generation::text
+                      AND proposal.subject->>'repo_id'=$1 AND proposal.subject->>'role'='guardrail'
+                      AND proposal.subject->>'sprint_id'=$2 AND proposal.subject->>'task_id'=$3
+                      AND proposal.subject->>'assignment_id'=$4
+                      AND proposal.subject->>'generation'=$5::bigint::text)))
            AND NOT EXISTS (SELECT FROM review_transitions later
                WHERE (later.repo_id,later.sprint_id,later.task_id)=($1,$2,$3) AND later.seq>t.seq
                  AND later.response->>'outcome'='recorded'
@@ -1599,7 +1613,6 @@ pub(crate) fn check_assignment(
         check_observed_candidate(tx, repo, sprint, task, head)?;
     }
     let mut completed_owner = false;
-    let mut final_rejection = false;
     let mut proposed_stop = None;
     if let Some(owner) = &owner {
         let other = (owner.get::<_, &str>(0), owner.get::<_, &str>(1));
@@ -1633,7 +1646,6 @@ pub(crate) fn check_assignment(
                         ],
                     )?
                     .get(0);
-                final_rejection = completed_owner;
             } else if prior.phase() == ReviewPhase::Blocked
                 && prior.exhausted_review_limit().is_some()
                 && prior.invalidated()
@@ -1704,15 +1716,15 @@ pub(crate) fn check_assignment(
                 Some(h) => {
                     let (id,n)=proposed_stop.as_ref().map(|(id,n)|(id.as_str(),*n))
                         .unwrap_or_else(||(h.get::<_,&str>(2),h.get::<_,i64>(3)));
-                    // Rejection retains the CAS pointer. If the last
-                    // reviewer never took over, require the same complete
-                    // unclaimed interval as after terminal revocation.
+                    // A completed review can have one or more issued
+                    // corrections after the last actual takeover. Check
+                    // the entire tail even when the final verdict passed.
                     // A legacy proposal supersedes the pointer, not the
                     // actual session. Its closing checkpoint can arrive
                     // afterwards. The accepted takeover is checked below.
                     completed_owner && (((cp["current_assignment"]==true || proposed_stop.is_some())
                         && cp["assignment_id"]==id && cp["generation"]==n)
-                        || ((final_rejection || proposed_stop.is_some()) && unclaimed_tail(tx,repo,id,n,&cp)?))
+                        || unclaimed_tail(tx,repo,id,n,&cp)?)
                 },
                 None => stopped_after_revocation(tx,repo,sprint,task,&cp)?,
             })
