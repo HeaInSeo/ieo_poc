@@ -173,21 +173,28 @@ pub(crate) fn observe_development(
     }
     // Load after binding: replay may just have appended a departure.
     let review = load(tx, repo, sprint, task)?;
-    // In development or correction a reviewer may already be assigned
-    // for the next submission. A different SHA (even an assignment
-    // without a remote ref observation) retires that exact generation.
-    // The pointer remains for CAS, never for dispatch. The submitted
-    // candidate has its own departure fence below.
-    if review
+    // An invalidated review may already have an unsubmitted successor.
+    // Keep its generation separate from the prior review's departure.
+    // A ref-only recheck can recover until this successor has reported.
+    let waiting = review.as_ref().is_some_and(ReviewLifecycle::invalidated);
+    let ordinary = review
         .as_ref()
-        .is_none_or(ReviewLifecycle::developer_push_allowed)
+        .is_none_or(ReviewLifecycle::developer_push_allowed);
+    if (ordinary || waiting)
         && let Some(guard) = tx.query_opt(
             "SELECT a.assignment_id,a.generation,a.target_sha
              FROM assignment_heads h JOIN assignments a USING(repo_id,role,assignment_id,generation)
              WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2 AND a.task_id=$3
                AND a.target_sha IS DISTINCT FROM $4
-               AND NOT review_guard_retired(h.repo_id,h.assignment_id,h.generation)",
-            &[&repo, &sprint, &task, &head],
+               AND NOT review_guard_retired(h.repo_id,h.assignment_id,h.generation)
+               AND ($5 OR review_first_vote(h.repo_id,h.assignment_id,h.generation) IS NOT NULL)",
+            &[
+                &repo,
+                &sprint,
+                &task,
+                &head,
+                &(ordinary || source == "assignment"),
+            ],
         )?
     {
         // Preserve the exact generation, without spending a review or
@@ -1575,7 +1582,15 @@ fn stopped_before_proposal(
            AND NOT EXISTS (SELECT FROM review_transitions later
                WHERE (later.repo_id,later.sprint_id,later.task_id)=($1,$2,$3) AND later.seq>t.seq
                  AND later.response->>'outcome'='recorded'
-                 AND later.request->>'action'<>'prior_violation')
+                 AND later.request->>'action'<>'prior_violation'
+                 -- Further invalidations can change the prospective
+                 -- SHA without starting a review or changing the stop.
+                 AND (later.request->>'action'='invalidate'
+                      AND later.response->>'phase'='Blocked'
+                      AND later.request->'pull_request'=t.request->'pull_request'
+                      AND later.request->>'assignment_id'=e.assignment_id
+                      AND later.request->>'generation'=e.generation::text
+                      AND NOT review_has_stop(later.seq,later.response)) IS NOT TRUE)
          ORDER BY t.seq DESC LIMIT 1",
         &[&repo, &sprint, &task, &id, &generation],
     )?
@@ -1814,7 +1829,8 @@ pub(crate) fn check_assignment(
           EXISTS (SELECT 1 FROM assignment_heads h JOIN assignments a
              USING(assignment_id,generation)
              WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2
-               AND a.task_id=$3 AND a.target_sha=$4)
+               AND a.task_id=$3 AND a.target_sha=$4
+               AND NOT review_guard_retired(h.repo_id,h.assignment_id,h.generation))
          FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
            AND response->>'outcome'<>'preserved_late' AND request->>'action'<>'prior_violation'
            ORDER BY seq DESC LIMIT 1",

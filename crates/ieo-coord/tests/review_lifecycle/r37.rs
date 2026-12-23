@@ -232,3 +232,6 @@ fn p07_r37_3_accepted_after_waiting_for_approval() {
 fn p07_r37_4_revoked_unused_proposal() {
     proposal_cases(false, true);
 }
+
+#[path = "r38.rs"]
+mod r38;

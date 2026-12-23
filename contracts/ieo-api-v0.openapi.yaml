@@ -1578,15 +1578,23 @@ paths:
         after an explicit open, a confirmed push by a developer issued
         after submission cannot precede rejection. This includes issuance
         between submission and its single same-candidate timeout
-        replacement, including a later submission following rejection. Do not infer order if a pre-submission push was
+        replacement, including a later submission following rejection.
+        A head_changed or reassignment may change the reviewed candidate
+        within the same uninterrupted interval in which push is disabled.
+        Confirm the push against the final rejected SHA's developer and
+        the bound PR. A prior correction window breaks this inference. Do not infer order if a pre-submission push was
         possible and the receipts do not resolve it. Apply the same rule to
         reconciled results. The import time alone proves no such order.
         A proven
         change retires the old candidate even if unordered successes leave
         the latest SHA unknown. Never use request ID order as push order.
         Retire the old reports and reproduction authority together.
-        An invalidation successor waiting for ref
-        confirmation may proceed on a match after restart.
+        After invalidation, a successor awaiting reassignment may
+        reconfirm a moved ref after restart if it has not yet reported.
+        A different development assignment, or a ref departure after
+        the successor's report, retires that generation. Returning to
+        its SHA requires a new generation and report. No new review
+        or violation is charged for that pre-review departure.
         Retain confirmed remote heads by repository and ref for later
         reviewers across tasks, including direct and reconciled pushes.
         A legacy conditional merge 409 retires the corresponding PR
@@ -1680,6 +1688,10 @@ paths:
         When revocation clears the unused proposal pointer, reconstruct the
         actual reviewer from the stop decision and check the proposal's
         delivery history. Uncertain or accepted delivery blocks handoff.
+        Further invalidations of the same PR by the same stopped reviewer
+        do not supersede the terminal decision while the phase remains
+        Blocked and no new review or stop has intervened. Preserve each
+        receipt and the original session checkpoint.
         A restored violation is not a new round or a new owner and does
         not supersede the terminal rejection for handoff. A departure during
         that final review still retires its reports. A departure during an

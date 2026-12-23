@@ -1019,6 +1019,21 @@ LANGUAGE sql STABLE AS $$
         end_seq,end_cut,end_time,review_issuance_seq(start_row.repo_id,start_row.sprint_id,start_row.task_id,start_row.request))
 $$;
 
+-- Reassignment after invalidation can wait for a ref to be
+-- confirmed again. Once a successor has reported, a later departure
+-- must also retire that report. Use the journal, not transaction time.
+CREATE OR REPLACE FUNCTION review_first_vote(repo text,aid text,gen bigint)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT min(h.seq) FROM history h JOIN events e ON h.at=e.stored_at
+      AND h.subject->>'event_id'=e.event_id
+      AND h.subject->>'event_revision'=e.event_revision::text
+    WHERE h.action='claim.stored' AND coalesce(h.subject->>'repo_id',repo)=repo
+      AND coalesce(h.subject->>'role','guardrail')='guardrail'
+      AND h.subject->>'assignment_id'=aid AND h.subject->>'generation'=gen::text
+      AND (e.scope_repo,e.scope_role,e.assignment_id,e.generation)=(repo,'guardrail',aid,gen)
+      AND e.report_type='guardrail_review' AND e.disposition='current'
+$$;
+
 -- A transfer ends authority even for an unsubmitted generation. Recover
 -- its prior retirement without relying on the current slot pointer.
 CREATE OR REPLACE FUNCTION review_unsubmitted_departures(repo text,sprint text,task text)
@@ -1032,34 +1047,51 @@ LANGUAGE sql STABLE AS $$
         FROM history h WHERE h.action='assignment.issued'
           AND h.subject->>'repo_id'=repo AND h.subject->>'role'='guardrail'
         WINDOW w AS (ORDER BY h.seq)
-    ), guard AS (
-        SELECT a.*,h.seq,h.e_cut,h.next_seq,h.next_time,h.next_cut FROM slots h JOIN assignments a
+    ), issued AS (
+        SELECT a.*,h.seq,h.e_cut,h.next_seq,h.next_time,h.next_cut,
+               coalesce((
+                    SELECT t.response->>'phase' FROM review_transitions t
+                    WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
+                      AND t.response->>'outcome'<>'preserved_late'
+                      -- An old rejection could only be recorded by the then
+                      -- current reviewer. A later issuance that waited for
+                      -- this rejection already belongs to Correction, even
+                      -- if its transaction started while review was pending.
+                      AND coalesce(t.history_cut<h.seq,t.recorded_at<a.issued_at
+                          OR (t.request->>'action'='reject' AND t.response->>'outcome'='recorded'
+                              AND review_issuance_seq(repo,sprint,task,t.request)<h.seq))
+                    ORDER BY t.seq DESC LIMIT 1),'Development') AS prior_phase
+        FROM slots h JOIN assignments a
           ON h.subject->>'assignment_id'=a.assignment_id AND h.subject->>'generation'=a.generation::text
         WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task) AND a.role='guardrail'
-          AND coalesce((SELECT t.response->>'phase' FROM review_transitions t
-              WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
-                AND t.response->>'outcome'<>'preserved_late'
-                -- An old rejection could only be recorded by the then
-                -- current reviewer. A later issuance that waited for
-                -- this rejection already belongs to Correction, even
-                -- if its transaction started while review was pending.
-                AND coalesce(t.history_cut<h.seq,t.recorded_at<a.issued_at
-                    OR (t.request->>'action'='reject' AND t.response->>'outcome'='recorded'
-                        AND review_issuance_seq(repo,sprint,task,t.request)<h.seq))
-              ORDER BY t.seq DESC LIMIT 1),'Development') IN ('Development','Correction')
           AND NOT EXISTS (SELECT FROM review_transitions t WHERE t.repo_id=repo
               AND t.request->>'action' IN ('submit','head_changed','reassign','replace')
               AND t.request->>'assignment_id'=a.assignment_id
               AND t.request->>'generation'=a.generation::text AND t.response->>'outcome'='recorded')
     )
-    SELECT g.assignment_id,g.generation,g.target_sha,d.* FROM guard g
+    SELECT g.assignment_id,g.generation,g.target_sha,d.*
+    FROM issued g
     LEFT JOIN LATERAL (
         SELECT subject->>'branch_ref' AS ref FROM history WHERE action='review.branch_bound'
           AND subject->>'repo_id'=repo AND subject->>'sprint_id'=sprint AND subject->>'task_id'=task
         ORDER BY seq LIMIT 1
     ) pin ON true
-    CROSS JOIN LATERAL review_preissue_observation(repo,sprint,task,pin.ref,g.target_sha,
-        g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time) d
+    CROSS JOIN LATERAL (
+        SELECT * FROM review_preissue_observation(repo,sprint,task,pin.ref,g.target_sha,
+            g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
+        WHERE g.prior_phase IN ('Development','Correction')
+        UNION ALL
+        -- The PR is already bound when reassigning after invalidation.
+        -- Keep the same distinction as the live issuance/ref paths.
+        (SELECT c.* FROM review_changes(repo,sprint,task,pin.ref,g.target_sha,
+            g.seq,g.e_cut,g.issued_at) c
+        WHERE g.prior_phase='Blocked'
+          AND coalesce(review_observation_seq(repo,c.seq,c.is_evidence)<g.next_seq,
+                       c.observed<=g.next_time,true)
+          AND (c.source='assignment' OR review_observation_seq(repo,c.seq,c.is_evidence)>
+              review_first_vote(repo,g.assignment_id,g.generation))
+        ORDER BY review_observation_seq(repo,c.seq,c.is_evidence),c.observed,c.seq,c.source LIMIT 1)
+    ) d
 $$;
 
 -- A retirement restored during upgrade is effective from the original
@@ -1367,44 +1399,29 @@ RETURNS void LANGUAGE sql AS $$
               'task_id',task,'pull_request',w.pull_request,'head_sha',w.result->>'head_sha')
           AND w.request->'merge'='false' AND w.result->>'outcome'='pushed'
           AND w.result->>'head_sha'<>s.request->>'head_sha'
-          -- Even with an earlier open, this generation could not push
-          -- before issuance. An issuance after submission suffices as
-          -- pending review forbids a push until the recorded rejection.
-          -- Otherwise retain the direct-submission proof below.
-          AND (EXISTS (
-              SELECT FROM review_transitions r
-              WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task)
-                AND r.seq>s.seq AND r.request->>'action'='reject'
-                AND r.response->>'outcome'='recorded' AND r.response->>'phase'='Correction'
-                AND r.request->'pull_request'=s.request->'pull_request'
-                AND r.request->'head_sha'=s.request->'head_sha'
-                AND a.not_before>s.recorded_at)
-          -- No development window opens between submission and
-          -- its single timeout replacement. Check this candidate's
-          -- uninterrupted interval, not the PR's entire prefix. A
-          -- push predating it is possible only when both the developer
-          -- and the PR binding already existed.
-          OR EXISTS (
+          -- Establish that the PR or this developer was unavailable
+          -- before an uninterrupted push-disabled interval. A later
+          -- head_changed, reassign or timeout replacement can change
+          -- the candidate without reopening writes. A previous
+          -- Correction or an ambiguous pre-submit push breaks the proof.
+          AND EXISTS (
               SELECT FROM review_transitions u
               WHERE (u.repo_id,u.sprint_id,u.task_id)=(repo,sprint,task)
                 AND u.seq<=s.seq AND u.response->>'outcome'='recorded'
-                AND u.request->>'action'='submit'
-                AND u.request->'head_sha'=s.request->'head_sha'
+                AND u.request->>'action' IN ('submit','head_changed','reassign','replace')
                 AND u.request->'pull_request'=s.request->'pull_request'
-                AND (a.not_before>u.recorded_at OR NOT EXISTS (
-                    SELECT FROM review_transitions earlier
-                    WHERE (earlier.repo_id,earlier.sprint_id,earlier.task_id)=(repo,sprint,task)
-                      AND earlier.seq<u.seq AND earlier.response->>'outcome'='recorded'))
-                AND (s.seq=u.seq OR (s.request->>'action'='replace' AND (
-                    SELECT count(*)=1 AND bool_and(t.request->>'action'='timeout'
-                          AND t.response->>'replacement_candidate'='true'
-                          AND t.request->'pull_request'=u.request->'pull_request'
-                          AND t.request->'head_sha'=u.request->'head_sha'
-                          AND t.request->'assignment_id'=u.request->'assignment_id'
-                          AND t.request->'generation'=u.request->'generation')
-                    FROM review_transitions t
+                AND (a.not_before>u.recorded_at OR (
+                    u.request->>'action'='submit' AND NOT EXISTS (
+                        SELECT FROM review_transitions earlier
+                        WHERE (earlier.repo_id,earlier.sprint_id,earlier.task_id)=(repo,sprint,task)
+                          AND earlier.seq<u.seq AND earlier.response->>'outcome'='recorded')))
+                AND NOT EXISTS (
+                    SELECT FROM review_transitions t
                     WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
-                      AND t.seq>u.seq AND t.seq<s.seq AND t.response->>'outcome'='recorded'))))
+                      AND t.seq BETWEEN u.seq AND s.seq
+                      AND t.response->>'outcome'='recorded'
+                      -- Observation rows carry the phase but no API permission field.
+                      AND (t.response->>'phase' IN ('Pending','Approved','Blocked','TimedOut')) IS NOT TRUE)
           )
         HAVING count(*)>0
         UNION ALL

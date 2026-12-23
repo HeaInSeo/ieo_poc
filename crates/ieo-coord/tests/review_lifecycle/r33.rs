@@ -515,7 +515,17 @@ fn proposal_stop(changed: bool) {
     proposal_cases(changed, false);
 }
 fn proposal_cases(changed: bool, revoked: bool) {
-    let case = if revoked {
+    proposal_sequence(changed, revoked, None);
+}
+
+fn proposal_sequence(changed: bool, revoked: bool, repeat: Option<bool>) {
+    let case = if let Some(reboot) = repeat {
+        if reboot {
+            "R38-3 reboot=true"
+        } else {
+            "R38-3 reboot=false"
+        }
+    } else if revoked {
         "R37-4"
     } else if changed {
         "R34-6"
@@ -582,6 +592,19 @@ fn proposal_cases(changed: bool, revoked: bool) {
             );
             restart(&mut e, None);
         }
+        let repeated = repeat.map(|reboot| {
+            r11_develop(&e, 6, SHA2);
+            let again = r10_event("invalidate-again", "invalidate", SHA2, 3);
+            let got = e.post("assigner", REVIEW, &again);
+            assert_eq!(got.0, 201, "{got:?}");
+            assert_eq!(got.1["outcome"], "recorded");
+            assert_eq!(got.1["phase"], "Blocked");
+            assert!(got.1.get("decision_event_id").is_none());
+            if reboot {
+                restart(&mut e, None);
+            }
+            (again, got.1)
+        });
         let allow = matches!(mode, "closed" | "not_accepted");
         for pass in 0..2 {
             if pass > 0 {
@@ -601,6 +624,23 @@ fn proposal_cases(changed: bool, revoked: bool) {
                 e.post("assigner", REVIEW, &event),
                 (200, original.1.clone())
             );
+            if let Some((again, body)) = &repeated {
+                assert_eq!(e.post("assigner", REVIEW, again), (200, body.clone()));
+                assert_eq!(
+                    count(
+                        &e,
+                        "SELECT count(*) FROM assignment_heads WHERE role='guardrail' AND assignment_id='G1'"
+                    ),
+                    0
+                );
+                assert_eq!(
+                    count(
+                        &e,
+                        "SELECT count(*) FROM review_transitions WHERE response ? 'decision_event_id'"
+                    ),
+                    1
+                );
+            }
             let fifth = e.post("assigner", REVIEW, &r10_event("extra", "submit", SHA1, 4));
             assert!(
                 fifth.0 == 409 || fifth.1["outcome"] == "blocked",
@@ -624,6 +664,11 @@ fn proposal_cases(changed: bool, revoked: bool) {
                 &e,
                 "SELECT count(*) FROM history WHERE action='guardrail.handoff' AND subject->>'seq'='8' AND subject->>'assignment_id'='G2'",
             );
+            if repeat.is_some() {
+                assert_eq!(count(&e,"SELECT count(*) FROM history h JOIN role_checkpoints c ON h.subject->>'checkpoint_sha256'=c.checkpoint_sha256
+                 WHERE h.action='guardrail.handoff' AND h.subject->>'assignment_id'='G2' AND c.repo_id='repo-a' AND c.role='guardrail' AND c.seq=8
+                 AND c.assignment_id='G1' AND c.generation=3"),linked);
+            }
             println!(
                 "P07 {case} mode={mode} pass={pass} rounds=4 decision=1 replay=200 fifth={} next={} pins={pins} linked={linked}",
                 fifth.0, next.0
