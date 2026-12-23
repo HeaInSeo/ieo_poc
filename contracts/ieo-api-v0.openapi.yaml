@@ -1623,6 +1623,16 @@ paths:
         that violation even after a matching ref read. A completed handoff
         ends the interval. Use the writer's replacement or an existing
         import as an upper bound, never the order of request IDs.
+        Use the same push interval before submission. A proven departure
+        after Guardrail issuance retires that generation, its report and
+        reproduction authority without charging a review violation. For
+        a waiting successor require the writer to follow the vote.
+        Use the replacement issuance sequence to separate the original
+        and replacement reviews even when a writer started waiting earlier.
+        When a legacy rejection lacks a cut, a push already bounded by
+        the storage of the exact cited report revision precedes rejection.
+        This bound applies to pushes only. A push proven only after rejection
+        does not disqualify the corrected candidate.
         On first binding, check the latest remote observation even if it
         predates issuance. A pre-existing mismatch holds judgment and
         prerequisite credit until confirmed, without counting as a change

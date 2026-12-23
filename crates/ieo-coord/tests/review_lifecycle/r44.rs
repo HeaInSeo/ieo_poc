@@ -382,3 +382,6 @@ fn p07_r44_3_queued_correction() {
         }
     }
 }
+
+#[path = "r45.rs"]
+mod r45;
