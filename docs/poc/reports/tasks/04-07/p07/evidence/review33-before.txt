@@ -1,0 +1,86 @@
+running 6 tests
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_1_handoff_before_first_submission ... P07 prior DB PREHAND
+P07 R33-1 legacy=true pass=1 cut=13 changes=0 violations=0 current=true verdict="accepted" repro=202 merge=(200, 2)
+
+thread 'r26::r28::r29::r30::r31::r32::r33::p07_r33_1_handoff_before_first_submission' (2550) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:155:13:
+assertion `left == right` failed
+  left: (0, 0, 13, Bool(true), String("accepted"), 202, (200, 2))
+ right: (1, 1, 0, Bool(false), String("not_accepted"), 409, (409, 0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_2_direct_submit_overlaps_first_binding ... P07 prior DB DIRAFTER
+P07 R33-2 tag=DIRAFTER pass=0 changes=0 violations=0 current=true verdict="accepted"
+P07 R33-2 tag=DIRAFTER pass=1 changes=0 violations=0 current=true verdict="accepted"
+P07 prior DB DIRWAIT
+P07 R33-2 tag=DIRWAIT pass=0 changes=0 violations=0 current=true verdict="accepted"
+P07 R33-2 tag=DIRWAIT pass=0 repro=202 merge=(200, 2) intents=1
+
+thread 'r26::r28::r29::r30::r31::r32::r33::p07_r33_2_direct_submit_overlaps_first_binding' (2606) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:230:17:
+assertion `left == right` failed
+  left: (0, 0, Bool(true), String("accepted"), 202, (200, 2), 1)
+ right: (1, 1, Bool(false), String("not_accepted"), 409, (409, 0), 0)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_3_waiting_correction_after_recorded_rejection ... P07 prior DB REJKEEP
+P07 R33-3 tag=REJKEEP pass=0 retired=0 violations=0 current=false
+P07 R33-3 tag=REJKEEP pass=1 retired=0 violations=0 current=false
+P07 prior DB REJWAIT
+P07 R33-3 tag=REJWAIT pass=0 retired=0 violations=0 current=false
+P07 R33-3 tag=REJWAIT pass=0 submit=201 stale_approved=true
+
+thread 'r26::r28::r29::r30::r31::r32::r33::p07_r33_3_waiting_correction_after_recorded_rejection' (2711) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:304:17:
+assertion `left == right` failed
+  left: (0, 0, Bool(false), 201, true)
+ right: (1, 0, Bool(false), 409, false)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_4_timeout_replacement_owns_its_interval ... P07 prior DB SWAPBEFORE
+P07 R33-4 tag=SWAPBEFORE pass=0 current=true violations=1 merge=(409, 0)
+P07 R33-4 tag=SWAPBEFORE pass=1 current=true violations=1 merge=(409, 0)
+P07 prior DB SWAPAFTER
+P07 R33-4 tag=SWAPAFTER pass=0 current=true violations=1 merge=(409, 0)
+P07 R33-4 tag=SWAPAFTER pass=0 late="current" queue=202
+
+thread 'r26::r28::r29::r30::r31::r32::r33::p07_r33_4_timeout_replacement_owns_its_interval' (2792) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:400:17:
+assertion `left == right` failed
+  left: (Bool(true), String("current"), 202)
+ right: (Bool(false), String("preserved_late"), 409)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_5_two_correction_pushes_without_last_sha ... P07 prior DB PUSHZA
+P07 R33-5 tag=PUSHZA pass=0 current=true late="current" queue=202 changes=0 violations=0 merge=(409, 0) verdict="not_accepted"
+
+thread 'r26::r28::r29::r30::r31::r32::r33::p07_r33_5_two_correction_pushes_without_last_sha' (2899) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:494:13:
+assertion `left == right` failed
+  left: (0, 0, Bool(true), String("current"), 202, (409, 0), String("not_accepted"))
+ right: (1, 0, Bool(false), String("preserved_late"), 409, (409, 0), String("not_accepted"))
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_6_invalidate_after_proposal_upgrade ... P07 prior DB PRERUN
+P07 R33-6 mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::p07_r33_6_invalidate_after_proposal_upgrade' (2957) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:574:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: (409, 0, 0)
+ right: (201, 1, 1)
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::p07_r33_1_handoff_before_first_submission
+    r26::r28::r29::r30::r31::r32::r33::p07_r33_2_direct_submit_overlaps_first_binding
+    r26::r28::r29::r30::r31::r32::r33::p07_r33_3_waiting_correction_after_recorded_rejection
+    r26::r28::r29::r30::r31::r32::r33::p07_r33_4_timeout_replacement_owns_its_interval
+    r26::r28::r29::r30::r31::r32::r33::p07_r33_5_two_correction_pushes_without_last_sha
+    r26::r28::r29::r30::r31::r32::r33::p07_r33_6_invalidate_after_proposal_upgrade
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 154 filtered out; finished in 5.59s
