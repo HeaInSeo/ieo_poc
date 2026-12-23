@@ -321,3 +321,6 @@ fn p07_r36_5_late_reference_uses_storage_order() {
         ]
     );
 }
+
+#[path = "r37.rs"]
+mod r37;

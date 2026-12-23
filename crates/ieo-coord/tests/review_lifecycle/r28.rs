@@ -422,7 +422,9 @@ fn p07_r28_3_return_to_older_task_must_fence_intervening_delivery() {
 }
 
 fn cap(e: &Env, end: bool) {
-    let digest = r16_fourth(e, false);
+    cap_proposal(e, end, r16_fourth(e, false));
+}
+fn cap_proposal(e: &Env, end: bool, digest: String) {
     if end {
         assert_eq!(r16_checkpoint(e, &digest, 3, R16_LAST, true).0, 201);
     }

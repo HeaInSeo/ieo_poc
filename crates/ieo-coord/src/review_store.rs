@@ -708,34 +708,6 @@ fn latest_claim(
     )?)
 }
 
-/// Revalidate the evidence of an existing acceptance after handoff.
-/// Keep the original task's last authority, even if another task now
-/// occupies the slot. Late reports never supersede its live revisions.
-pub(crate) fn prerequisite_claim(
-    tx: &mut Transaction,
-    repo: &str,
-    sprint: &str,
-    task: &str,
-    head: &str,
-) -> Result<Option<postgres::Row>, crate::api::Resp> {
-    let Some(owner) = tx.query_opt(
-        "SELECT subject->>'assignment_id',(subject->>'generation')::bigint
-         FROM history WHERE action='assignment.issued' AND subject->>'role'='guardrail'
-         AND subject->>'repo_id'=$1 AND subject->>'sprint_id'=$2 AND subject->>'task_id'=$3
-         ORDER BY seq DESC LIMIT 1",
-        &[&repo, &sprint, &task],
-    )?
-    else {
-        return Ok(None);
-    };
-    let id: &str = owner.get(0);
-    let generation: i64 = owner.get(1);
-    if guard_retired(tx, repo, id, generation)? {
-        return Ok(None);
-    }
-    latest_claim(tx, repo, id, generation, head, None)
-}
-
 fn guard_retired(
     tx: &mut Transaction,
     repo: &str,
@@ -1327,7 +1299,7 @@ fn completed_review(
     let event = format!("claim:{}", claim.get::<_, &str>(2));
     let Some(verdict) = tx.query_opt(
         "SELECT outcome='accepted' AND policy_digest=$4 AND head_sha=$5 AND facts->'inputs' ? $6
-                  AND event_seq>$7, facts->'inputs',event_seq
+                  AND event_seq>$7,event_seq
            FROM judgments WHERE repo_id=$1 AND sprint_id=$2 AND task_id=$3
           ORDER BY event_seq DESC LIMIT 1",
         &[
@@ -1348,15 +1320,7 @@ fn completed_review(
     if verdict.get::<_, Option<bool>>(0) != Some(true) {
         return Ok(false);
     }
-    crate::api::acceptance_still_supported(
-        tx,
-        repo,
-        sprint,
-        task,
-        head,
-        &verdict.get(1),
-        verdict.get(2),
-    )
+    crate::api::acceptance_still_supported(tx, repo, sprint, task, head, verdict.get(1))
 }
 
 // A generation without a final receipt may still have run. Check the
@@ -1522,13 +1486,32 @@ fn stopped_after_revocation(
         return Ok(false);
     };
     if (other, prior_task) == (sprint, task)
-        || ((cp["assignment_id"] != id || cp["generation"] != generation)
-            && !unclaimed_tail(tx, repo, id, generation, cp)?)
-        || !load(tx, repo, other, prior_task)?.is_some_and(|s| {
-            s.phase() == ReviewPhase::Blocked
-                && (s.exhausted_review_limit().is_some() || s.timeout_blocks_replacement())
-        })
         || !follows_revocation(tx, repo, other, prior_task, id, generation)?
+    {
+        return Ok(false);
+    }
+    let Some(state) = load(tx, repo, other, prior_task)? else {
+        return Ok(false);
+    };
+    if state.phase() != ReviewPhase::Blocked
+        || (state.exhausted_review_limit().is_none() && !state.timeout_blocks_replacement())
+    {
+        return Ok(false);
+    }
+    // Invalidating a proposal after another head change can clear the
+    // pointer. The revocation names the proposal, but the decision names
+    // the reviewer. Verify the proposal interval before using the actual
+    // reviewer's checkpoint, just as for a retained pointer.
+    if state.invalidated()
+        && state.exhausted_review_limit().is_some()
+        && let Some((actual, n)) =
+            stopped_before_proposal(tx, repo, other, prior_task, id, generation)?
+    {
+        return Ok((cp["assignment_id"] == actual && cp["generation"] == n)
+            || unclaimed_tail(tx, repo, &actual, n, cp)?);
+    }
+    if (cp["assignment_id"] != id || cp["generation"] != generation)
+        && !unclaimed_tail(tx, repo, id, generation, cp)?
     {
         return Ok(false);
     }

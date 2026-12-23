@@ -1577,8 +1577,8 @@ paths:
         rejection by the sole same-candidate timeout replacement. Even
         after an explicit open, a confirmed push by a developer issued
         after submission cannot precede rejection. This includes issuance
-        between the first submission and its single same-candidate timeout
-        replacement. Do not infer order if a pre-submission push was
+        between submission and its single same-candidate timeout
+        replacement, including a later submission following rejection. Do not infer order if a pre-submission push was
         possible and the receipts do not resolve it. Apply the same rule to
         reconciled results. The import time alone proves no such order.
         A proven
@@ -1620,8 +1620,10 @@ paths:
         The first completed transfer of both roles ends the observation
         interval even if the developer returns or the same SHA is
         judged again. Determine acceptance at that transfer. An external
-        objection between transfers withdraws acceptance until rejudgment,
-        including after dismissal. Reviews recorded after both transfers
+        objection or effective Guardrail objection between transfers
+        withdraws acceptance until rejudgment, including after dismissal.
+        Resolve claim ownership, revision and retirement at the transfer
+        boundary. Ignore older revisions already superseded on arrival. Reviews recorded after both transfers
         do not retroactively change this boundary. An earlier
         external acceptance and transfer cannot close a new review that
         started later on the same task and SHA. Use the
@@ -1645,6 +1647,10 @@ paths:
         Use the same order for older assignments without evidence cursors.
         Discovering an earlier departure at first binding takes effect from
         that departure even if a later issuance already retired the owner.
+        A legacy accepted judgment begun during the matching pending review
+        must have been stored after its approval. Require the same candidate
+        and reviewer generation with no intervening change. Do not apply
+        this inference to judgments begun before submission.
         An independent task may also take over after
         the fourth rejection, terminal timeout or invalidation stops the prior task.
         A timeout after the sole replacement is terminal even before round four.
@@ -1671,6 +1677,9 @@ paths:
         the decision directly.
         A matching closing checkpoint can follow the blocked proposal. Verify
         the actual reviewer's accepted takeover even if its pointer moved.
+        When revocation clears the unused proposal pointer, reconstruct the
+        actual reviewer from the stop decision and check the proposal's
+        delivery history. Uncertain or accepted delivery blocks handoff.
         A restored violation is not a new round or a new owner and does
         not supersede the terminal rejection for handoff. A departure during
         that final review still retires its reports. A departure during an

@@ -3127,7 +3127,7 @@ pub(crate) fn issue_assignment(
         let source = lock_prerequisite(tx, &repo, pid)?;
         let verdict = tx
             .query_opt(
-                "SELECT j.repo_id,j.sprint_id,j.head_sha,j.facts->'inputs',j.event_seq FROM judgments j
+                "SELECT j.repo_id,j.sprint_id,j.head_sha,j.event_seq FROM judgments j
                    JOIN sprint_revisions jr ON jr.sprint_id = j.sprint_id AND jr.revision = j.sprint_revision
                    JOIN LATERAL (SELECT spec FROM sprint_revisions l WHERE l.sprint_id = j.sprint_id
                                  ORDER BY l.revision DESC LIMIT 1) lr ON true
@@ -3161,15 +3161,7 @@ pub(crate) fn issue_assignment(
         let met = match verdict {
             None => false,
             Some(_) if !need_accepted => true,
-            Some(j) => acceptance_still_supported(
-                tx,
-                j.get(0),
-                j.get(1),
-                pid,
-                j.get(2),
-                &j.get(3),
-                j.get(4),
-            )?,
+            Some(j) => acceptance_still_supported(tx, j.get(0), j.get(1), pid, j.get(2), j.get(3))?,
         };
         if !met {
             unmet.push(rej(
@@ -4139,7 +4131,6 @@ pub(crate) fn acceptance_still_supported(
     sprint: &str,
     task: &str,
     head: &str,
-    inputs: &Value,
     verdict_seq: i64,
 ) -> Result<bool, Resp> {
     // G2 applies even to external-only approval without a review lifecycle.
@@ -4160,94 +4151,14 @@ pub(crate) fn acceptance_still_supported(
     {
         return Ok(false);
     }
-    let used = |key: String| {
-        inputs
-            .as_array()
-            .is_some_and(|items| items.iter().any(|v| v == &key))
-    };
-    // Older judgments picked the last arrival instead of the highest
-    // revision. Resolve G3 again at the original cut, even after a later
-    // handoff. A pre-judgment handoff to a different task excludes the
-    // former owner. The verdict and its history row share one transaction.
-    let disputed = tx.query_opt(
-        "WITH verdict AS (
-            SELECT h.seq,h.at FROM judgments j JOIN history h ON h.action='verdict.recorded'
-              AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
-              AND h.at=j.judged_at
-            WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3 AND j.event_seq=$5
-        ), owner AS (
-            SELECT subject,seq FROM history WHERE action='assignment.issued'
-              AND subject->>'repo_id'=$1 AND subject->>'role'='guardrail'
-              AND seq<(SELECT seq FROM verdict) ORDER BY seq DESC LIMIT 1
-        ), claims AS (
-            SELECT DISTINCT ON (event_id) event_id,sprint_seq,report,report_type
-            FROM events e CROSS JOIN owner o WHERE e.scope_repo=$1 AND e.sprint_id=$2
-              AND e.task_id=$3 AND e.attributed_sha=$4 AND e.sprint_seq<$5
-              AND e.scope_role='guardrail' AND e.disposition='current'
-              AND e.assignment_id=o.subject->>'assignment_id'
-              AND e.generation::text=o.subject->>'generation'
-              AND NOT review_retired_before($1,$2,$3,e.assignment_id,e.generation,
-                  (SELECT seq FROM verdict),(SELECT at FROM verdict))
-            ORDER BY event_id,event_revision DESC
-        )
-        SELECT report->'body'->>'verdict' FROM claims WHERE report_type='guardrail_review'
-        ORDER BY sprint_seq DESC LIMIT 1",
-        &[&repo, &sprint, &task, &head, &verdict_seq],
-    )?;
-    if disputed.is_some_and(|r| matches!(r.get::<_, &str>(0), "reject" | "needs_confirmation")) {
-        return Ok(false);
-    }
-    // A current objection withdraws this acceptance even after a new
-    // approval. For upgraded rows, reconstruct eligibility when the
-    // report arrived, not at migration or at this prerequisite check.
-    if tx
-        .query_one(
-            "SELECT EXISTS (SELECT FROM events objection WHERE scope_repo=$1
-           AND sprint_id=$2 AND task_id=$3 AND attributed_sha=$4
-           AND scope_role='guardrail' AND report_type='guardrail_review'
-           AND disposition='current' AND sprint_seq>$5
-           AND report->'body'->>'verdict' IN ('reject','needs_confirmation')
-           AND NOT review_retired_before($1,$2,$3,objection.assignment_id,objection.generation,
-             (SELECT min(h.seq) FROM history h WHERE h.action='claim.stored'
-                 AND h.at=objection.stored_at
-                 AND coalesce(h.subject->>'repo_id',objection.scope_repo)=objection.scope_repo
-                 AND coalesce(h.subject->>'role',objection.scope_role)=objection.scope_role
-                 AND h.subject->>'assignment_id'=objection.assignment_id
-                 AND h.subject->>'generation'=objection.generation::text
-                 AND h.subject->>'event_id'=objection.event_id
-                 AND h.subject->>'event_revision'=objection.event_revision::text),
-             objection.stored_at)
-           AND NOT EXISTS (
-             SELECT FROM events prior
-             WHERE prior.scope_repo=$1 AND prior.sprint_id=$2 AND prior.task_id=$3
-               AND prior.scope_role='guardrail' AND prior.attributed_sha=$4
-               AND prior.assignment_id=objection.assignment_id AND prior.generation=objection.generation
-               AND prior.event_id=objection.event_id AND prior.disposition='current'
-               AND prior.event_revision>objection.event_revision AND prior.sprint_seq<objection.sprint_seq))",
-            &[&repo, &sprint, &task, &head, &verdict_seq],
-        )?
-        .get::<_, bool>(0)
-    {
-        return Ok(false);
-    }
-    let mut approved = false;
-    if let Some(claim) = crate::review_store::prerequisite_claim(tx, repo, sprint, task, head)? {
-        // Both sequence numbers belong to the prerequisite's own sprint.
-        if claim.get::<_, &str>(1) == "approve" {
-            // A claim ID is reusable across revisions and generations.
-            // The winning immutable row must already have existed when
-            // this sprint's judgment recorded that input.
-            approved = claim.get::<_, i64>("sprint_seq") < verdict_seq
-                && used(format!("claim:{}", claim.get::<_, &str>(2)));
-        } else if claim.get::<_, i64>("sprint_seq") > verdict_seq {
-            return Ok(false);
-        }
-    }
+    // Resolve claims, objections and external reviews at the same
+    // boundary used to restore completed handoffs. Keep the explicit
+    // PR lookup under both role locks.
     let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
     Ok(tx
         .query_one(
-            "SELECT review_support_at($1,$2,$3,$4,NULL,$5,$6)",
-            &[&repo, &sprint, &task, &verdict_seq, &approved, &pr],
+            "SELECT review_support_at($1,$2,$3,$4,NULL,$5)",
+            &[&repo, &sprint, &task, &verdict_seq, &pr],
         )?
         .get(0))
 }

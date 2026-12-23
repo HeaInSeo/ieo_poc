@@ -512,7 +512,16 @@ fn p07_r33_6_invalidate_after_proposal_upgrade() {
     proposal_stop(false);
 }
 fn proposal_stop(changed: bool) {
-    let case = if changed { "R34-6" } else { "R33-6" };
+    proposal_cases(changed, false);
+}
+fn proposal_cases(changed: bool, revoked: bool) {
+    let case = if revoked {
+        "R37-4"
+    } else if changed {
+        "R34-6"
+    } else {
+        "R33-6"
+    };
     // R32-4 exercises the inverse order (invalidation before upgrade).
     for mode in [
         "active",
@@ -524,8 +533,18 @@ fn proposal_stop(changed: bool) {
     ] {
         let Some(mut e) = start() else { return };
         let end = mode != "active";
-        if !old(&mut e, if end { "PREEND" } else { "PRERUN" }) {
-            cap(&e, end);
+        let tag = match (revoked, end) {
+            (true, true) => "PREVEND",
+            (true, false) => "PREVRUN",
+            (false, true) => "PREEND",
+            (false, false) => "PRERUN",
+        };
+        if !old(&mut e, tag) {
+            if revoked {
+                cap_proposal(&e, end, r17_open_fourth(&e, two_task_review(&e, 6), 4));
+            } else {
+                cap(&e, end);
+            }
             legacy_shape(
                 &e,
                 "review_transitions",
@@ -538,7 +557,10 @@ fn proposal_stop(changed: bool) {
             unclaimed(&e, "G1", 4, SHA1, mode);
         }
         restart(&mut e, None);
-        let event = if changed {
+        let event = if revoked {
+            r11_develop(&e, 5, SHA3);
+            r10_event("proposal", "invalidate", SHA3, 3)
+        } else if changed {
             r10_event("proposal", "head_changed", SHA1, 4)
         } else {
             r10_event("proposal", "invalidate", SHA1, 3)
@@ -546,6 +568,20 @@ fn proposal_stop(changed: bool) {
         let original = e.post("assigner", REVIEW, &event);
         assert_eq!(original.0, 201, "{original:?}");
         assert!(original.1["decision_event_id"].is_string(), "{original:?}");
+        if revoked {
+            assert_eq!(
+                original.1["revoked_assignment"]["generation"], 4,
+                "{original:?}"
+            );
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(*) FROM assignment_heads WHERE role='guardrail'"
+                ),
+                0
+            );
+            restart(&mut e, None);
+        }
         let allow = matches!(mode, "closed" | "not_accepted");
         for pass in 0..2 {
             if pass > 0 {
@@ -577,7 +613,11 @@ fn proposal_stop(changed: bool) {
                 0,
                 "01-02",
                 SHA2,
-                json!({"assignment_id":"G1","generation":4}),
+                if revoked {
+                    json!(null)
+                } else {
+                    json!({"assignment_id":"G1","generation":4})
+                },
             );
             let pins = handoffs(&e);
             let linked = count(
