@@ -136,10 +136,31 @@ fn head_correction(e: &Env, tag: &str) {
 
 #[test]
 fn p07_r38_2_correction_after_changed_candidate() {
-    for tag in ["NEWHEAD", "NEWHEADLOST", "OPENHEAD", "OPENHEADLOST"] {
+    check_head_correction(
+        &["NEWHEAD", "NEWHEADLOST", "OPENHEAD", "OPENHEADLOST"],
+        "R38",
+    );
+}
+
+fn check_head_correction(tags: &[&str], round: &str) {
+    for &tag in tags {
         let Some(mut e) = start() else { return };
         if !old(&mut e, tag) {
             head_correction(&e, tag);
+            if tag.starts_with("OPENWAIT") {
+                started_early(&e, "submit");
+            }
+        }
+        if tag.starts_with("OPENWAIT") {
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(*) FROM assignments a CROSS JOIN review_transitions t
+               WHERE a.assignment_id='D1' AND a.generation=1 AND t.request->>'action'='submit'
+                 AND a.issued_at<t.recorded_at"
+                ),
+                1
+            );
         }
         let receipt = |e: &Env| {
             e.db()
@@ -178,7 +199,7 @@ fn p07_r38_2_correction_after_changed_candidate() {
             let departures=count(&e,"SELECT count(*) FROM review_transitions WHERE request->>'action'='development_changed'
                 AND seq>(SELECT seq FROM review_transitions WHERE event_id='changed-b')");
             println!(
-                "P07 R38-2 tag={tag} pass={pass} departures={departures} current={current} late={late} queue={}",
+                "P07 {round}-2 tag={tag} pass={pass} departures={departures} current={current} late={late} queue={}",
                 queue.0
             );
             assert_eq!(
@@ -186,6 +207,18 @@ fn p07_r38_2_correction_after_changed_candidate() {
                 (1, json!(false), json!("preserved_late"), 409)
             );
             assert_eq!(code(&queue.1), "STALE_ASSIGNMENT");
+            if round == "R40" {
+                assert_eq!(
+                    count(
+                        &e,
+                        "SELECT count(*) FROM review_transitions d
+                    JOIN review_transitions r ON d.request->>'review_seq'=r.seq::text
+                    WHERE d.request->>'source'='legacy_correction:legacy-push'
+                      AND r.event_id='changed-b' AND d.request->>'reviewer_generation'='1'"
+                    ),
+                    1
+                );
+            }
             assert_eq!(receipt(&e), original);
             assert_eq!(
                 count(
@@ -219,3 +252,6 @@ fn p07_r38_3_repeated_invalidation_keeps_the_original_stop() {
         proposal_sequence(false, true, Some(reboot));
     }
 }
+
+#[path = "r40.rs"]
+mod r40;

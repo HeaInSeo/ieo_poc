@@ -3352,6 +3352,27 @@ pub(crate) fn issue_assignment(
             json!(tx.query_one(
             "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='branch_head'",
             &[&repo])?.get::<_,i64>(0));
+        // Record what the departing role could know under the same
+        // locks as its move. Later evidence must not rewrite this cut.
+        if let Some((previous, generation)) = &book.current
+            && let Some(observed) = tx
+                .query_opt(
+                    "SELECT review_branch_at_cut(repo_id,sprint_id,task_id,NULL,NULL,NULL)
+                     FROM assignments WHERE repo_id=$1 AND role=$2 AND assignment_id=$3
+                       AND generation=$4 AND (sprint_id,task_id)<>($5,$6)",
+                    &[
+                        &repo,
+                        &role,
+                        previous,
+                        &i64_of(*generation),
+                        &sprint_id,
+                        &task_id,
+                    ],
+                )?
+                .and_then(|r| r.get::<_, Option<Value>>(0))
+        {
+            issuance["departing_branch"] = observed;
+        }
     }
     history(tx, issuer, "assignment.issued", &issuance)?;
     if role == "development"

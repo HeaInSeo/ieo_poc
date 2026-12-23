@@ -1034,6 +1034,39 @@ RETURNS bigint LANGUAGE sql STABLE AS $$
       AND e.report_type='guardrail_review' AND e.disposition='current'
 $$;
 
+-- An invalidated PR may still have no named ref. Use exactly the same
+-- interval for a waiting successor and for a reassign recovered later.
+-- Filter on the vote *before* selecting the earliest departure.
+CREATE OR REPLACE FUNCTION review_successor_departure(
+    repo text,sprint text,task text,pinned text,target text,aid text,gen bigint,
+    issued_seq bigint,issued_cut bigint,issued_time timestamptz,
+    end_seq bigint,end_cut bigint,end_time timestamptz
+) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
+LANGUAGE sql STABLE AS $$
+    SELECT c.* FROM review_changes(repo,sprint,task,pinned,target,issued_seq,issued_cut,issued_time) c
+    CROSS JOIN LATERAL (SELECT review_observation_seq(repo,c.seq,c.is_evidence) AS pos) h
+    WHERE coalesce(c.seq<=CASE WHEN c.is_evidence THEN end_cut ELSE end_seq END,
+                   h.pos<=end_seq,c.observed<=end_time,true)
+      AND (c.source='assignment' OR h.pos>review_first_vote(repo,aid,gen))
+    ORDER BY h.pos,c.observed,c.seq,c.source LIMIT 1
+$$;
+
+-- Both the active review and a terminal rejection must recover the
+-- interval from issuance to review start, including late ref bindings.
+CREATE OR REPLACE FUNCTION review_before_start(
+    t review_transitions, pinned text, issue history, a assignments
+) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
+LANGUAGE sql STABLE AS $$
+    SELECT * FROM review_preissue_observation(t.repo_id,t.sprint_id,t.task_id,pinned,a.target_sha,
+        issue.seq,(issue.subject->>'evidence_cut')::bigint,a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at)
+    WHERE t.request->>'action'='submit'
+    UNION ALL
+    SELECT * FROM review_successor_departure(t.repo_id,t.sprint_id,t.task_id,pinned,a.target_sha,
+        a.assignment_id,a.generation,issue.seq,(issue.subject->>'evidence_cut')::bigint,
+        a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at)
+    WHERE t.request->>'action'='reassign'
+$$;
+
 -- A transfer ends authority even for an unsubmitted generation. Recover
 -- its prior retirement without relying on the current slot pointer.
 CREATE OR REPLACE FUNCTION review_unsubmitted_departures(repo text,sprint text,task text)
@@ -1081,16 +1114,9 @@ LANGUAGE sql STABLE AS $$
             g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
         WHERE g.prior_phase IN ('Development','Correction')
         UNION ALL
-        -- The PR is already bound when reassigning after invalidation.
-        -- Keep the same distinction as the live issuance/ref paths.
-        (SELECT c.* FROM review_changes(repo,sprint,task,pin.ref,g.target_sha,
-            g.seq,g.e_cut,g.issued_at) c
+        SELECT * FROM review_successor_departure(repo,sprint,task,pin.ref,g.target_sha,
+            g.assignment_id,g.generation,g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
         WHERE g.prior_phase='Blocked'
-          AND coalesce(review_observation_seq(repo,c.seq,c.is_evidence)<g.next_seq,
-                       c.observed<=g.next_time,true)
-          AND (c.source='assignment' OR review_observation_seq(repo,c.seq,c.is_evidence)>
-              review_first_vote(repo,g.assignment_id,g.generation))
-        ORDER BY review_observation_seq(repo,c.seq,c.is_evidence),c.observed,c.seq,c.source LIMIT 1)
     ) d
 $$;
 
@@ -1236,6 +1262,49 @@ CREATE OR REPLACE FUNCTION review_support_at(
     )
 $$;
 
+-- Identify the observation at a particular journal position. Keep a
+-- missing observation distinct from an observed but unresolved head.
+-- A migrated binding was inserted later than its actual issuance.
+CREATE OR REPLACE FUNCTION review_branch_at_cut(
+    repo text,sprint text,task text,h_cut bigint,e_cut bigint,until_time timestamptz
+) RETURNS jsonb LANGUAGE sql STABLE AS $$
+    WITH pin AS (
+        SELECT b.subject->>'branch_ref' AS ref
+        FROM history b WHERE b.action='review.branch_bound'
+          AND b.subject->>'repo_id'=repo AND b.subject->>'sprint_id'=sprint AND b.subject->>'task_id'=task
+          AND (h_cut IS NULL OR CASE WHEN b.actor='coordinator-migration'
+               THEN EXISTS (SELECT FROM review_developer_issues d
+                   WHERE (d.repo_id,d.sprint_id,d.task_id)=(repo,sprint,task) AND d.seq<=h_cut
+                     AND d.assignment_id=b.subject->>'assignment_id'
+                     AND d.generation::text=b.subject->>'generation')
+               ELSE b.seq<=h_cut END)
+        ORDER BY b.seq LIMIT 1
+    )
+    SELECT jsonb_build_object('sprint_id',sprint,'task_id',task,'branch_ref',pin.ref) ||
+        CASE WHEN remote.seq IS NOT NULL AND coalesce(e.seq,0)<=coalesce((remote.subject->>'prior_branch_seq')::bigint,0)
+             THEN jsonb_build_object('remote_seq',remote.seq,'head_sha',remote.subject->>'head_sha')
+             WHEN e.seq IS NOT NULL THEN jsonb_build_object('evidence_seq',e.seq,'head_sha',e.sha)
+             ELSE '{}'::jsonb END
+    FROM pin LEFT JOIN LATERAL (
+        SELECT h.seq,h.subject FROM history h WHERE h.action='review.remote_head'
+          AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=pin.ref
+          AND (h_cut IS NULL OR h.seq<=h_cut)
+        ORDER BY h.seq DESC LIMIT 1
+    ) remote ON true
+    LEFT JOIN LATERAL (
+        SELECT e.seq,e.sha FROM evidence e WHERE e.repo_id=repo AND e.kind='branch_head' AND e.body->>'ref'=pin.ref
+          AND coalesce(e.seq<=e_cut,review_observation_seq(repo,e.seq,true)<=h_cut,
+                       e.stored_at<=until_time,true)
+        ORDER BY e.seq DESC LIMIT 1
+    ) e ON true
+$$;
+
+CREATE OR REPLACE FUNCTION review_branch_matches(observation jsonb,target text)
+RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+    SELECT NOT coalesce(observation ? 'head_sha',false)
+        OR observation->>'head_sha' IS NOT DISTINCT FROM target
+$$;
+
 -- End at the first handoff that left neither role on the accepted
 -- task. A return and a second transfer must not extend this interval.
 -- Evaluate the judgment in force at each transfer. A later judgment
@@ -1269,6 +1338,14 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
           (SELECT (r.request->>'pull_request')::bigint FROM review_transitions r
            WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) ORDER BY r.seq LIMIT 1))
       AND t.was_here AND NOT t.here
+      -- A hold at the second transfer must keep observation open.
+      -- Use the immutable departure receipt, or reconstruct old rows
+      -- at their original cuts without considering later confirmations.
+      AND review_branch_matches(
+          CASE WHEN (t.subject->'departing_branch'->>'sprint_id',t.subject->'departing_branch'->>'task_id')=(sprint,task)
+               THEN t.subject->'departing_branch'
+               ELSE review_branch_at_cut(repo,sprint,task,t.seq,(t.subject->>'evidence_cut')::bigint,t.at) END,
+          target)
       AND NOT coalesce((SELECT other.here FROM issued other
               WHERE other.role<>t.role AND other.seq<t.seq ORDER BY other.seq DESC LIMIT 1),false)
     ORDER BY t.seq LIMIT 1
@@ -1279,28 +1356,9 @@ $$;
 -- ref observation supersedes a push only beyond its evidence cursor.
 CREATE OR REPLACE FUNCTION review_bound_head_matches(repo text, sprint text, task text, target text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
-    WITH pin AS (
-        SELECT subject->>'branch_ref' AS ref FROM history WHERE action='review.branch_bound'
-          AND subject->>'repo_id'=repo AND subject->>'sprint_id'=sprint AND subject->>'task_id'=task
-        ORDER BY seq LIMIT 1
-    )
-    SELECT coalesce((SELECT CASE
-        WHEN remote.seq IS NOT NULL AND coalesce(e.seq,0)<=coalesce((remote.subject->>'prior_branch_seq')::bigint,0)
-            THEN (remote.subject->>'head_sha') IS NOT DISTINCT FROM target
-        ELSE e.seq IS NULL OR e.sha=target END
-    FROM pin LEFT JOIN LATERAL review_handoff_cut(repo,sprint,task,target) cutoff ON true
-    LEFT JOIN LATERAL (
-        SELECT h.seq,h.subject FROM history h WHERE h.action='review.remote_head'
-          AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=pin.ref
-          AND (cutoff.h_cut IS NULL OR h.seq<=cutoff.h_cut)
-        ORDER BY h.seq DESC LIMIT 1
-    ) remote ON true
-    LEFT JOIN LATERAL (
-        SELECT seq,sha FROM evidence WHERE repo_id=repo AND kind='branch_head' AND body->>'ref'=pin.ref
-          AND coalesce(seq<=cutoff.e_cut,review_observation_seq(repo,seq,true)<=cutoff.h_cut,
-                       stored_at<=cutoff.until_time,true)
-        ORDER BY seq DESC LIMIT 1
-    ) e ON true),true)
+    SELECT review_branch_matches(review_branch_at_cut(repo,sprint,task,
+        cutoff.h_cut,cutoff.e_cut,cutoff.until_time),target)
+    FROM (SELECT 1) anchor LEFT JOIN LATERAL review_handoff_cut(repo,sprint,task,target) cutoff ON true
 $$;
 
 CREATE OR REPLACE FUNCTION restore_review_observations(repo text, sprint text, task text)
@@ -1333,9 +1391,9 @@ RETURNS void LANGUAGE sql AS $$
           AND subject->>'repo_id'=repo AND subject->>'sprint_id'=sprint AND subject->>'task_id'=task
         ORDER BY seq LIMIT 1
     ) pin ON true
-    CROSS JOIN LATERAL review_preissue_observation(repo,sprint,task,pin.ref,a.target_sha,
-        h.seq,(h.subject->>'evidence_cut')::bigint,a.issued_at,s.history_cut,s.evidence_cut,s.recorded_at) d
-    WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task) AND s.request->>'action'='submit'
+    CROSS JOIN LATERAL review_before_start(s,pin.ref,h,a) d
+    WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task)
+      AND s.request->>'action' IN ('submit','reassign')
       AND s.response->>'outcome'='recorded' AND NOT review_guard_retired(repo,a.assignment_id,a.generation)
       AND EXISTS (SELECT FROM review_transitions r
         WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) AND r.seq>s.seq
@@ -1358,7 +1416,8 @@ RETURNS void LANGUAGE sql AS $$
     SELECT repo,sprint,task,'observed-' || gen_random_uuid()::text,'coordinator',
            jsonb_build_object('action','development_changed','head_sha',d.sha,
                'source',d.source,'pull_request',s.request->'pull_request',
-               'pre_submission',d.pre_submission,
+               'pre_submission',d.pre_submission,'review_seq',s.seq,'cause_seq',d.seq,
+               'reviewer_id',s.request->>'assignment_id','reviewer_generation',s.request->'generation',
                'assignment_id',pin.subject->>'assignment_id','generation',pin.subject->'generation'),
            jsonb_build_object('outcome','recorded','phase',l.response->>'phase',
                'unauthorized_head_change',l.response->'unauthorized_head_change'='true'
@@ -1410,11 +1469,16 @@ RETURNS void LANGUAGE sql AS $$
                 AND u.seq<=s.seq AND u.response->>'outcome'='recorded'
                 AND u.request->>'action' IN ('submit','head_changed','reassign','replace')
                 AND u.request->'pull_request'=s.request->'pull_request'
-                AND (a.not_before>u.recorded_at OR (
-                    u.request->>'action'='submit' AND NOT EXISTS (
+                -- A request can start before submission and acquire the
+                -- lock after it. Submission needed its own current SHA.
+                -- Use the same last possible issuance as review_changes,
+                -- only for submit, never for an independent ref reading.
+                AND (a.not_before>u.recorded_at OR (u.request->>'action'='submit' AND (
+                    a.seq>review_developer_at(repo,sprint,task,u.request->>'head_sha',u.recorded_at)
+                    OR NOT EXISTS (
                         SELECT FROM review_transitions earlier
                         WHERE (earlier.repo_id,earlier.sprint_id,earlier.task_id)=(repo,sprint,task)
-                          AND earlier.seq<u.seq AND earlier.response->>'outcome'='recorded')))
+                          AND earlier.seq<u.seq AND earlier.response->>'outcome'='recorded'))))
                 AND NOT EXISTS (
                     SELECT FROM review_transitions t
                     WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
@@ -1433,9 +1497,8 @@ RETURNS void LANGUAGE sql AS $$
         SELECT true,p.sha,p.source,p.observed,p.seq FROM assignments a JOIN history h
           ON h.action='assignment.issued' AND h.subject->>'repo_id'=repo AND h.subject->>'role'='guardrail'
           AND h.subject->>'assignment_id'=a.assignment_id AND h.subject->>'generation'=a.generation::text
-        CROSS JOIN LATERAL review_preissue_observation(repo,sprint,task,pin.subject->>'branch_ref',a.target_sha,
-            h.seq,(h.subject->>'evidence_cut')::bigint,a.issued_at,s.history_cut,s.evidence_cut,s.recorded_at) p
-        WHERE s.request->>'action'='submit' AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+        CROSS JOIN LATERAL review_before_start(s::review_transitions,pin.subject->>'branch_ref',h,a) p
+        WHERE s.request->>'action' IN ('submit','reassign') AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
           AND a.assignment_id=s.request->>'assignment_id' AND a.generation::text=s.request->>'generation'
         ORDER BY pre_submission,observed,seq,source LIMIT 1
     ) d

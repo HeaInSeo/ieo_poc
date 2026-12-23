@@ -21,7 +21,7 @@ fn changes(e: &Env) -> i64 {
     )
 }
 
-fn no_old_cursors(e: &Env) {
+fn clear_legacy_cursors(e: &Env) {
     legacy_shape(
         e,
         "history",
@@ -34,6 +34,10 @@ fn no_old_cursors(e: &Env) {
         "UPDATE review_transitions SET history_cut=NULL,evidence_cut=NULL",
         &[],
     );
+}
+
+fn no_old_cursors(e: &Env) {
+    clear_legacy_cursors(e);
     legacy_shape(
         e,
         "history",

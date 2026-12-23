@@ -6302,6 +6302,11 @@ fn r18_review(e: &Env, id: &str, sha: &str, state: &str, pr: bool) {
 }
 
 fn r18_plan(e: &Env, recorded: bool) {
+    r18_register(e, recorded);
+    r11_develop(e, 0, SHA1);
+}
+
+fn r18_register(e: &Env, recorded: bool) {
     let mut s = spec("repo-a", 5, 4);
     s["tasks"][2]["prerequisites"] = json!([]);
     if recorded {
@@ -6319,7 +6324,6 @@ fn r18_plan(e: &Env, recorded: bool) {
         .0,
         201
     );
-    r11_develop(e, 0, SHA1);
 }
 
 #[test]
