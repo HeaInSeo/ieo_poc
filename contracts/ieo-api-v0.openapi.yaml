@@ -1568,9 +1568,11 @@ paths:
         without a possible return before submission follows that submission.
         A developer issued after a post-rejection observation cannot
         violate the previous review just because it began waiting earlier.
-        A recorded
-        rejection by the previous reviewer also precedes its successor's
-        issuance even if the latter was requested while review was pending.
+        A recorded rejection by the previous reviewer precedes its
+        successor's issuance even if both that issuance and the subsequent
+        development issuance began waiting during review. Exclude changes
+        journaled after the successor from the rejected interval. Retain
+        the rejection time bound for earlier entries.
         An authorized correction retires the rejected candidate without
         marking a violation. On upgrade this includes a direct submission
         followed by rejection and confirmed correction pushes, including
@@ -1603,7 +1605,10 @@ paths:
         is first named later. A combined head_changed transition has
         the same two observation intervals as invalidate and reassign.
         Fence the unsubmitted successor independently of the prior
-        reviewer while the prior review is still pending. Returning
+        reviewer while the prior review is still pending. On upgrade
+        apply the same pre-binding ref set to the successor. Filter
+        ref observations by the successor's first vote before selecting
+        a departure. Returning
         to the departed SHA requires a new generation and report.
         No new review or violation is charged for that pre-review departure.
         Retain confirmed remote heads by repository and ref for later
@@ -1612,6 +1617,12 @@ paths:
         approval even if the ref subsequently returns. If legacy pushes
         cannot establish the latest head, hold judgment and merge until
         a fresh ref observation. The import time does not imply a violation.
+        A confirmed legacy push by another task on this PR or bound ref
+        still proves a departure when its developer was issued after
+        submission and the push was within the review interval. Preserve
+        that violation even after a matching ref read. A completed handoff
+        ends the interval. Use the writer's replacement or an existing
+        import as an upper bound, never the order of request IDs.
         On first binding, check the latest remote observation even if it
         predates issuance. A pre-existing mismatch holds judgment and
         prerequisite credit until confirmed, without counting as a change

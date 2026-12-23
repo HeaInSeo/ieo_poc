@@ -82,3 +82,6 @@ fn p07_r43_3_ref_before_import_without_full_handoff() {
         }
     }
 }
+
+#[path = "r44.rs"]
+mod r44;

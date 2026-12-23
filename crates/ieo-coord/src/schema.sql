@@ -931,10 +931,25 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
     )
 $$;
 
+-- Resolve each successful push against its original active developer.
+-- The first subsequent developer issuance is a strict upper bound for
+-- the push. Never infer a completion time from request names or import.
+CREATE OR REPLACE VIEW review_push_bounds AS
+    SELECT w.repo_id,'refs/heads/' || (w.request->>'branch') AS ref,
+           w.result->>'head_sha' AS sha,d.seq AS issued,
+           (SELECT min(n.seq) FROM review_developer_issues n
+            WHERE n.repo_id=w.repo_id AND n.seq>d.seq) AS superseded,
+           d.sprint_id,d.task_id,d.not_before,w.pull_request,w.request_id
+    FROM github_write_intents w LEFT JOIN review_developer_issues d ON d.repo_id=w.repo_id
+      AND d.assignment_id=w.request->'candidate'->>'assignment_id'
+      AND d.generation::text=w.request->'candidate'->>'generation'
+      AND d.request->>'branch_ref'='refs/heads/' || (w.request->>'branch')
+    WHERE w.request->'merge'='false' AND w.result->>'outcome'='pushed';
+
 -- One observation interval per Guardrail issuance, whether or not a
 -- submission followed. Watch earlier refs only until the first binding.
 -- The final ref is replayed back to issuance even when identified later.
-CREATE OR REPLACE FUNCTION review_window_observation(
+CREATE OR REPLACE FUNCTION review_window_changes(
     repo text,sprint text,task text,pinned text,target text,
     issued_seq bigint,issued_cut bigint,issued_time timestamptz,
     end_seq bigint,end_cut bigint,end_time timestamptz,watch_from bigint
@@ -992,6 +1007,17 @@ LANGUAGE sql STABLE AS $$
            OR coalesce(d.seq<=CASE WHEN d.is_evidence THEN b.e_cut ELSE b.h_cut END,
                        review_observation_seq(repo,d.seq,d.is_evidence)<=b.h_cut,
                        d.observed<=b.bound_at,true))
+$$;
+
+-- Select the first event only after applying the caller's vote boundary.
+CREATE OR REPLACE FUNCTION review_window_observation(
+    repo text,sprint text,task text,pinned text,target text,
+    issued_seq bigint,issued_cut bigint,issued_time timestamptz,
+    end_seq bigint,end_cut bigint,end_time timestamptz,watch_from bigint
+) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
+LANGUAGE sql STABLE AS $$
+    SELECT d.* FROM review_window_changes(repo,sprint,task,pinned,target,
+        issued_seq,issued_cut,issued_time,end_seq,end_cut,end_time,watch_from) d
     ORDER BY review_observation_seq(repo,d.seq,d.is_evidence),d.observed,d.seq,d.source LIMIT 1
 $$;
 
@@ -1017,6 +1043,23 @@ LANGUAGE sql STABLE AS $$
         start_row.repo_id,start_row.sprint_id,start_row.task_id,pinned,start_row.request->>'head_sha',
         review_transition_cut(start_row),start_row.evidence_cut,start_row.recorded_at,
         end_seq,end_cut,end_time,review_issuance_seq(start_row.repo_id,start_row.sprint_id,start_row.task_id,start_row.request))
+    UNION ALL
+    -- An imported push is independent of the latest ref read. A different
+    -- task could write this PR or ref on the previous release. Require the
+    -- writer's issuance after submission and bound the write by succession
+    -- or import before a completed handoff. Never timestamp it at import.
+    SELECT b.sha,'legacy_shared:' || b.request_id,NULL,NULL,false
+    FROM review_push_bounds b JOIN history h ON h.action='review.remote_head'
+        AND h.subject->>'source'='legacy_push' AND h.subject->>'repo_id'=b.repo_id
+        AND h.subject->>'branch_ref'=b.ref AND b.issued<h.seq
+    WHERE start_row.history_cut IS NULL AND b.repo_id=start_row.repo_id
+      AND (b.sprint_id,b.task_id)<>(start_row.sprint_id,start_row.task_id)
+      AND (b.ref=pinned OR b.pull_request::text=start_row.request->>'pull_request')
+      AND b.sha<>start_row.request->>'head_sha' AND b.not_before>start_row.recorded_at
+      AND (end_seq IS NULL AND end_time IS NULL OR least(b.superseded,h.seq)<=end_seq)
+      AND NOT EXISTS (SELECT FROM history actual WHERE actual.action='review.remote_head'
+          AND actual.subject->>'repo_id'=b.repo_id AND actual.subject->>'source'='push:' || b.request_id)
+    ORDER BY observed,seq,source LIMIT 1
 $$;
 
 -- Reassignment after invalidation can wait for a ref to be
@@ -1043,11 +1086,10 @@ CREATE OR REPLACE FUNCTION review_successor_departure(
     end_seq bigint,end_cut bigint,end_time timestamptz
 ) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
 LANGUAGE sql STABLE AS $$
-    SELECT c.* FROM review_changes(repo,sprint,task,pinned,target,issued_seq,issued_cut,issued_time) c
+    SELECT c.* FROM review_window_changes(repo,sprint,task,pinned,target,
+        issued_seq,issued_cut,issued_time,end_seq,end_cut,end_time,issued_seq) c
     CROSS JOIN LATERAL (SELECT review_observation_seq(repo,c.seq,c.is_evidence) AS pos) h
-    WHERE coalesce(c.seq<=CASE WHEN c.is_evidence THEN end_cut ELSE end_seq END,
-                   h.pos<=end_seq,c.observed<=end_time,true)
-      AND (c.source='assignment' OR h.pos>review_first_vote(repo,aid,gen))
+    WHERE c.source='assignment' OR h.pos>review_first_vote(repo,aid,gen)
     ORDER BY h.pos,c.observed,c.seq,c.source LIMIT 1
 $$;
 
@@ -1265,20 +1307,6 @@ CREATE OR REPLACE FUNCTION review_support_at(
                                      AND r.state='changes_requested' AND r.seq>a.seq)))
     )
 $$;
-
--- Resolve each successful push against its original active developer.
--- The first subsequent developer issuance is a strict upper bound for
--- the push. Never infer a completion time from request names or import.
-CREATE OR REPLACE VIEW review_push_bounds AS
-    SELECT w.repo_id,'refs/heads/' || (w.request->>'branch') AS ref,
-           w.result->>'head_sha' AS sha,d.seq AS issued,
-           (SELECT min(n.seq) FROM review_developer_issues n
-            WHERE n.repo_id=w.repo_id AND n.seq>d.seq) AS superseded
-    FROM github_write_intents w LEFT JOIN review_developer_issues d ON d.repo_id=w.repo_id
-      AND d.assignment_id=w.request->'candidate'->>'assignment_id'
-      AND d.generation::text=w.request->'candidate'->>'generation'
-      AND d.request->>'branch_ref'='refs/heads/' || (w.request->>'branch')
-    WHERE w.request->'merge'='false' AND w.result->>'outcome'='pushed';
 
 -- Apply the same ordering to the live candidate and to historical
 -- reads that include the migration receipt. Preserve that receipt.
@@ -1633,6 +1661,17 @@ RETURNS void LANGUAGE sql AS $$
     WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task)
       AND s.request->>'action' IN ('submit','head_changed','reassign','replace')
       AND s.response->>'outcome'='recorded'
+      -- A recorded rejection required the original guard to still own
+      -- the slot. Its successor is an extra upper bound on that interval.
+      -- Keep the recorded time test as well: later issuance alone does
+      -- not put an earlier, already authorized correction before reject.
+      AND NOT EXISTS (
+          SELECT FROM history g
+          WHERE stop.history_cut IS NULL AND stop.request->>'action'='reject'
+            AND g.action='assignment.issued' AND g.subject->>'role'='guardrail'
+            AND g.subject->>'repo_id'=repo
+            AND g.seq>review_issuance_seq(repo,sprint,task,stop.request)
+            AND g.seq<=review_observation_seq(repo,d.seq,d.is_evidence))
       AND (l.response->>'unauthorized_head_change'='false'
         OR (stop.request->>'action'='reject' AND stop.response->>'phase'='Blocked'
             AND NOT EXISTS (SELECT FROM review_transitions v
