@@ -1,0 +1,56 @@
+running 4 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_1_current_objection_during_transfer ... P07 prior DB CLAIMSTOP
+P07 R37-1 tag=CLAIMSTOP pass=0 closed=true departures=0 violations=0 judgment="accepted" next=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_1_current_objection_during_transfer' (3165) panicked at crates/ieo-coord/tests/review_lifecycle/r37.rs:165:13:
+assertion `left == right` failed
+  left: (16, 16, 0, 0)
+ right: (0, 0, 1, 1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_2_second_submission_replacement ... P07 prior DB SECONDSWAP
+P07 R37-2 mode=SECONDSWAP pass=0 current=true late="current" queue=202
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_2_second_submission_replacement' (3203) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:224:13:
+assertion `left == right` failed
+  left: (Bool(true), String("current"), 202, 0)
+ right: (Bool(false), String("preserved_late"), 409, 0)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_3_accepted_after_waiting_for_approval ... P07 prior DB POSTWAIT
+P07 R37-3 tag=POSTWAIT pass=0 current=0 closed=false next=409 violations=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_3_accepted_after_waiting_for_approval' (3237) panicked at crates/ieo-coord/tests/review_lifecycle/r37.rs:218:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: (0, false, 409, 0, 0)
+ right: (1, true, 201, 0, 0)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_4_revoked_unused_proposal ... P07 prior DB PREVRUN
+P07 R37-4 mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_4_revoked_unused_proposal' (3274) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:631:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: (409, 0, 0)
+ right: (201, 1, 1)
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_1_current_objection_during_transfer
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_2_second_submission_replacement
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_3_accepted_after_waiting_for_approval
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_4_revoked_unused_proposal
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 171 filtered out; finished in 3.61s
