@@ -1,0 +1,47 @@
+running 3 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_1_departure_before_reassignment ... P07 R38-1 mode=steady reassign=201 current=true approved=true verdict="accepted" merge=(200, 2)
+P07 R38-1 mode=live reassign=201 current=true approved=true verdict="accepted" merge=(200, 2)
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_1_departure_before_reassignment' (3579) panicked at crates/ieo-coord/tests/review_lifecycle/r38.rs:74:9:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_2_correction_after_changed_candidate ... P07 prior DB NEWHEAD
+P07 R38-2 tag=NEWHEAD pass=0 departures=0 current=true late="current" queue=202
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_2_correction_after_changed_candidate' (3662) panicked at crates/ieo-coord/tests/review_lifecycle/r38.rs:184:13:
+assertion `left == right` failed
+  left: (0, Bool(true), String("current"), 202)
+ right: (1, Bool(false), String("preserved_late"), 409)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_3_repeated_invalidation_keeps_the_original_stop ... P07 prior DB PREVRUN
+P07 R38-3 reboot=false mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_3_repeated_invalidation_keeps_the_original_stop' (3695) panicked at crates/ieo-coord/tests/review_lifecycle/r33.rs:676:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: (409, 0, 0)
+ right: (201, 1, 1)
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_1_departure_before_reassignment
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_2_correction_after_changed_candidate
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_3_repeated_invalidation_keeps_the_original_stop
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 175 filtered out; finished in 4.50s
