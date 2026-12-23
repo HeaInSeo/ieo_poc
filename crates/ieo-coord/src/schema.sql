@@ -1281,7 +1281,7 @@ $$;
 -- particular, exclude other work still owning or later reusing the ref.
 -- Preserve the difference between zero observations and unresolved ones.
 CREATE OR REPLACE FUNCTION review_legacy_push_at_cut(
-    repo text, ref text, through_seq bigint
+    repo text, ref text, through_seq bigint, observation_seq bigint
 ) RETURNS TABLE(origin bigint,sha text) LANGUAGE sql STABLE AS $$
     SELECT h.seq,CASE WHEN count(DISTINCT w.result->>'head_sha')=1
                       THEN min(w.result->>'head_sha') END
@@ -1297,6 +1297,12 @@ CREATE OR REPLACE FUNCTION review_legacy_push_at_cut(
       AND h.subject->>'source'='legacy_push'
       AND EXISTS (SELECT FROM review_developer_issues successor
                   WHERE successor.repo_id=repo AND successor.seq>d.seq AND successor.seq<=through_seq)
+      -- The first successor is an upper bound for *all* pushes by d.
+      -- A journaled ref read beyond that bound has already superseded
+      -- them, even when both the read and the handoff predate import.
+      -- A read with no proven order must still agree with the pushes.
+      AND NOT EXISTS (SELECT FROM review_developer_issues successor
+                      WHERE successor.repo_id=repo AND successor.seq>d.seq AND successor.seq<observation_seq)
     GROUP BY h.seq
 $$;
 
@@ -1332,13 +1338,14 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
           AND (h_cut IS NULL OR h.seq<=h_cut)
         ORDER BY h.seq DESC LIMIT 1
     ) remote ON true
-    LEFT JOIN LATERAL review_legacy_push_at_cut(repo,pin.ref,h_cut) prior ON h_cut IS NOT NULL
     LEFT JOIN LATERAL (
         SELECT e.seq,e.sha FROM evidence e WHERE e.repo_id=repo AND e.kind='branch_head' AND e.body->>'ref'=pin.ref
           AND coalesce(e.seq<=e_cut,review_observation_seq(repo,e.seq,true)<=h_cut,
                        e.stored_at<=until_time,true)
         ORDER BY e.seq DESC LIMIT 1
     ) e ON true
+    LEFT JOIN LATERAL review_legacy_push_at_cut(repo,pin.ref,h_cut,
+        review_observation_seq(repo,e.seq,true)) prior ON h_cut IS NOT NULL AND remote.seq IS NULL
 $$;
 
 CREATE OR REPLACE FUNCTION review_branch_matches(observation jsonb,target text)
@@ -1579,7 +1586,10 @@ RETURNS void LANGUAGE sql AS $$
             AND (d.pre_submission OR t.request->'pre_submission' IS DISTINCT FROM 'true'::jsonb));
 
     -- A later submission clears the previous round's departure, not
-    -- a PR violation. Inspect each prior interval through rejection, replacement or final expiry.
+    -- a PR violation. Inspect each prior interval through its first stop.
+    -- A same-head invalidation may have retired only the preissue
+    -- departure. A later binding can still prove a distinct departure
+    -- during the submitted review, before that invalidation.
     -- Record a newly discovered violation after the immutable receipts,
     -- without retiring the current corrected candidate.
     WITH latest AS (
@@ -1599,7 +1609,7 @@ RETURNS void LANGUAGE sql AS $$
           AND (t.request->>'action' IN ('reject','invalidate','replace','head_changed','reassign','submit')
                OR (t.request->>'action'='timeout' AND t.response->>'phase'='Blocked'))
           AND t.response->>'outcome'='recorded' ORDER BY t.seq LIMIT 1
-    ) stop ON stop.request->>'action' IN ('reject','replace','timeout')
+    ) stop ON stop.request->>'action' IN ('reject','replace','timeout','invalidate')
     LEFT JOIN LATERAL (
         SELECT h.subject->>'branch_ref' AS ref FROM history h WHERE h.action='review.branch_bound'
           AND h.subject->>'repo_id'=repo AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task

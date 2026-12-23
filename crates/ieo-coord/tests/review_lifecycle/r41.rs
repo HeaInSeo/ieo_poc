@@ -132,3 +132,6 @@ fn p07_r41_2_push_precedes_both_transfers() {
 fn p07_r41_3_confirm_then_reuse() {
     check_handoff(true);
 }
+
+#[path = "r42.rs"]
+mod r42;

@@ -1230,6 +1230,16 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
                  (SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='branch_head'))",
         &[&repo, &sprint, &task, &event_id, &who.name, &request, &response],
     )?;
+    // A successor can already have reported and then lost its head
+    // while the previous review was still pending. The new transition
+    // identifies which generation survived. Replay under both locks
+    // before it can be reassigned, just as for a restart or late binding.
+    if action == "invalidate" && response["outcome"] == "recorded" {
+        tx.query_one(
+            "SELECT restore_review_observations($1,$2,$3)",
+            &[&repo, &sprint, &task],
+        )?;
+    }
     ok(201, response)
 }
 

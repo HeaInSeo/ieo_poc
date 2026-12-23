@@ -1596,8 +1596,11 @@ paths:
         A different development assignment, or a ref departure after
         the successor's report, retires that generation. Replay this
         interval even when the first binding follows reassignment.
-        Include a same-SHA successor already issued when the previous
-        generation was invalidated. Returning to its SHA requires a
+        Invalidation replays the surviving successor's interval from
+        issuance, including departures after its report but before
+        invalidation. The previous submitted interval runs up to
+        invalidation even when the SHA is unchanged and the branch
+        is first named later. Returning to its SHA requires a
         new generation and report. No new review
         or violation is charged for that pre-review departure.
         Retain confirmed remote heads by repository and ref for later
@@ -1640,7 +1643,9 @@ paths:
         transfer, replaying older transfers from their original journal
         cuts. Include late imports of confirmed pushes proven to precede
         the transfer by developer succession. Conflicting heads require
-        fresh confirmation. Import alone cannot confirm a held transfer. An external
+        fresh confirmation. A branch observation proven to follow
+        supersession of every pushing generation resolves those pushes
+        even before import. Import alone cannot confirm a held transfer. An external
         objection or effective Guardrail objection between transfers
         withdraws acceptance until rejudgment, including after dismissal.
         Resolve claim ownership, revision and retirement at the transfer
