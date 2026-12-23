@@ -1,0 +1,1351 @@
+running 184 tests
+test github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=8a5bff9a96e80ed13d43ddfebca28ef1f53cf2a5 94212358c6570282be1a8fd4dcdc5b1c541af8f5 refs/heads/topic/test
+P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event=verdict-repo-b-p06-b-done receiver={"head_sha":"94212358c6570282be1a8fd4dcdc5b1c541af8f5","merged_sha":"4444444444444444444444444444444444444444","pr":7}
+P06 timeline request=merge-lost proof_release_barrier=2026-12-23 13:41:32.949114+00 receipt_observed=2026-12-23 13:41:32.971776+00 elapsed_ms=116 takeover_count=1 takeover={"assigned_at":"2026-12-23 13:41:33.006413+00","assignment_id":"P06-A2","checkpoint_sha256":"0fa55538b489010827ef7998231bbb74cef3b2a288105f18210cc29e016bb9b1","delivery_id":"D-t-repo-a-development-P06-A2-0-1","generation":0,"reported_by":"sup-dev-a","seq":1,"session_id":"p06-resumed-role","taken_at":"2026-12-23 13:41:33.055674+00"}
+P06 request=merge-lost confirmed=true elapsed_ms=116 additional_writes=0 successor=1 driver=review_lifecycle_test_pid:4118 admission=coordinator_event event="verdict-repo-a-merge-reconciled" receipt={"head_sha":"94212358c6570282be1a8fd4dcdc5b1c541af8f5","merged_sha":"4444444444444444444444444444444444444444","outcome":"merged","reconciled":true}
+ok
+test historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle ... ok
+test p07_fourth_rejection_records_one_limit_decision ... P07 G5 revised_ceiling=4 issuance=409 option="검토 정책 재결정" resume="명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
+P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3
+ok
+test p07_g5_after_replacement_timeout_also_respects_the_four_review_limit ... P07 R8 ceiling=3 expired=2 active=0 replacements=1 G5=202 replay=409 event=limit-POC-01-01-01-guardrail-c3 outbox=1 raised_same=409 options=["정지 유지: 만료된 검토 배정의 권한을 이미 회수했다. 동일 후보에 대체 검토자를 추가 배정하지 않는다.","새 후보의 검토 조건 재확인: 명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다. 독립 검토 4회 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다."] resume="명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다. 독립 검토 4회 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다."
+P07 R8 new_before_invalidation=409 old_after_invalidation=409 new_after_invalidation=409
+ok
+test p07_g5_after_replacement_timeout_requires_a_new_candidate ... P07 R8 ceiling=1 expired=2 active=0 replacements=1 G5=202 replay=409 event=limit-POC-01-01-01-guardrail-c1 outbox=1 raised_same=409 options=["정지 유지: 만료된 검토 배정의 권한을 이미 회수했다. 동일 후보에 대체 검토자를 추가 배정하지 않는다.","새 후보의 검토 조건 재확인: 명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다."] resume="명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다."
+P07 R8 new_before_invalidation=409 old_after_invalidation=409 new_after_invalidation=201
+ok
+test p07_only_current_unwithdrawn_independent_approval_allows_judgment ... P07 case=p07-original-approved head=1111111111111111111111111111111111111111 verdict=accepted event="verdict-repo-a-p07-original-approved"
+P07 case=p07-old-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-old-approval"
+P07 case=p07-self-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-self-approval"
+P07 case=p07-current-approval head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-current-approval"
+P07 case=p07-withdrawn-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-withdrawn-approval"
+P07 case=p07-correction-approved head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-correction-approved"
+ok
+test p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover ... P07 timeout after_run successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout after_run successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout error successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout error successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate after_run successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate after_run successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate error successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate error successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+ok
+test p07_pending_review_fences_fast_forward_and_forced_head_changes ... P07 R10-1 force=false late=preserved_late gap_push=409 intents=0
+P07 invalidation gap force=false repro=409 previous_head=0 old_report=preserved_late
+P07 force=false before=dea266569faccef1fce594d0baf3d504c17237f4 after=9b07879237f052b283743ba87124f4968883899e push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+P07 R10-1 force=true late=preserved_late gap_push=409 intents=0
+P07 invalidation gap force=true repro=409 previous_head=0 old_report=preserved_late
+P07 force=true before=dea266569faccef1fce594d0baf3d504c17237f4 after=20af23f5de58c0f86fc6d9ce535ed68501643820 push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+ok
+test p07_r10_approved_generation_survives_same_sha_issue ... P07 R10-5 same=409 unrelated=409 approved=retained new_head=201
+ok
+test p07_r10_first_expiry_without_assignment_budget_reports_revocation ... P07 R10-6 G5=202 duplicate=409 revoked=1 notice=1
+ok
+test p07_r10_fourth_replacement_reject_notifies_once_with_budget_left ... P07 R10-7 replacement_rejected=4 replay=200 fifth=409 notice=1
+ok
+test p07_r10_out_of_order_claim_cannot_restore_approval ... P07 R10-2 revisions=1,3,2 accepted_then_blocked merge=409x4 intents=0
+ok
+test p07_r10_rechecks_replacement_at_issue_for_the_whole_pr ... P07 R10-3 candidates=2 replacement=1 second=409 issued_unchanged
+ok
+test p07_r11_development_returns_to_reviewed_sha ... P07 R11-2 approved=false A-B-A stored=1 merge=409 writes=0 revoked=G1
+P07 R11-2 approved=true A-B-A stored=1 merge=409 writes=0 revoked=G1
+ok
+test p07_r11_different_events_cannot_reopen_a_stale_verdict ... P07 R11-1 stale_reject=true blocked=409x2 writes=0
+P07 R11-1 stale_reject=false blocked=409x2 writes=0
+ok
+test p07_r11_fourth_invalidation_reports_review_exhaustion ... P07 R11-5 invalidated=4 issued=4 notice=1 outbox=1 fifth=409
+ok
+test p07_r11_g5_after_invalidation_reports_revocation ... P07 R11-6 invalidation G5=202 replay=409 heads=0 issued=2 notice=1 outbox=1
+ok
+test p07_r11_issuance_serializes_with_final_delivery_fence ... P07 R11-7 fence_commit=1 issuance=201 stale_cas=409 lock_failures=0
+ok
+test p07_r11_latest_rejection_overrides_approval_once ... P07 R11-4 approve-reject-correct replay=200 duplicate=409 merge_old=409 new=accepted
+ok
+test p07_r11_new_task_cannot_strand_pending_review ... P07 R11-3 other_task=409 prior_timeout=201 after_revocation=201
+ok
+test p07_r11_replacement_requires_service_even_with_assign_scope ... P07 R11-8 user_with_assign=403 no_effect=1 service=201
+ok
+test p07_r13_approval_protected_until_task_completion ... P07 R13-6 switch=409 unchanged=1 after_restart=Correction
+ok
+test p07_r13_closed_guardrail_handoff_to_next_task ... P07 R13-7 unfinished=409 after_run=201 tasks=2/2 checkpoints=4 local_mismatch=held matched=stale_generation
+ok
+test p07_r13_departure_fences_takeover_and_repro_queue ... P07 R13-4 takeover=409 queue=409 replay=200 state="rejected_stale_generation"
+ok
+test p07_r13_g5_before_invalidation_cannot_leave_stale_advice ... P07 R13-8 before=409 after=202 notice="이전 검토 권한은 회수됐다. 승인된 배정 상한을 명세에 반영하고 새 후보의 개발 head, 무효화 기록, 배정 자격과 남은 검토 횟수·예산을 확인한다. 재배정만으로 무단 변경 위반은 해소되지 않는다."
+ok
+test p07_r13_judgment_serializes_ci_and_review ... P07 R13-2 evidence_writer_admitted=false concurrent="not_accepted"
+ok
+test p07_r13_late_revision_keeps_current_claim_and_receipt ... P07 R13-10 restart=false current=3 verdict=reject historical=2
+P07 R13-10 restart=true current=3 verdict=reject historical=2
+ok
+test p07_r13_merge_get_departure_survives_return_and_restart ... P07 R13-1 GET/PUT=(1, 0) statuses=409/409 recorded=1
+ok
+test p07_r13_pending_can_expire_after_developer_moves ... P07 R13-5 3599=409 3600=201
+ok
+test p07_r13_replacement_caller_checked_before_g5 ... P07 R13-9 user_first=true denied=403 service=202 repeats=409 decisions=1
+P07 R13-9 user_first=false denied=403 service=202 repeats=409 decisions=1
+ok
+test p07_r13_required_ci_cannot_be_substituted ... P07 R13-3 missing="not_accepted" complete="accepted"
+ok
+test p07_r14_bound_branch_departure_survives_a_return ... P07 R14-3 approved=true unrelated=0 departure=1
+P07 R14-3 approved=true A-B-A PUT=0 intents=0 restart=held
+P07 R14-3 approved=false unrelated=0 departure=1
+P07 R14-3 approved=false A-B-A PUT=0 intents=0 restart=held
+ok
+test p07_r14_departed_claims_are_history_even_before_revocation ... P07 R14-7 restart=false previous=false late=false disposition="preserved_late" claims=0 outcome="not_accepted"
+P07 R14-7 restart=true previous=false late=false disposition="preserved_late" claims=0 outcome="not_accepted"
+ok
+test p07_r14_first_timeout_and_g5_order ... P07 R14-6 before=None after=202 notice="만료된 검토 권한을 회수했다. 사용자가 승인한 배정 상한을 명세에 반영하고 현재 head와 배정 자격, PR별 대체 미사용과 남은 검토 횟수·예산을 재확인한다."
+P07 R14-6 before=Some(409) after=202 notice="만료된 검토 권한을 회수했다. 사용자가 승인한 배정 상한을 명세에 반영하고 현재 head와 배정 자격, PR별 대체 미사용과 남은 검토 횟수·예산을 재확인한다."
+ok
+test p07_r14_invalidate_original_after_move_to_other_task ... P07 R14-5 invalidate=201 reverted={"assignment_id":"G1","generation":0} foreign=409
+P07 R14-5 current=D2/G2 original_issued=2 old_claim=late
+ok
+test p07_r14_main_ci_and_followups_share_judgment_snapshot ... P07 R14-2 blocked=true concurrent="not_accepted" after="not_accepted" accepted/successor=(0, 0)
+ok
+test p07_r14_rejected_merge_fences_future_requests_after_restart ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=e85b9b6fda017124c784beba76466015309da87f c400795dd9c8312d755468c93cf52f5d0e0b4640 refs/heads/topic/test
+P07 case=head-race approved_sha=c400795dd9c8312d755468c93cf52f5d0e0b4640 actual_head=e85b9b6fda017124c784beba76466015309da87f successful_merges=0
+P07 R14-1 status=409 different_key=409 puts=1 departure=1 extra_intents=0 effect=false
+ok
+test p07_r14_replace_unclaimed_handoff ... P07 R14-4 replacement=201 after_unclaimed_expiry=true
+P07 R14-4 replaces=1 handoff=1 local_mismatch=held matched=stale_generation takeovers=1
+ok
+test p07_r15_approved_overflow_cannot_consume_revocation_notice ... P07 R15-6 early=409 after_revoke=202
+ok
+test p07_r15_authorized_correction_retires_prior_claim_and_reproduction ... P07 R15-3 before_new_review queue=409 report="preserved_late" current=false
+P07 R15-3 stale=rejected_stale_generation runs=0 violation=false corrected=accepted
+ok
+test p07_r15_closed_pull_preserves_only_bound_departures ... P07 R15-1 closed=409 reopened=409 GET/PUT=(3, 0) departures=1
+ok
+test p07_r15_judgment_and_reconciled_merge_use_one_snapshot ... P07 R15-4 waited=true during="not_accepted" receipt=false after="accepted" receipt=true
+ok
+test p07_r15_reassignment_needs_current_branch_at_issue_and_transition ... P07 R15-2 observed=B still_assigned=A issue=409
+P07 R15-2 return_to_A=true issue=201 changed_before_transition=409 confirmed=201
+P07 R15-2 observed=B still_assigned=A issue=409
+P07 R15-2 return_to_A=false issue=201 changed_before_transition=409 confirmed=201
+ok
+test p07_r15_stopped_review_can_handoff_only_after_matching_end ... P07 R15-5 stopped=4 checkpoints=8 dependent=true next=409
+P07 R15-5 unfinished=held latest_delivery_unknown=409
+P07 R15-5 stopped=4 checkpoints=8 dependent=false next=201
+ok
+test p07_r16_accepted_prerequisite_cannot_survive_stop ... P07 R16-3 historical=accepted latest=not_accepted before_after=409x4
+ok
+test p07_r16_generation_order_is_local_to_pinned_handoff ... P07 R16-1 G1/3=8 G2/0=9,10 stale=409 mismatched_pin=409
+ok
+test p07_r16_merge_reconciliation_remembers_intermediate_head ... P07 R15-4 waited=true during="not_accepted" receipt=false after="not_accepted" receipt=true
+P07 R16-2 wrong_pr_ref=ignored departure=1 return=A merged=true accepted=false
+ok
+test p07_r16_push_confirmation_retires_review_before_reassignment ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P07 R16-5 lost=false prior=409 report=preserved_late runs=0 violation=false
+P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P07 R16-5 lost=true prior=409 report=preserved_late runs=0 violation=false
+ok
+test p07_r16_stop_fences_reproduction_before_and_after_branch_change ... P07 R16-6 stopped=409 moved=409 runs=0 receipt=preserved end=201
+ok
+test p07_r16_terminal_revocation_allows_only_closed_independent_handoff ... P07 R16-4 action=timeout unknown=409 dependent=false next=201
+P07 R16-4 action=invalidate unknown=409 dependent=false next=201
+P07 R16-4 action=timeout unknown=409 dependent=true next=409
+ok
+test p07_r17_approval_withdrawal_fences_g1_before_transition ... P07 R17-1 external=false withdrawal=409 restart=409 successor_attempts=0
+P07 R17-1 external=true withdrawal=409 restart=409 successor_attempts=0
+ok
+test p07_r17_expired_replacement_can_yield_after_its_last_end ... P07 R17-5 late_end=false replacement2=409 unknown=409 independent=201 replay=200 end=201
+P07 R17-5 late_end=true replacement2=409 unknown=409 independent=201 replay=200 end=201
+ok
+test p07_r17_incomplete_push_reconciliation_retires_departed_candidate ... P07 R16-5 lost=true prior=409 report=preserved_late runs=0 violation=false
+P07 R17-3 unrelated=ignored ref=503 unknown=202 old=409 runs=0
+ok
+test p07_r17_ref_reuse_does_not_reopen_handed_off_acceptance ... P07 R17-6 handed_off=true old_departures=0 followup=201
+P07 R17-6 handed_off=false old_departures=1 followup=201
+ok
+test p07_r17_second_push_supersedes_first_observation ... P07 R17-2 second_recovered=false B=409 C=201 violation=false
+P07 R17-2 second_recovered=true B=409 C=201 violation=false
+ok
+test p07_r17_stopped_verified_result_is_not_acceptance ... P07 R17-4 recorded=true stop_only=409 not_accepted=201
+P07 R17-4 recorded=false stop_only=409 not_accepted=409
+ok
+test p07_r18_cross_repo_prerequisite_reads_one_review_state ... P07 R18-2 blocked=true concurrent=409
+ok
+test p07_r18_external_acceptance_requires_latest_development_sha ... P07 R18-1 result_recorded=false new_assignment=201
+P07 R18-1 result_recorded=true new_assignment=201
+ok
+test p07_r18_first_push_binds_review_before_submit ... P07 R18-3 issued_before_push=false old=409 current=201 repro=202
+P07 R18-3 issued_before_push=true old=409 current=201 repro=202
+ok
+test p07_r18_historical_rejection_cannot_overrule_new_external_acceptance ... P07 R18-6 earlier_rejection=true after_restart=checked
+P07 R18-6 earlier_rejection=false after_restart=checked
+ok
+test p07_r18_refused_push_keeps_bound_pr_observation ... P07 R18-4 refused=409 B=409 C=201 violation=false
+ok
+test p07_r18_unclaimed_replacement_retains_last_closed_checkpoint ... P07 R18-5 replacement=unclosed next=409
+P07 R18-5 replacement=accepted next=409
+P07 R18-5 replacement=none next=201
+P07 R18-5 replacement=not_accepted next=201
+ok
+test p07_r19_approval_must_predate_judgment_even_when_event_id_matches ... P07 R19-1 generation=1 event=original refresh=false next=409
+P07 R19-1 generation=1 event=distinct refresh=false next=409
+P07 R19-1 generation=0 event=original refresh=false next=409
+P07 R19-1 generation=1 event=original refresh=true next=201
+P07 R19-1 generation=1 event=distinct refresh=true next=201
+ok
+test p07_r19_first_review_cannot_resurrect_predeparture_claim ... P07 R19-2 before_open=false submit=409 decision=null current=false
+P07 R19-2 merge=409 intents=0 requests=0
+P07 R19-2 before_open=true submit=409 decision=null current=false
+P07 R19-2 merge=409 intents=0 requests=0
+ok
+test p07_r19_first_review_rechecks_branch_on_both_sides_of_open ... P07 R19-3 before_open=true preissued=false stale=409
+P07 R19-3 before_open=true preissued=true stale=409
+P07 R19-3 before_open=false preissued=false stale=409
+P07 R19-3 before_open=false preissued=true stale=409
+ok
+test p07_r19_handoff_after_both_successor_generations_expire ... P07 R19-5 handoff=none generation=0 next=201
+P07 R19-5 handoff=tamper generation=0 next=409
+P07 R19-5 handoff=unknown generation=0 next=409
+P07 R19-5 handoff=accepted generation=0 next=409
+P07 R19-5 handoff=missing generation=1 next=409
+P07 R19-5 handoff=accepted generation=1 next=409
+P07 R19-5 handoff=not_accepted generation=1 next=201
+ok
+test p07_r19_refused_first_correction_pins_unchanged_remote ... P07 R19-4 refused=409 confirm_push=true stale=409
+P07 R19-4 refused=409 confirm_push=false stale=409
+ok
+test p07_r20_bound_read_precedes_successful_push ... P07 R20-2 returned=true submit=409 current=false
+P07 R20-2 returned=false submit=201 current=true
+ok
+test p07_r20_correction_and_replacement_can_both_expire_before_takeover ... P07 R20-5 generation=1 control=none next=201
+P07 R20-5 generation=1 control=unknown next=409
+P07 R20-5 generation=1 control=accepted next=409
+P07 R20-5 generation=2 control=missing next=409
+P07 R20-5 generation=2 control=accepted next=409
+P07 R20-5 generation=2 control=not_accepted next=201
+ok
+test p07_r20_rejections_match_the_three_http_contracts ... P07 R20-6 assignments {"rejections":[{"code":"REVIEW_HEAD_MISMATCH","correction":"confirm the candidate on the bound branch before starting a new review","field":"target_sha","message":"the candidate does not match the bound branch","retryable_after_edit":true}]}
+P07 R20-6 repro-requests {"rejections":[{"code":"STALE_ASSIGNMENT","correction":"use the current review assignment and candidate","field":"target_sha","message":"the review candidate has changed","retryable_after_edit":true}]}
+P07 R20-6 checkpoints {"rejections":[{"code":"STALE_ASSIGNMENT","correction":"use the current review assignment and candidate","field":"checkpoint_json.target_sha","message":"the review candidate has changed","retryable_after_edit":true}]}
+ok
+test p07_r20_retired_preissue_can_continue_only_from_the_same_closed_handoff ... P07 R20-4 control=none next=201
+P07 R20-4 control=not_accepted next=201
+P07 R20-4 control=unknown next=409
+P07 R20-4 control=missing next=409
+P07 R20-4 control=accepted next=409
+P07 R20-4 control=tamper next=409
+P07 R20-4 control=still-current next=409
+ok
+test p07_r20_review_ref_survives_development_reissue ... P07 R20-3 changed_ref=false depart=true departures=1
+P07 R20-3 changed_ref=true depart=true departures=1
+P07 R20-3 changed_ref=false depart=false departures=0
+P07 R20-3 changed_ref=true depart=false departures=0
+ok
+test p07_r20_same_head_does_not_hide_later_rejection ... P07 R20-1 before_open=false same_event=false disposition="current" old=409
+P07 R20-1 before_open=false same_event=true disposition="current" old=409
+P07 R20-1 before_open=true same_event=false disposition="current" old=409
+P07 R20-1 before_open=true same_event=true disposition="current" old=409
+ok
+test p07_r21_assignment_departure_before_submit_requires_new_authority ... P07 R21-2 opened=true moved=true submit=409 counts=false
+P07 R21-2 opened=false moved=true submit=409 counts=false
+P07 R21-2 opened=true moved=false submit=201 counts=true
+P07 R21-2 opened=false moved=false submit=201 counts=true
+ok
+test p07_r21_correction_claims_belong_to_the_new_authority ... P07 R21-1 dev_first=false revision=false reject=true disposition="current" old=409
+P07 R21-1 reject=recorded merge=409 intents=0 requests=0
+P07 R21-1 dev_first=false revision=true reject=true disposition="current" old=409
+P07 R21-1 reject=recorded merge=409 intents=0 requests=0
+P07 R21-1 dev_first=true revision=false reject=true disposition="current" old=409
+P07 R21-1 reject=recorded merge=409 intents=0 requests=0
+P07 R21-1 dev_first=false revision=false reject=false disposition="current" old=409
+ok
+test p07_r21_last_unclaimed_regular_timeout_yields_only_to_independent_task ... P07 R21-5 control=none next=201
+P07 R21-5 control=not_accepted next=201
+P07 R21-5 control=accepted next=409
+P07 R21-5 control=unknown next=409
+P07 R21-5 control=missing next=409
+P07 R21-5 control=tamper next=409
+ok
+test p07_r21_replacement_conflicts_are_atomic_contract_rejections ... P07 R21-6 return_to_a=false {"rejections":[{"code":"REVIEW_HEAD_MISMATCH","correction":"confirm the candidate and resolve the head change before reassignment","field":"target_sha","message":"the expired candidate no longer matches the current review","retryable_after_edit":true}]}
+P07 R21-6 return_to_a=false {"rejections":[{"code":"REVIEW_HEAD_MISMATCH","correction":"confirm the candidate and resolve the head change before reassignment","field":"target_sha","message":"the expired candidate no longer matches the current review","retryable_after_edit":true}]}
+P07 R21-6 return_to_a=true {"rejections":[{"code":"REVIEW_HEAD_MISMATCH","correction":"confirm the candidate and resolve the head change before reassignment","field":"target_sha","message":"the expired candidate no longer matches the current review","retryable_after_edit":true}]}
+P07 R21-6 return_to_a=true {"rejections":[{"code":"REVIEW_HEAD_MISMATCH","correction":"confirm the candidate and resolve the head change before reassignment","field":"target_sha","message":"the expired candidate no longer matches the current review","retryable_after_edit":true}]}
+ok
+test p07_r21_upgrade_keeps_the_pr_branch_before_first_reissue ... P07 R21-3 main_seed=true omit=true depart=true departures=1 pins=1
+P07 R21-3 main_seed=true omit=false depart=true departures=1 pins=1
+P07 R21-3 main_seed=true omit=true depart=false departures=0 pins=1
+ok
+test p07_r22_before_open_keeps_ref_during_unlabelled_issuance ... P07 R22-1 other=false depart=true submit=409 current=false
+P07 R22-1 other=true depart=true submit=409 current=false
+P07 R22-1 other=false depart=false submit=201 current=true
+P07 R22-1 other=true depart=false submit=201 current=true
+P07 R22-1 successor other=true submit=201
+P07 R22-1 successor other=false submit=409
+ok
+test p07_r22_fourth_rejection_after_unclaimed_issuance_can_yield ... P07 R22-6 control=none next=201
+P07 R22-6 control=not_accepted next=201
+P07 R22-6 control=accepted next=409
+P07 R22-6 control=unknown next=409
+P07 R22-6 control=missing next=409
+P07 R22-6 control=tamper next=409
+P07 R22-6 control=dependent next=409
+P07 R22-6 without_session=none next=201
+P07 R22-6 without_session=accepted next=409
+P07 R22-6 without_session=unknown next=409
+P07 R22-6 without_session=missing next=409
+ok
+test p07_r22_new_generation_does_not_restore_a_withdrawn_prerequisite ... P07 R22-5 control=silent restart=false next=409
+P07 R22-5 control=silent restart=true next=409
+P07 R22-5 control=new-approval restart=false next=409
+P07 R22-5 control=new-approval restart=true next=409
+P07 R22-5 control=before restart=false next=201
+P07 R22-5 control=before restart=true next=200
+P07 R22-5 control=late restart=false next=201
+P07 R22-5 control=late restart=true next=200
+P07 R22-5 control=hold restart=false next=409
+P07 R22-5 control=hold restart=true next=409
+ok
+test p07_r22_shared_pr_respects_the_other_tasks_review ... P07 R22-4 phase=pending push=409 GET=0 intents=0 changed=false
+P07 R22-4 phase=approved push=409 GET=0 intents=0 changed=false
+P07 R22-4 phase=same-ref push=409 GET=0 intents=0 changed=false
+P07 R22-4 phase=handed-off push=200 GET=1 intents=1 changed=true
+P07 R22-4 phase=preissued push=200 GET=1 intents=1 changed=true
+ok
+test p07_r22_upgrade_finds_first_explicit_ref_after_unbound_open ... P07 R22-2 mode=LATE main_seed=true depart=true initial_pins=1 departures=1 current=false
+P07 R22-2 mode=LATE main_seed=true depart=false initial_pins=1 departures=0 current=true
+ok
+test p07_r22_upgrade_replays_only_departures_during_the_review ... P07 R22-3 mode=AFTER main_seed=true depart=true initial_pins=1 departures=1 current=false
+P07 R22-3 mode=RETURN main_seed=true depart=true initial_pins=1 departures=1 current=false
+P07 R22-3 mode=BEFORE main_seed=true depart=false initial_pins=1 departures=0 current=true
+ok
+test p07_r24_1_late_binding_is_effective_in_the_assignment_transaction ... P07 R24-1 mode=return restart=false departures=1 current=false
+P07 R24-1 mode=return restart=true departures=1 current=false
+P07 R24-1 mode=away restart=false departures=1 current=false
+P07 R24-1 mode=away restart=true departures=1 current=false
+P07 R24-1 mode=before restart=false departures=0 current=true
+P07 R24-1 mode=before restart=true departures=0 current=true
+P07 R24-1 mode=same restart=false departures=0 current=true
+P07 R24-1 mode=same restart=true departures=0 current=true
+ok
+test p07_r24_2_restore_departure_from_issuances_alone ... P07 R24 seed=ASSIGNED main=true
+P07 R24-2 mode=ASSIGNED restart=false departures=1 current=false
+P07 R24-2 mode=ASSIGNED restart=true departures=1 current=false
+P07 R24-2 mode=native restart=false departures=1 current=false
+P07 R24-2 mode=native restart=true departures=1 current=false
+P07 R24-2 mode=same restart=false departures=0 current=true
+P07 R24-2 mode=same restart=true departures=0 current=true
+ok
+test p07_r24_3_shared_push_precedes_first_reviewer ... P07 R22-4 phase=deferred push=200 GET=1 intents=1 changed=true
+P07 R24-3 recovered=false stale=409
+P07 R22-4 phase=deferred-recovery push=500 GET=1 intents=1 changed=true
+P07 R24-3 recovered=true stale=409
+ok
+test p07_r24_4_terminal_timeout_without_any_checkpoint_checks_deliveries ... P07 R24-4 result=accepted restart=false stop=201 next=409 assignments=0
+P07 R24-4 result=accepted restart=true stop=201 next=409 assignments=0
+P07 R24-4 result=unknown restart=false stop=409 next=409 assignments=0
+P07 R24-4 result=unknown restart=true stop=409 next=409 assignments=0
+P07 R24-4 result=missing restart=false stop=409 next=409 assignments=0
+P07 R24-4 result=missing restart=true stop=409 next=409 assignments=0
+P07 R24-4 result=none restart=false stop=201 next=201 assignments=1
+P07 R24-4 result=none restart=true stop=201 next=200 assignments=1
+P07 R24-4 result=not_accepted restart=false stop=201 next=201 assignments=1
+P07 R24-4 result=not_accepted restart=true stop=201 next=200 assignments=1
+ok
+test p07_r24_5_upgrade_checks_preissued_generation_before_submission ... P07 R24 seed=PREISSUED main=true
+P07 R24-5 mode=PREISSUED retired=1 current=false submit=409
+P07 R24 seed=BEFOREISSUE main=true
+P07 R24-5 mode=BEFOREISSUE retired=0 current=true submit=201
+P07 R24-5 mode=native retired=1 current=false submit=409
+P07 R24-5 mode=late-ref retired=1 current=false submit=409
+ok
+test p07_r24_6_honor_legacy_push_and_wait_if_unordered ... P07 R24 seed=PUSH main=true
+P07 R24-6 mode=PUSH stale=409
+P07 R24 seed=RECOVERED main=true
+P07 R24-6 mode=RECOVERED stale=409
+P07 R24 seed=AMBIGUOUS main=false
+P07 R24-6 mode=AMBIGUOUS stale=409
+ok
+test p07_r24_7_new_preopen_scope_does_not_inherit_old_ref ... P07 R22-4 phase=other push=200 GET=1 intents=1 changed=true
+P07 R24-7 scope=other submit=201
+P07 R24-7 scope=other correction=201 restart=true
+P07 R22-4 phase=omitted push=200 GET=1 intents=1 changed=true
+P07 R24-7 scope=omitted confirmed=201
+ok
+test p07_r24_8_only_an_effective_revision_withdraws_acceptance ... P07 R24-8 late=true hold=false restart=false next=201
+P07 R24-8 late=true hold=false restart=true next=200
+P07 R24-8 late=false hold=false restart=false next=409
+P07 R24-8 late=false hold=false restart=true next=409
+P07 R24-8 late=true hold=true restart=false next=201
+P07 R24-8 late=true hold=true restart=true next=200
+P07 R24-8 late=false hold=true restart=false next=409
+P07 R24-8 late=false hold=true restart=true next=409
+ok
+test p07_review_revisions_are_local_to_the_candidate_and_generation ... P07 verdict=approve same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200
+P07 verdict=reject same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200
+ok
+test p07_review_timeout_uses_current_takeover_and_first_action_across_restart ... P07 late activity=Claimed cases=6 replay=stable
+P07 timeout decision=review-timeout-2aec52970a9513e32301786208e5348fedde17fc354457efb8b50a56a712b3ad outbox=1 replay=stable
+P07 activity=Claimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+P07 late activity=InProgress cases=6 replay=stable
+P07 activity=InProgress warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=accepted_after_current_evidence
+P07 late activity=Unclaimed cases=6 replay=stable
+P07 timeout decision=review-timeout-2aec52970a9513e32301786208e5348fedde17fc354457efb8b50a56a712b3ad outbox=1 replay=stable
+P07 activity=Unclaimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+ok
+test p07_timeout_serializes_delivery_result_and_activity ... P07 D2_not_called=before activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=after activity=InProgress timeout=1 revoked=1 replay=200
+P07 concurrent_wait=delivery_lock
+P07 D2_not_called=concurrent activity=InProgress timeout=1 revoked=1 replay=200
+ok
+test pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded ... ok
+test r26::p07_r26_1_pre_submission_gap ... P07 R26-1 legacy=false pass=0 current=false repro=409 merge=(409, 0)
+P07 R26-1 legacy=false pass=1 current=false repro=409 merge=(409, 0)
+P07 R26-1 legacy=false pass=2 current=false repro=409 merge=(409, 0)
+P07 prior DB PRESUB
+P07 R26-1 legacy=true pass=0 current=false repro=409 merge=(409, 0)
+P07 R26-1 legacy=true pass=1 current=false repro=409 merge=(409, 0)
+P07 R26-1 legacy=true pass=2 current=false repro=409 merge=(409, 0)
+ok
+test r26::p07_r26_2_prior_conditional_conflict ... P07 prior DB CONFLICT
+P07 R26-2 mode=CONFLICT departures=1 merge=(409, 0)
+P07 R26-2 mode=OTHER departures=0 merge=(200, 2)
+P07 R26-2 mode=REFUSED departures=0 merge=(200, 2)
+P07 R26-2 mode=LIVE departures=1 merge=(409, 0)
+ok
+test r26::p07_r26_3_prior_round_window ... P07 R26-3 legacy=false before=false pass=1 flags=0 merge=(200, 2)
+P07 R26-3 legacy=false before=false pass=2 flags=0 merge=(200, 0)
+P07 prior DB ALLOWED
+P07 R26-3 legacy=true before=false pass=1 flags=0 merge=(200, 2)
+P07 R26-3 legacy=true before=false pass=2 flags=0 merge=(200, 0)
+P07 R26-3 legacy=false before=true pass=1 flags=1 merge=(409, 0)
+P07 R26-3 legacy=false before=true pass=2 flags=1 merge=(409, 0)
+P07 prior DB OLDROUND
+P07 R26-3 legacy=true before=true pass=1 flags=1 merge=(409, 0)
+P07 R26-3 legacy=true before=true pass=2 flags=1 merge=(409, 0)
+ok
+test r26::p07_r26_4_prior_judgment_used_lower_revision ... P07 prior DB REJECT
+P07 R26-4 hold=false pass=1 next=409
+P07 R26-4 hold=false pass=2 next=409
+P07 prior DB HOLD
+P07 R26-4 hold=true pass=1 next=409
+P07 R26-4 hold=true pass=2 next=409
+ok
+test r26::p07_r26_5_unordered_is_not_a_departure ... P07 prior DB MULTIPUSH
+P07 R26-5 changed=false pending=(409, 0) departures=0 merge=(200, 2)
+P07 prior DB MULTIPUSH
+P07 R26-5 changed=true pending=(409, 0) departures=1 merge=(409, 0)
+ok
+test r26::p07_r26_6_terminal_owner_handoff ... P07 prior DB FOURTH
+P07 R26-6 timeout=false unresolved=409 next=201
+P07 prior DB TIMEOUT
+P07 R26-6 timeout=true unresolved=409 next=201
+ok
+test r26::p07_r26_7_correction_retires_the_rejected_candidate ... P07 prior DB CORRECTION
+P07 R26-7 pass=1 current=false report="preserved_late" repro=409
+P07 R26-7 pass=2 current=false report="preserved_late" repro=409
+ok
+test r26::p07_r26_8_reassignment_is_stable_across_upgrade ... P07 R15-2 observed=B still_assigned=A issue=409
+P07 R26-8 returned=true upgrades=1 status=201
+P07 R15-2 return_to_A=true issue=201 changed_before_transition=409 confirmed=201
+P07 R15-2 observed=B still_assigned=A issue=409
+P07 R26-8 returned=false upgrades=1 status=201
+P07 R15-2 return_to_A=false issue=201 changed_before_transition=409 confirmed=201
+P07 R15-2 observed=B still_assigned=A issue=409
+P07 R26-8 returned=true upgrades=2 status=201
+P07 R15-2 return_to_A=true issue=201 changed_before_transition=409 confirmed=201
+P07 R15-2 observed=B still_assigned=A issue=409
+P07 R26-8 returned=false upgrades=2 status=201
+P07 R15-2 return_to_A=false issue=201 changed_before_transition=409 confirmed=201
+ok
+test r26::p07_r26_9_preserve_invalidation_and_restore_successor ... P07 prior DB INVALID
+P07 R26-9 pass=1 owners=0 old="preserved_late"
+P07 R26-9 pass=2 owners=0 old="preserved_late"
+ok
+test r26::r27::p07_r27_1_timed_out_round_still_counts ... P07 R27-1 change=true legacy=false pass=0 flags=1 merge=(409, 0)
+P07 R27-1 change=true legacy=false pass=1 flags=1 merge=(409, 0)
+P07 R27-1 change=true legacy=false pass=2 flags=1 merge=(409, 0)
+P07 prior DB SWAP
+P07 R27-1 change=true legacy=true pass=0 flags=1 merge=(409, 0)
+P07 R27-1 change=true legacy=true pass=1 flags=1 merge=(409, 0)
+P07 R27-1 change=true legacy=true pass=2 flags=1 merge=(409, 0)
+P07 R27-1 change=false legacy=false pass=0 flags=0 merge=(200, 2)
+P07 R27-1 change=false legacy=false pass=1 flags=0 merge=(200, 0)
+P07 R27-1 change=false legacy=false pass=2 flags=0 merge=(200, 0)
+P07 prior DB SWAPOK
+P07 R27-1 change=false legacy=true pass=0 flags=0 merge=(200, 2)
+P07 R27-1 change=false legacy=true pass=1 flags=0 merge=(200, 0)
+P07 R27-1 change=false legacy=true pass=2 flags=0 merge=(200, 0)
+ok
+test r26::r27::p07_r27_2_preissue_ref_is_not_the_final_pin ... P07 prior DB OLDREF
+P07 R27-2 retired=true pass=1 current=false repro=409 merge=(409, 0) decision="not_accepted"
+P07 R27-2 retired=true pass=2 current=false repro=409 merge=(409, 0) decision="not_accepted"
+P07 R27-2 retired=false pass=1 current=true repro=202 merge=(200, 2) decision="accepted"
+P07 R27-2 retired=false pass=2 current=true repro=200 merge=(200, 0) decision="accepted"
+ok
+test r26::r27::p07_r27_3_handoff_has_a_cut ... P07 prior DB PRECLOSE
+P07 R27-3 mode=PRECLOSE pass=1 departures=1 next=409 attempts=0
+P07 R27-3 mode=PRECLOSE pass=2 departures=1 next=409 attempts=0
+P07 prior DB POSTCLOSE
+P07 R27-3 mode=POSTCLOSE pass=1 departures=0 next=201 attempts=1
+P07 R27-3 mode=POSTCLOSE pass=2 departures=0 next=200 attempts=1
+P07 prior DB POST409
+P07 R27-3 mode=POST409 pass=1 departures=1 next=409 attempts=0
+P07 R27-3 mode=POST409 pass=2 departures=1 next=409 attempts=0
+ok
+test r26::r27::p07_r27_4_recheck_latest_prior_observation ... P07 R27-4 mode=live pass=0 verdict="not_accepted"
+P07 R27-4 mode=live pass=1 verdict="not_accepted"
+P07 R27-4 mode=live pass=2 verdict="not_accepted"
+P07 prior DB STALE
+P07 R27-4 mode=STALE pass=0 verdict="not_accepted"
+P07 R27-4 mode=STALE pass=1 verdict="not_accepted"
+P07 R27-4 mode=STALE pass=2 verdict="not_accepted"
+P07 R27-4 mode=live-back pass=0 verdict="accepted"
+P07 R27-4 mode=live-back pass=1 verdict="accepted"
+P07 R27-4 mode=live-back pass=2 verdict="accepted"
+P07 prior DB STALERETURN
+P07 R27-4 mode=STALERETURN pass=0 verdict="accepted"
+P07 R27-4 mode=STALERETURN pass=1 verdict="accepted"
+P07 R27-4 mode=STALERETURN pass=2 verdict="accepted"
+P07 R22-4 phase=deferred-late push=200 GET=1 intents=1 changed=true
+P07 R27-4 mode=push pass=0 verdict="not_accepted"
+P07 R27-4 mode=push pass=1 verdict="not_accepted"
+P07 R27-4 mode=push pass=2 verdict="not_accepted"
+P07 R22-4 phase=deferred-late-recovery push=500 GET=1 intents=1 changed=true
+P07 R27-4 mode=recovery pass=0 verdict="not_accepted"
+P07 R27-4 mode=recovery pass=1 verdict="not_accepted"
+P07 R27-4 mode=recovery pass=2 verdict="not_accepted"
+ok
+test r26::r27::p07_r27_5_retired_before_the_external_verdict ... P07 R27-5 hold=false pass=1 next=201
+P07 R27-5 hold=false pass=2 next=200
+P07 R27-5 hold=true pass=1 next=201
+P07 R27-5 hold=true pass=2 next=200
+ok
+test r26::r27::p07_r27_6_retired_generation_can_yield_to_fresh_review ... P07 R27-6 mode=live approved=true violation=false
+P07 prior DB PRESUB
+P07 R27-6 mode=PRESUB approved=true violation=false
+P07 R27-6 mode=during approved=false violation=true
+P07 R27-6 mode=both approved=false violation=true
+ok
+test r26::r27::p07_r27_7_violation_does_not_mask_terminal_rejection ... P07 prior DB RETIREDSTOP
+P07 R27-7 flags=1 unresolved=409 next=201
+ok
+test r26::r27::p07_r27_8_restore_cap_change_once ... P07 prior DB CAPCHANGE
+P07 R27-8 pass=1 links=1 events=1 rounds=4
+P07 R27-8 pass=2 links=1 events=1 rounds=4
+ok
+test r26::r28::p07_r28_1_open_without_submission_still_retires_earlier_ref ... P07 prior DB OPENWAIT
+P07 R28-1 legacy=true pass=0 retired=1 current=false submit=409 repro=409 merge=(409, 0)
+P07 R28-1 legacy=true pass=1 retired=1 current=false submit=409 repro=409 merge=(409, 0)
+P07 R28-1 legacy=false pass=0 retired=1 current=false submit=409 repro=409 merge=(409, 0)
+P07 R28-1 legacy=false pass=1 retired=1 current=false submit=409 repro=409 merge=(409, 0)
+ok
+test r26::r28::p07_r28_2_transferred_owner_requires_historical_retirement ... P07 prior DB RETMOVE
+P07 R28-2 mode=RETMOVE pass=1 retired=1 next=409 attempts=0
+P07 R28-2 mode=RETMOVE pass=2 retired=1 next=409 attempts=0
+P07 prior DB RETSTAY
+P07 R28-2 mode=RETSTAY pass=1 retired=1 next=409 attempts=0
+P07 R28-2 mode=RETSTAY pass=2 retired=1 next=409 attempts=0
+P07 prior DB HONEST
+P07 R28-2 mode=HONEST pass=1 retired=0 next=201 attempts=1
+P07 R28-2 mode=HONEST pass=2 retired=0 next=200 attempts=1
+ok
+test r26::r28::p07_r28_3_return_to_older_task_must_fence_intervening_delivery ... P07 R28-3 outcome=accepted pass=0 old=409
+P07 R28-3 outcome=accepted pass=0 fresh=409
+P07 R28-3 outcome=accepted pass=1 old=409
+P07 R28-3 outcome=accepted pass=1 fresh=409
+P07 R28-3 outcome=not_accepted pass=0 old=409
+P07 R28-3 outcome=not_accepted pass=0 fresh=201
+ok
+test r26::r28::p07_r28_4_reconcile_read_and_observation_are_serialized ... P07 R28-4 newer=true pass=0 wrong=409
+P07 R28-4 newer=true pass=1 wrong=409
+P07 R28-4 newer=false pass=0 wrong=409
+P07 R28-4 newer=false pass=1 wrong=409
+ok
+test r26::r28::p07_r28_5_objection_uses_effective_retirement_time ... P07 prior DB BEFOREV
+P07 R28-5 mode=BEFOREV pass=1 retired=1 next=201 attempts=1
+P07 R28-5 mode=BEFOREV pass=2 retired=1 next=200 attempts=1
+P07 prior DB AFTERV
+P07 R28-5 mode=AFTERV pass=1 retired=1 next=409 attempts=0
+P07 R28-5 mode=AFTERV pass=2 retired=1 next=409 attempts=0
+ok
+test r26::r28::p07_r28_6_watch_old_ref_only_until_open ... P07 prior DB OPENOK
+P07 R28-6 mode=OPENOK pass=1 current=true violations=0
+P07 R28-6 mode=OPENOK pass=2 current=true violations=0
+P07 R28-6 mode=direct pass=1 current=true violations=0
+P07 R28-6 mode=direct pass=2 current=true violations=0
+P07 R28-6 mode=bound pass=1 current=false violations=1
+P07 R28-6 mode=bound pass=2 current=false violations=1
+ok
+test r26::r28::p07_r28_7_stopped_owner_and_unstarted_proposal ... P07 prior DB CAPEND
+P07 R28-7 mode=closed pass=1 next=201 handoff=1
+P07 R28-7 mode=closed pass=2 next=200 handoff=1
+P07 prior DB CAPRUN
+P07 R28-7 mode=active pass=1 next=409 handoff=0
+P07 R28-7 mode=active pass=2 next=409 handoff=0
+P07 prior DB CAPEND
+P07 R28-7 mode=accepted pass=1 next=409 handoff=0
+P07 R28-7 mode=accepted pass=2 next=409 handoff=0
+P07 prior DB CAPEND
+P07 R28-7 mode=unknown pass=1 next=409 handoff=0
+P07 R28-7 mode=unknown pass=2 next=409 handoff=0
+P07 prior DB CAPEND
+P07 R28-7 mode=missing pass=1 next=409 handoff=0
+P07 R28-7 mode=missing pass=2 next=409 handoff=0
+P07 prior DB CAPEND
+P07 R28-7 mode=not_accepted pass=1 next=201 handoff=1
+P07 R28-7 mode=not_accepted pass=2 next=200 handoff=1
+ok
+test r26::r28::p07_r28_8_final_timeout_closes_the_observation_interval ... P07 prior DB LASTTIMEOUT
+P07 R28-8 kind=prior early=true pass=0 flags=1
+P07 R28-8 kind=prior early=true pass=1 flags=1
+P07 R28-8 kind=prior early=true pass=2 flags=1
+P07 prior DB LASTAFTER
+P07 R28-8 kind=prior early=false pass=0 flags=0
+P07 R28-8 kind=prior early=false pass=1 flags=0
+P07 R28-8 kind=prior early=false pass=2 flags=0
+P07 R28-8 kind=live early=true pass=0 flags=1
+P07 R28-8 kind=live early=true pass=1 flags=1
+P07 R28-8 kind=live early=true pass=2 flags=1
+P07 R28-8 kind=live early=false pass=0 flags=0
+P07 R28-8 kind=live early=false pass=1 flags=0
+P07 R28-8 kind=live early=false pass=2 flags=0
+P07 R28-8 kind=fourth early=true pass=0 flags=1
+P07 R28-8 kind=fourth early=true pass=1 flags=1
+P07 R28-8 kind=fourth early=true pass=2 flags=1
+P07 R28-8 kind=fourth early=false pass=0 flags=0
+P07 R28-8 kind=fourth early=false pass=1 flags=0
+P07 R28-8 kind=fourth early=false pass=2 flags=0
+ok
+test r26::r28::p07_r28_9_observation_order_not_identifier_order ... P07 prior DB REVERSE
+P07 R28-9 legacy=true pass=0 first="branch_head:z-first" latest=1111111111111111111111111111111111111111
+P07 R28-9 legacy=true pass=1 first="branch_head:z-first" latest=1111111111111111111111111111111111111111
+P07 R28-9 legacy=true pass=2 first="branch_head:z-first" latest=1111111111111111111111111111111111111111
+P07 R28-9 legacy=false pass=0 first="branch_head:z-first" latest=1111111111111111111111111111111111111111
+P07 R28-9 legacy=false pass=1 first="branch_head:z-first" latest=1111111111111111111111111111111111111111
+P07 R28-9 legacy=false pass=2 first="branch_head:z-first" latest=1111111111111111111111111111111111111111
+ok
+test r26::r28::r29::p07_r29_1_submitted_until_bound ... P07 prior DB BETWEEN
+P07 R29-1 legacy=true pass=0 first=1 current=false repro=409 verdict="not_accepted" merge=(409, 0)
+P07 R29-1 legacy=true pass=1 first=1 current=false repro=409 verdict="not_accepted" merge=(409, 0)
+P07 R29-1 legacy=false pass=0 first=1 current=false repro=409 verdict="not_accepted" merge=(409, 0)
+P07 R29-1 legacy=false pass=1 first=1 current=false repro=409 verdict="not_accepted" merge=(409, 0)
+ok
+test r26::r28::r29::p07_r29_2_unclaimed_across_distinct_proposal_id ... P07 prior DB SPLITCAP
+P07 R29-2 actual=true result=accepted pass=0 next=409
+P07 R29-2 actual=true result=accepted pass=1 next=409
+P07 prior DB SPLITCAP
+P07 R29-2 actual=true result=unknown pass=0 next=409
+P07 R29-2 actual=true result=unknown pass=1 next=409
+P07 prior DB SPLITCAP
+P07 R29-2 actual=true result=missing pass=0 next=409
+P07 R29-2 actual=true result=missing pass=1 next=409
+P07 prior DB SPLITCAP
+P07 R29-2 actual=true result=not_accepted pass=0 next=201
+P07 R29-2 actual=true result=not_accepted pass=1 next=200
+P07 prior DB SPLITCAP
+P07 R29-2 actual=true result=absent pass=0 next=201
+P07 R29-2 actual=true result=absent pass=1 next=200
+P07 prior DB SPLITCAP
+P07 R29-2 actual=false result=accepted pass=0 next=409
+P07 R29-2 actual=false result=accepted pass=1 next=409
+P07 prior DB SPLITCAP
+P07 R29-2 actual=false result=unknown pass=0 next=409
+P07 R29-2 actual=false result=unknown pass=1 next=409
+P07 prior DB SPLITCAP
+P07 R29-2 actual=false result=missing pass=0 next=409
+P07 R29-2 actual=false result=missing pass=1 next=409
+P07 prior DB SPLITCAP
+P07 R29-2 actual=false result=not_accepted pass=0 next=201
+P07 R29-2 actual=false result=not_accepted pass=1 next=200
+P07 prior DB SPLITCAP
+P07 R29-2 actual=false result=absent pass=0 next=201
+P07 R29-2 actual=false result=absent pass=1 next=200
+ok
+test r26::r28::r29::p07_r29_3_withdrawal_requires_fresh_verdict ... P07 prior DB DISMISSED
+P07 R29-3 mode=DISMISSED pass=0 cross=true next=409
+P07 R29-3 mode=DISMISSED pass=0 cross=false next=409
+P07 R29-3 mode=DISMISSED pass=1 cross=true next=409
+P07 R29-3 mode=DISMISSED pass=1 cross=false next=409
+P07 R29-3 allowed mode=DISMISSED pass=0 cross=true next=201
+P07 R29-3 allowed mode=DISMISSED pass=0 cross=false next=201
+P07 R29-3 allowed mode=DISMISSED pass=1 cross=true next=200
+P07 R29-3 allowed mode=DISMISSED pass=1 cross=false next=200
+P07 prior DB NEWAPPROVAL
+P07 R29-3 mode=NEWAPPROVAL pass=0 cross=true next=409
+P07 R29-3 mode=NEWAPPROVAL pass=0 cross=false next=409
+P07 R29-3 mode=NEWAPPROVAL pass=1 cross=true next=409
+P07 R29-3 mode=NEWAPPROVAL pass=1 cross=false next=409
+P07 R29-3 allowed mode=NEWAPPROVAL pass=0 cross=true next=201
+P07 R29-3 allowed mode=NEWAPPROVAL pass=0 cross=false next=201
+P07 R29-3 allowed mode=NEWAPPROVAL pass=1 cross=true next=200
+P07 R29-3 allowed mode=NEWAPPROVAL pass=1 cross=false next=200
+P07 R29-3 allowed mode=before pass=0 cross=false next=201
+P07 R29-3 allowed mode=before pass=1 cross=false next=200
+P07 R29-3 allowed mode=unrelated pass=0 cross=false next=201
+P07 R29-3 allowed mode=unrelated pass=1 cross=false next=200
+P07 R29-3 allowed mode=recorded pass=0 cross=false next=201
+P07 R29-3 allowed mode=recorded pass=1 cross=false next=200
+ok
+test r26::r28::r29::p07_r29_4_only_confirmed_correction_retires_rejected_owner ... P07 prior DB FIXOK
+P07 R29-4 recovered=false pass=0 current=false late="preserved_late" queue=409
+P07 R29-4 recovered=false pass=1 current=false late="preserved_late" queue=409
+P07 prior DB FIXLOST
+P07 R29-4 recovered=true pass=0 current=false late="preserved_late" queue=409
+P07 R29-4 recovered=true pass=1 current=false late="preserved_late" queue=409
+ok
+test r26::r28::r29::p07_r29_5_effective_objection_uses_arrival_cut ... P07 prior DB LATEVOTE
+P07 R29-5 mode=LATEVOTE pass=0 next=201
+P07 R29-5 mode=LATEVOTE pass=1 next=200
+P07 prior DB VALIDVOTE
+P07 R29-5 mode=VALIDVOTE pass=0 next=409
+P07 R29-5 mode=VALIDVOTE pass=1 next=409
+P07 R29-5 mode=late pass=0 next=201
+P07 R29-5 mode=late pass=1 next=200
+P07 R29-5 mode=early pass=0 next=409
+P07 R29-5 mode=early pass=1 next=409
+P07 R29-5 mode=superseded pass=0 next=201
+P07 R29-5 mode=superseded pass=1 next=200
+ok
+test r26::r28::r29::p07_r29_6_fourth_session_closes_after_proposal ... P07 prior DB CAPRUN
+P07 R29-6 mode=closed pass=0 end=201 next=201 handoffs=1
+P07 R29-6 mode=closed pass=1 end=201 next=200 handoffs=1
+P07 prior DB CAPRUN
+P07 R29-6 mode=error pass=0 end=201 next=409 handoffs=0
+P07 R29-6 mode=error pass=1 end=201 next=409 handoffs=0
+P07 prior DB CAPRUN
+P07 R29-6 mode=mismatch pass=0 end=409 next=409 handoffs=0
+P07 R29-6 mode=mismatch pass=1 end=409 next=409 handoffs=0
+P07 prior DB CAPRUN
+P07 R29-6 mode=unclaimed pass=0 end=201 next=409 handoffs=0
+P07 R29-6 mode=unclaimed pass=1 end=201 next=409 handoffs=0
+ok
+test r26::r28::r29::p07_r29_7_new_id_unused_replacement ... P07 prior DB NEWID
+P07 R29-7 mode=absent pass=0 next=201 handoffs=1
+P07 R29-7 mode=absent pass=1 next=200 handoffs=1
+P07 prior DB NEWID
+P07 R29-7 mode=not_accepted pass=0 next=201 handoffs=1
+P07 R29-7 mode=not_accepted pass=1 next=200 handoffs=1
+P07 prior DB NEWID
+P07 R29-7 mode=unknown pass=0 next=409 handoffs=0
+P07 R29-7 mode=unknown pass=1 next=409 handoffs=0
+P07 prior DB NEWID
+P07 R29-7 mode=accepted pass=0 next=409 handoffs=0
+P07 R29-7 mode=accepted pass=1 next=409 handoffs=0
+P07 prior DB NEWID
+P07 R29-7 mode=missing pass=0 next=409 handoffs=0
+P07 R29-7 mode=missing pass=1 next=409 handoffs=0
+ok
+test r26::r28::r29::p07_r29_8_reconcile_merge_return_to_candidate ... P07 R29-8 reboot=false observations=2 next=201
+P07 R29-8 reboot=true observations=2 next=201
+ok
+test r26::r28::r29::r30::p07_r30_1_report_before_delayed_departure ... P07 R30-1 claim_first=true pass=0 cross=true next=409
+P07 R30-1 claim_first=true pass=0 cross=false next=409
+P07 R30-1 claim_first=true pass=1 cross=true next=409
+P07 R30-1 claim_first=true pass=1 cross=false next=409
+P07 R30-1 claim_first=false pass=0 cross=true next=201
+P07 R30-1 claim_first=false pass=0 cross=false next=201
+P07 R30-1 claim_first=false pass=1 cross=true next=200
+P07 R30-1 claim_first=false pass=1 cross=false next=200
+ok
+test r26::r28::r29::r30::p07_r30_2_replacement_correction ... P07 prior DB SWAPFIX
+P07 R30-2 mode=SWAPFIX pass=0 current=false late="preserved_late" queue=409
+P07 R30-2 mode=SWAPFIX pass=1 current=false late="preserved_late" queue=409
+P07 prior DB SWAPLOST
+P07 R30-2 mode=SWAPLOST pass=0 current=false late="preserved_late" queue=409
+P07 R30-2 mode=SWAPLOST pass=1 current=false late="preserved_late" queue=409
+ok
+test r26::r28::r29::r30::p07_r30_3_preserve_rejudgment_owner ... P07 R30-3 mode=live pass=0 transfer=409
+P07 R30-3 mode=live pass=1 transfer=409
+P07 R30-3 mode=live accepted=201 replay=200
+P07 R30-3 mode=dismissed pass=0 transfer=409
+P07 R30-3 mode=dismissed pass=1 transfer=409
+P07 R30-3 mode=dismissed accepted=201 replay=200
+P07 R30-3 mode=early accepted=201 replay=200
+P07 R30-3 mode=other accepted=201 replay=200
+ok
+test r26::r28::r29::r30::p07_r30_4_preserve_original_handoff_cut ... P07 prior DB BACK
+P07 R30-4 mode=BACK legacy=true pass=0 changes=0 next=201
+P07 R30-4 mode=BACK legacy=true pass=1 changes=0 next=200
+P07 R30-4 mode=BACK legacy=false pass=0 changes=0 next=201
+P07 R30-4 mode=BACK legacy=false pass=1 changes=0 next=200
+P07 prior DB RELEASE
+P07 R30-4 mode=RELEASE legacy=true pass=0 changes=0 next=201
+P07 R30-4 mode=RELEASE legacy=true pass=1 changes=0 next=200
+P07 R30-4 mode=RELEASE legacy=false pass=0 changes=0 next=201
+P07 R30-4 mode=RELEASE legacy=false pass=1 changes=0 next=200
+ok
+test r26::r28::r29::r30::p07_r30_5_direct_merge_reads ... P07 R30-5 mode=405 reads=1 flags=0
+P07 R30-5 mode=405 local=409 remote=201
+P07 R30-5 mode=body reads=1 flags=0
+P07 R30-5 mode=body local=409 remote=201
+P07 R30-5 mode=lost reads=1 flags=0
+P07 R30-5 mode=conflict reads=2 flags=1
+ok
+test r26::r28::r29::r30::p07_r30_6_first_binding_after_shared_push ... P07 R22-4 phase=deferred-bind push=200 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind pass=0 issue=201
+P07 R30-6 phase=deferred-bind pass=1 issue=200
+P07 R22-4 phase=deferred-bind-recovery push=500 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind-recovery pass=0 issue=201
+P07 R30-6 phase=deferred-bind-recovery pass=1 issue=200
+P07 R22-4 phase=deferred-bind-before push=200 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind-before pass=0 issue=201
+P07 R30-6 phase=deferred-bind-before pass=1 issue=200
+P07 R22-4 phase=deferred-bind-before-recovery push=500 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind-before-recovery pass=0 issue=201
+P07 R30-6 phase=deferred-bind-before-recovery pass=1 issue=200
+P07 R22-4 phase=deferred-bind-same push=200 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind-same pass=0 issue=409
+P07 R30-6 phase=deferred-bind-same pass=1 issue=409
+P07 R22-4 phase=deferred-bind-mismatch push=200 GET=1 intents=1 changed=true
+P07 R30-6 phase=deferred-bind-mismatch pass=0 issue=409
+P07 R30-6 phase=deferred-bind-mismatch pass=1 issue=409
+ok
+test r26::r28::r29::r30::p07_r30_7_rejection_report_lifetime ... P07 prior DB FINALFAIL
+P07 R30-7 mode=FINALFAIL pass=0 current=false violations=1
+P07 R30-7 mode=FINALFAIL pass=1 current=false violations=1
+P07 prior DB FIRSTFAIL
+P07 R30-7 mode=FIRSTFAIL pass=0 current=true violations=1
+P07 R30-7 mode=FIRSTFAIL pass=1 current=true violations=1
+P07 prior DB BOTHFAIL
+P07 R30-7 mode=BOTHFAIL pass=0 current=false violations=1
+P07 R30-7 mode=BOTHFAIL pass=1 current=false violations=1
+ok
+test r26::r28::r29::r30::r31::p07_r31_1_replay_prior_reassignment ... P07 prior DB REISSUE
+P07 R31-1 pass=0 query=200 judgment=201
+P07 R31-1 pass=1 query=200 judgment=201
+ok
+test r26::r28::r29::r30::r31::p07_r31_2_recorded_order_of_receipt ... P07 prior DB WAITIN
+P07 R31-2 lost=true credit=false submit=409 queue=409
+P07 prior DB WAITOUT
+P07 R31-2 lost=false credit=true submit=201 queue=202
+ok
+test r26::r28::r29::r30::r31::p07_r31_3_reconcile_same_observation ... P07 R22-4 phase=repeat-read-recovery push=500 GET=1 intents=1 changed=true
+P07 R31-3 lost=true pass=0 credit=false submit=409 repro=409
+P07 R31-3 lost=true pass=1 credit=false submit=409 repro=409
+P07 R22-4 phase=single-read-recovery push=500 GET=1 intents=1 changed=true
+P07 R31-3 lost=false pass=0 credit=true submit=201 repro=202
+P07 R31-3 lost=false pass=1 credit=true submit=200 repro=200
+ok
+test r26::r28::r29::r30::r31::p07_r31_4_return_then_observe ... P07 R31-4 tag=OUTBACK legacy=false pass=0 changes=0 next=201
+P07 R31-4 tag=OUTBACK legacy=false pass=1 changes=0 next=200
+P07 prior DB OUTBACK
+P07 R31-4 tag=OUTBACK legacy=true pass=0 changes=0 next=201
+P07 R31-4 tag=OUTBACK legacy=true pass=1 changes=0 next=200
+P07 R31-4 tag=OUTAWAY legacy=false pass=0 changes=0 next=201
+P07 R31-4 tag=OUTAWAY legacy=false pass=1 changes=0 next=200
+P07 prior DB OUTAWAY
+P07 R31-4 tag=OUTAWAY legacy=true pass=0 changes=0 next=201
+P07 R31-4 tag=OUTAWAY legacy=true pass=1 changes=0 next=200
+ok
+test r26::r28::r29::r30::r31::p07_r31_5_rejected_before_binding ... P07 R31-5 shared=false mismatch=false pass=0 issue=201
+P07 R31-5 shared=false mismatch=false pass=1 issue=200
+P07 R31-5 shared=false mismatch=true pass=0 issue=409
+P07 R31-5 shared=false mismatch=true pass=1 issue=409
+P07 R22-4 phase=deferred-bind-rejected push=200 GET=1 intents=1 changed=true
+P07 R31-5 shared=true pass=0 issue=201
+P07 R31-5 shared=true pass=1 issue=200
+ok
+test r26::r28::r29::r30::r31::p07_r31_6_first_departure_wins ... P07 R31-6 changed=true first=false pass=0 cross=true next=201
+P07 R31-6 changed=true first=false pass=0 cross=false next=201
+P07 R31-6 changed=true first=false pass=1 cross=true next=200
+P07 R31-6 changed=true first=false pass=1 cross=false next=200
+P07 R31-6 changed=true first=true pass=0 cross=true next=409
+P07 R31-6 changed=true first=true pass=0 cross=false next=409
+P07 R31-6 changed=true first=true pass=1 cross=true next=409
+P07 R31-6 changed=true first=true pass=1 cross=false next=409
+P07 R31-6 changed=false first=false pass=0 cross=true next=201
+P07 R31-6 changed=false first=false pass=0 cross=false next=201
+P07 R31-6 changed=false first=false pass=1 cross=true next=200
+P07 R31-6 changed=false first=false pass=1 cross=false next=200
+P07 R31-6 changed=false first=true pass=0 cross=true next=409
+P07 R31-6 changed=false first=true pass=0 cross=false next=409
+P07 R31-6 changed=false first=true pass=1 cross=true next=409
+P07 R31-6 changed=false first=true pass=1 cross=false next=409
+ok
+test r26::r28::r29::r30::r31::p07_r31_7_preissue_final_rejection ... P07 prior DB PREFINAL
+P07 R31-7 tag=PREFINAL pass=0 current=false late="preserved_late" violations=0
+P07 R31-7 tag=PREFINAL pass=1 current=false late="preserved_late" violations=0
+P07 R31-7 tag=LATEBIND pass=0 current=false late="preserved_late" violations=0
+P07 R31-7 tag=LATEBIND pass=1 current=false late="preserved_late" violations=0
+ok
+test r26::r28::r29::r30::r31::p07_r31_8_dispute_after_transfer ... P07 R31-8 judgment=201 outcome="accepted"
+ok
+test r26::r28::r29::r30::r31::p07_r31_9_terminal_late_decision ... P07 prior DB FINALFAIL
+P07 R31-9 tag=FINALFAIL pass=0 status=201 outcome="preserved_late"
+P07 R31-9 tag=FINALFAIL pass=1 status=200 outcome="preserved_late"
+P07 prior DB BOTHFAIL
+P07 R31-9 tag=BOTHFAIL pass=0 status=201 outcome="preserved_late"
+P07 R31-9 tag=BOTHFAIL pass=1 status=200 outcome="preserved_late"
+ok
+test r26::r28::r29::r30::r31::r32::p07_r32_1_waiting_first_binding ... P07 prior DB AFTERBIND
+P07 R32-1 tag=AFTERBIND pass=0 observations=0 changes=0 violations=0 current=true verdict="accepted"
+P07 R32-1 tag=AFTERBIND pass=1 observations=0 changes=0 violations=0 current=true verdict="accepted"
+P07 prior DB WAITBIND
+P07 R32-1 tag=WAITBIND pass=0 observations=2 changes=1 violations=1 current=false repro=409 verdict="not_accepted" merge=(409, 0) intents=0
+P07 R32-1 tag=WAITBIND pass=1 observations=2 changes=1 violations=1 current=false repro=409 verdict="not_accepted" merge=(409, 0) intents=0
+ok
+test r26::r28::r29::r30::r31::r32::p07_r32_2_reconsideration_keeps_both_transfers ... P07 prior DB BOTHMOVED
+P07 R32-2 legacy=true before=true pass=0 stable=true changes=0 violations=0 next=201
+P07 R32-2 legacy=true before=true pass=1 stable=true changes=0 violations=0 next=200
+P07 prior DB BOTHMOVED
+P07 R32-2 legacy=true before=false pass=0 stable=true changes=0 violations=0 next=201
+P07 R32-2 legacy=true before=false pass=1 stable=true changes=0 violations=0 next=200
+P07 R32-2 legacy=false before=true pass=0 stable=true changes=0 violations=0 next=201
+P07 R32-2 legacy=false before=true pass=1 stable=true changes=0 violations=0 next=200
+P07 R32-2 legacy=false before=false pass=0 stable=true changes=0 violations=0 next=201
+P07 R32-2 legacy=false before=false pass=1 stable=true changes=0 violations=0 next=200
+ok
+test r26::r28::r29::r30::r31::r32::p07_r32_3_handoff_observation_has_one_boundary ... P07 prior DB WAITMOVE
+P07 R32-3 pass=0 after_transfer=1 same=201 cross=201 changes=0 violations=0
+P07 R32-3 pass=1 after_transfer=1 same=200 cross=200 changes=0 violations=0
+ok
+test r26::r28::r29::r30::r31::r32::p07_r32_4_actual_stop_and_unused_proposal ... P07 prior DB INVALIDRUN
+P07 R32-4 tag=INVALIDRUN mode=active pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=INVALIDRUN mode=active pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB INVALIDEND
+P07 R32-4 tag=INVALIDEND mode=missing pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=INVALIDEND mode=missing pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB INVALIDEND
+P07 R32-4 tag=INVALIDEND mode=unknown pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=INVALIDEND mode=unknown pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB INVALIDEND
+P07 R32-4 tag=INVALIDEND mode=accepted pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=INVALIDEND mode=accepted pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB INVALIDEND
+P07 R32-4 tag=INVALIDEND mode=closed pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=201 pins=1
+P07 R32-4 tag=INVALIDEND mode=closed pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=200 pins=1
+P07 prior DB INVALIDEND
+P07 R32-4 tag=INVALIDEND mode=not_accepted pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=201 pins=1
+P07 R32-4 tag=INVALIDEND mode=not_accepted pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=200 pins=1
+P07 prior DB CAPRUN
+P07 R32-4 tag=CAPRUN mode=active pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=CAPRUN mode=active pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB CAPEND
+P07 R32-4 tag=CAPEND mode=missing pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=CAPEND mode=missing pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB CAPEND
+P07 R32-4 tag=CAPEND mode=unknown pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=CAPEND mode=unknown pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB CAPEND
+P07 R32-4 tag=CAPEND mode=accepted pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 R32-4 tag=CAPEND mode=accepted pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=409 pins=0
+P07 prior DB CAPEND
+P07 R32-4 tag=CAPEND mode=closed pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=201 pins=1
+P07 R32-4 tag=CAPEND mode=closed pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=200 pins=1
+P07 prior DB CAPEND
+P07 R32-4 tag=CAPEND mode=not_accepted pass=0 attempts=4 decisions=1 replay=200 fifth=409 next=201 pins=1
+P07 R32-4 tag=CAPEND mode=not_accepted pass=1 attempts=4 decisions=1 replay=200 fifth=409 next=200 pins=1
+ok
+test r26::r28::r29::r30::r31::r32::p07_r32_5_accepted_after_last_takeover ... P07 prior DB ACCEPTIDLE
+P07 R32-5 legacy=true mode=missing pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=true mode=missing pass=1 next=409 pins=0 closed_seq_6=0
+P07 prior DB ACCEPTIDLE
+P07 R32-5 legacy=true mode=unknown pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=true mode=unknown pass=1 next=409 pins=0 closed_seq_6=0
+P07 prior DB ACCEPTIDLE
+P07 R32-5 legacy=true mode=accepted pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=true mode=accepted pass=1 next=409 pins=0 closed_seq_6=0
+P07 prior DB ACCEPTIDLE
+P07 R32-5 legacy=true mode=withdrawn pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=true mode=withdrawn pass=1 next=409 pins=0 closed_seq_6=0
+P07 prior DB ACCEPTIDLE
+P07 R32-5 legacy=true mode=closed pass=0 next=201 pins=1 closed_seq_6=1
+P07 R32-5 legacy=true mode=closed pass=1 next=200 pins=1 closed_seq_6=1
+P07 prior DB ACCEPTIDLE
+P07 R32-5 legacy=true mode=not_accepted pass=0 next=201 pins=1 closed_seq_6=1
+P07 R32-5 legacy=true mode=not_accepted pass=1 next=200 pins=1 closed_seq_6=1
+P07 R32-5 legacy=false mode=missing pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=missing pass=1 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=unknown pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=unknown pass=1 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=accepted pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=accepted pass=1 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=withdrawn pass=0 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=withdrawn pass=1 next=409 pins=0 closed_seq_6=0
+P07 R32-5 legacy=false mode=closed pass=0 next=201 pins=1 closed_seq_6=1
+P07 R32-5 legacy=false mode=closed pass=1 next=200 pins=1 closed_seq_6=1
+P07 R32-5 legacy=false mode=not_accepted pass=0 next=201 pins=1 closed_seq_6=1
+P07 R32-5 legacy=false mode=not_accepted pass=1 next=200 pins=1 closed_seq_6=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_1_handoff_before_first_submission ... P07 prior DB PREHAND
+P07 R33-1 legacy=true pass=1 cut=0 changes=1 violations=1 current=false verdict="not_accepted" repro=409 merge=(409, 0)
+P07 R33-1 legacy=true pass=2 cut=0 changes=1 violations=1 current=false verdict="not_accepted" repro=409 merge=(409, 0)
+P07 R33-1 legacy=false pass=0 cut=0 changes=1 violations=1 current=false verdict="not_accepted" repro=409 merge=(409, 0)
+P07 R33-1 legacy=false pass=1 cut=0 changes=1 violations=1 current=false verdict="not_accepted" repro=409 merge=(409, 0)
+P07 R33-1 legacy=false pass=2 cut=0 changes=1 violations=1 current=false verdict="not_accepted" repro=409 merge=(409, 0)
+ok
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_2_direct_submit_overlaps_first_binding ... P07 prior DB DIRAFTER
+P07 R33-2 tag=DIRAFTER pass=0 changes=0 violations=0 current=true verdict="accepted"
+P07 R33-2 tag=DIRAFTER pass=1 changes=0 violations=0 current=true verdict="accepted"
+P07 prior DB DIRWAIT
+P07 R33-2 tag=DIRWAIT pass=0 changes=1 violations=1 current=false verdict="not_accepted"
+P07 R33-2 tag=DIRWAIT pass=0 repro=409 merge=(409, 0) intents=0
+P07 R33-2 tag=DIRWAIT pass=1 changes=1 violations=1 current=false verdict="not_accepted"
+P07 R33-2 tag=DIRWAIT pass=1 repro=409 merge=(409, 0) intents=0
+ok
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_3_waiting_correction_after_recorded_rejection ... P07 prior DB REJKEEP
+P07 R33-3 tag=REJKEEP pass=0 retired=0 violations=0 current=false
+P07 R33-3 tag=REJKEEP pass=1 retired=0 violations=0 current=false
+P07 prior DB REJWAIT
+P07 R33-3 tag=REJWAIT pass=0 retired=1 violations=0 current=false
+P07 R33-3 tag=REJWAIT pass=0 submit=409 stale_approved=false
+P07 R33-3 tag=REJWAIT pass=1 retired=1 violations=0 current=false
+P07 R33-3 tag=REJWAIT pass=1 submit=409 stale_approved=false
+ok
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_4_timeout_replacement_owns_its_interval ... P07 prior DB SWAPBEFORE
+P07 R33-4 tag=SWAPBEFORE pass=0 current=true violations=1 merge=(409, 0)
+P07 R33-4 tag=SWAPBEFORE pass=1 current=true violations=1 merge=(409, 0)
+P07 prior DB SWAPAFTER
+P07 R33-4 tag=SWAPAFTER pass=0 current=false violations=1 merge=(409, 0)
+P07 R33-4 tag=SWAPAFTER pass=0 late="preserved_late" queue=409
+P07 R33-4 tag=SWAPAFTER pass=1 current=false violations=1 merge=(409, 0)
+P07 R33-4 tag=SWAPAFTER pass=1 late="preserved_late" queue=409
+ok
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_5_two_correction_pushes_without_last_sha ... P07 prior DB PUSHZA
+P07 R33-5 tag=PUSHZA pass=0 current=false late="preserved_late" queue=409 changes=1 violations=0 merge=(409, 0) verdict="not_accepted"
+P07 R33-5 tag=PUSHZA pass=1 current=false late="preserved_late" queue=409 changes=1 violations=0 merge=(409, 0) verdict="not_accepted"
+P07 prior DB PUSHAZ
+P07 R33-5 tag=PUSHAZ pass=0 current=false late="preserved_late" queue=409 changes=1 violations=0 merge=(409, 0) verdict="not_accepted"
+P07 R33-5 tag=PUSHAZ pass=1 current=false late="preserved_late" queue=409 changes=1 violations=0 merge=(409, 0) verdict="not_accepted"
+ok
+test r26::r28::r29::r30::r31::r32::r33::p07_r33_6_invalidate_after_proposal_upgrade ... P07 prior DB PRERUN
+P07 R33-6 mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R33-6 mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R33-6 mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R33-6 mode=closed pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+P07 prior DB PREEND
+P07 R33-6 mode=not_accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R33-6 mode=not_accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::p07_r34_1_judgment_must_cover_this_review ... P07 R34-1 mode=fresh pass=0 dependent=409 guard=409 heads=2 issued=2
+P07 R34-1 mode=fresh pass=1 dependent=409 guard=409 heads=2 issued=2
+P07 R34-1 mode=fresh pass=0 accepted dependent=201 guard=201
+P07 R34-1 mode=fresh pass=1 accepted dependent=200 guard=200
+P07 prior DB PRLESS
+P07 R34-1 mode=legacy pass=0 dependent=409 guard=409 heads=2 issued=2
+P07 R34-1 mode=legacy pass=1 dependent=409 guard=409 heads=2 issued=2
+P07 R34-1 mode=legacy pass=0 accepted dependent=201 guard=201
+P07 R34-1 mode=legacy pass=1 accepted dependent=200 guard=200
+P07 R34-1 mode=outside pass=0 accepted dependent=201 guard=201
+P07 R34-1 mode=outside pass=1 accepted dependent=200 guard=200
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::p07_r34_2_direct_submit_waiting_developer ... P07 prior DB DEVWAIT
+P07 R34-2 tag=DEVWAIT pass=0 return_after=1 changes=1 violations=1 pre=0
+P07 R34-2 tag=DEVWAIT pass=1 return_after=1 changes=1 violations=1 pre=0
+P07 R34-2 tag=DEVWAIT accepted=false verdict="not_accepted" merge=(409, 0) intents=0
+P07 prior DB DEVFIRST
+P07 R34-2 tag=DEVFIRST pass=0 return_after=0 changes=1 violations=0 pre=1
+P07 R34-2 tag=DEVFIRST pass=1 return_after=0 changes=1 violations=0 pre=1
+P07 R34-2 tag=DEVFIRST accepted=true verdict="accepted" merge=(200, 2) intents=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::p07_r34_3_direct_submit_preserves_first_named_ref ... P07 prior DB REFWAIT
+P07 R34-3 tag=REFWAIT pass=0 binding=refs/heads/p07 changes=1 violations=1 current=false repro=409 verdict="not_accepted"
+P07 R34-3 tag=REFWAIT pass=0 merge=(409, 0)
+P07 R34-3 tag=REFWAIT pass=1 binding=refs/heads/p07 changes=1 violations=1 current=false repro=409 verdict="not_accepted"
+P07 R34-3 tag=REFWAIT pass=1 merge=(409, 0)
+P07 prior DB NOPIN
+P07 R34-3 tag=NOPIN pass=0 binding=refs/heads/other changes=0 violations=0 current=true repro=202 verdict="accepted"
+P07 R34-3 tag=NOPIN pass=1 binding=refs/heads/other changes=0 violations=0 current=true repro=200 verdict="accepted"
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::p07_r34_4_rejection_before_waiting_correction ... P07 prior DB REJDEV
+P07 R34-4 tag=REJDEV pass=0 violations=0 verdict="accepted" merge=(200, 2)
+P07 R34-4 tag=REJDEV pass=1 violations=0 verdict="accepted" merge=(200, 0)
+P07 prior DB EARLYDEV
+P07 R34-4 tag=EARLYDEV pass=0 violations=1 verdict="not_accepted" merge=(409, 0)
+P07 R34-4 tag=EARLYDEV pass=1 violations=1 verdict="not_accepted" merge=(409, 0)
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::p07_r34_5_open_before_confirmed_correction ... P07 prior DB OPENPUSH
+P07 R34-5 tag=OPENPUSH pass=0 changes=1 violations=0 current=false
+P07 R34-5 tag=OPENPUSH pass=0 queue=409 late="preserved_late"
+P07 R34-5 tag=OPENPUSH pass=1 changes=1 violations=0 current=false
+P07 R34-5 tag=OPENPUSH pass=1 queue=409 late="preserved_late"
+P07 prior DB OPENLOST
+P07 R34-5 tag=OPENLOST pass=0 changes=1 violations=0 current=false
+P07 R34-5 tag=OPENLOST pass=0 queue=409 late="preserved_late"
+P07 R34-5 tag=OPENLOST pass=1 changes=1 violations=0 current=false
+P07 R34-5 tag=OPENLOST pass=1 queue=409 late="preserved_late"
+P07 prior DB OPENPENDING
+P07 R34-5 tag=OPENPENDING pass=0 changes=1 violations=0 current=false
+P07 R34-5 tag=OPENPENDING pass=0 queue=409 late="preserved_late"
+P07 R34-5 tag=OPENPENDING pass=1 changes=1 violations=0 current=false
+P07 R34-5 tag=OPENPENDING pass=1 queue=409 late="preserved_late"
+P07 R34-5 tag=ambiguous pass=0 changes=0 violations=0 current=true
+P07 R34-5 tag=ambiguous pass=1 changes=0 violations=0 current=true
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::p07_r34_6_changed_after_proposal_upgrade ... P07 prior DB PRERUN
+P07 R34-6 mode=active pass=0 actual_decision=1
+P07 R34-6 mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R34-6 mode=active pass=1 actual_decision=1
+P07 R34-6 mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R34-6 mode=missing pass=0 actual_decision=1
+P07 R34-6 mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R34-6 mode=missing pass=1 actual_decision=1
+P07 R34-6 mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R34-6 mode=unknown pass=0 actual_decision=1
+P07 R34-6 mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R34-6 mode=unknown pass=1 actual_decision=1
+P07 R34-6 mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R34-6 mode=accepted pass=0 actual_decision=1
+P07 R34-6 mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R34-6 mode=accepted pass=1 actual_decision=1
+P07 R34-6 mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREEND
+P07 R34-6 mode=closed pass=0 actual_decision=1
+P07 R34-6 mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R34-6 mode=closed pass=1 actual_decision=1
+P07 R34-6 mode=closed pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+P07 prior DB PREEND
+P07 R34-6 mode=not_accepted pass=0 actual_decision=1
+P07 R34-6 mode=not_accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R34-6 mode=not_accepted pass=1 actual_decision=1
+P07 R34-6 mode=not_accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_1_renewal_requires_remaining_support ... P07 R36-1 keep=false pass=0 next=409 before=(3, 3) after=(3, 3)
+P07 R36-1 keep=false pass=1 next=409 before=(3, 3) after=(3, 3)
+P07 R36-1 keep=true pass=0 next=201 before=(3, 3) after=(4, 4)
+P07 R36-1 keep=true pass=1 next=200 before=(3, 3) after=(4, 4)
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_2_legacy_branch_order_across_review ... P07 prior DB BRWAIT
+P07 R36-2 tag=BRWAIT pass=0 reversed=true violations=1 judgment="not_accepted" merge=(409, 0) intents=0
+P07 R36-2 tag=BRWAIT pass=1 reversed=true violations=1 judgment="not_accepted" merge=(409, 0) intents=0
+P07 prior DB BRAFTER
+P07 R36-2 tag=BRAFTER pass=0 reversed=true violations=0 judgment="accepted" merge=(200, 2) intents=1
+P07 R36-2 tag=BRAFTER pass=1 reversed=true violations=0 judgment="accepted" merge=(200, 0) intents=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_3_objection_between_transfers ... P07 R36-3 dismissed=false pass=0 closed=false changes=1 violations=1 judgment="not_accepted" next=409
+P07 R36-3 dismissed=false pass=1 closed=false changes=1 violations=1 judgment="not_accepted" next=409
+P07 R36-3 dismissed=false pass=2 closed=false changes=1 violations=1 judgment="not_accepted" next=409
+P07 R36-3 dismissed=true pass=0 closed=false changes=1 violations=1 judgment="not_accepted" next=409
+P07 R36-3 dismissed=true pass=1 closed=false changes=1 violations=1 judgment="not_accepted" next=409
+P07 R36-3 dismissed=true pass=2 closed=false changes=1 violations=1 judgment="not_accepted" next=409
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_4_explicit_open_before_replacement ... P07 prior DB OPENSWAP
+P07 R36-4 mode=OPENSWAP pass=0 current=false late="preserved_late" queue=409
+P07 R36-4 mode=OPENSWAP pass=1 current=false late="preserved_late" queue=409
+P07 prior DB OPENSWAPLOST
+P07 R36-4 mode=OPENSWAPLOST pass=0 current=false late="preserved_late" queue=409
+P07 R36-4 mode=OPENSWAPLOST pass=1 current=false late="preserved_late" queue=409
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_5_late_reference_uses_storage_order ... P07 R36-5 takeover_first=false reversed=true late=preserved_late replay=stable reference={"status":"unknown"}
+P07 R36-5 takeover_first=true reversed=true late=preserved_late replay=stable reference={"attempt_id":"D-t-r16-0","delivery_id":"D-t-r16-0","request_id":"D-t-r16-0","session_id":"r16-0","status":"matched_claim"}
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_1_current_objection_during_transfer ... P07 prior DB CLAIMSTOP
+P07 R37-1 tag=CLAIMSTOP pass=0 closed=false departures=1 violations=1 judgment="not_accepted" next=409
+P07 R37-1 tag=CLAIMSTOP pass=1 closed=false departures=1 violations=1 judgment="not_accepted" next=409
+P07 R37-1 tag=CLAIMSTOP pass=2 closed=false departures=1 violations=1 judgment="not_accepted" next=409
+P07 prior DB CLAIMHIGH
+P07 R37-1 tag=CLAIMHIGH pass=0 closed=true departures=0 violations=0 judgment="accepted" next=201
+P07 R37-1 tag=CLAIMHIGH pass=1 closed=true departures=0 violations=0 judgment="accepted" next=200
+P07 R37-1 tag=CLAIMHIGH pass=2 closed=true departures=0 violations=0 judgment="accepted" next=200
+P07 prior DB CLAIMLATE
+P07 R37-1 tag=CLAIMLATE pass=0 closed=true departures=0 violations=0 judgment="accepted" next=201
+P07 R37-1 tag=CLAIMLATE pass=1 closed=true departures=0 violations=0 judgment="accepted" next=200
+P07 R37-1 tag=CLAIMLATE pass=2 closed=true departures=0 violations=0 judgment="accepted" next=200
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_2_second_submission_replacement ... P07 prior DB SECONDSWAP
+P07 R37-2 mode=SECONDSWAP pass=0 current=false late="preserved_late" queue=409
+P07 R37-2 mode=SECONDSWAP pass=1 current=false late="preserved_late" queue=409
+P07 prior DB SECONDSWAPLOST
+P07 R37-2 mode=SECONDSWAPLOST pass=0 current=false late="preserved_late" queue=409
+P07 R37-2 mode=SECONDSWAPLOST pass=1 current=false late="preserved_late" queue=409
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_3_accepted_after_waiting_for_approval ... P07 prior DB POSTWAIT
+P07 R37-3 tag=POSTWAIT pass=0 current=1 closed=true next=201 violations=0
+P07 R37-3 tag=POSTWAIT pass=1 current=1 closed=true next=200 violations=0
+P07 R37-3 tag=POSTWAIT pass=2 current=1 closed=true next=200 violations=0
+P07 prior DB POSTSEQ
+P07 R37-3 tag=POSTSEQ pass=0 current=1 closed=true next=201 violations=0
+P07 R37-3 tag=POSTSEQ pass=1 current=1 closed=true next=200 violations=0
+P07 R37-3 tag=POSTSEQ pass=2 current=1 closed=true next=200 violations=0
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::p07_r37_4_revoked_unused_proposal ... P07 prior DB PREVRUN
+P07 R37-4 mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R37-4 mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R37-4 mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R37-4 mode=closed pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+P07 prior DB PREVEND
+P07 R37-4 mode=not_accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R37-4 mode=not_accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_1_departure_before_reassignment ... P07 R38-1 mode=steady reassign=201 current=true approved=true verdict="accepted" merge=(200, 2)
+P07 R38-1 mode=live reassign=409 current=false approved=false verdict="not_accepted" merge=(409, 0)
+P07 R38-1 mode=restart reassign=409 current=false approved=false verdict="not_accepted" merge=(409, 0)
+P07 R38-1 mode=restore reassign=409 current=false approved=false verdict="not_accepted" merge=(409, 0)
+P07 R38-1 mode=ref reassign=409 current=false approved=false verdict="not_accepted" merge=(409, 0)
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_2_correction_after_changed_candidate ... P07 prior DB NEWHEAD
+P07 R38-2 tag=NEWHEAD pass=0 departures=1 current=false late="preserved_late" queue=409
+P07 R38-2 tag=NEWHEAD pass=1 departures=1 current=false late="preserved_late" queue=409
+P07 prior DB NEWHEADLOST
+P07 R38-2 tag=NEWHEADLOST pass=0 departures=1 current=false late="preserved_late" queue=409
+P07 R38-2 tag=NEWHEADLOST pass=1 departures=1 current=false late="preserved_late" queue=409
+P07 prior DB OPENHEAD
+P07 R38-2 tag=OPENHEAD pass=0 departures=1 current=false late="preserved_late" queue=409
+P07 R38-2 tag=OPENHEAD pass=1 departures=1 current=false late="preserved_late" queue=409
+P07 prior DB OPENHEADLOST
+P07 R38-2 tag=OPENHEADLOST pass=0 departures=1 current=false late="preserved_late" queue=409
+P07 R38-2 tag=OPENHEADLOST pass=1 departures=1 current=false late="preserved_late" queue=409
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::p07_r38_3_repeated_invalidation_keeps_the_original_stop ... P07 prior DB PREVRUN
+P07 R38-3 reboot=false mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=false mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R38-3 reboot=false mode=closed pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+P07 prior DB PREVEND
+P07 R38-3 reboot=false mode=not_accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R38-3 reboot=false mode=not_accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+P07 prior DB PREVRUN
+P07 R38-3 reboot=true mode=active pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=true mode=active pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=true mode=missing pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=true mode=missing pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=true mode=unknown pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=true mode=unknown pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=true mode=accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 R38-3 reboot=true mode=accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=409 pins=0 linked=0
+P07 prior DB PREVEND
+P07 R38-3 reboot=true mode=closed pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R38-3 reboot=true mode=closed pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+P07 prior DB PREVEND
+P07 R38-3 reboot=true mode=not_accepted pass=0 rounds=4 decision=1 replay=200 fifth=409 next=201 pins=1 linked=1
+P07 R38-3 reboot=true mode=not_accepted pass=1 rounds=4 decision=1 replay=200 fifth=409 next=200 pins=1 linked=1
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::p07_r40_1_first_binding_around_reassignment ... P07 prior DB NOPINRETURN
+P07 R40-1 bind_first=false reported=true reboot=false pass=0 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 prior DB NOPINRETURN
+P07 R40-1 bind_first=false reported=true reboot=true pass=0 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R40-1 bind_first=false reported=true reboot=true pass=1 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R40-1 bind_first=false reported=true reboot=true pass=2 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 prior DB NOPINRETURN
+P07 R40-1 bind_first=true reported=true reboot=true pass=0 reassign=409 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R40-1 bind_first=true reported=true reboot=true pass=1 reassign=409 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R40-1 bind_first=true reported=true reboot=true pass=2 reassign=409 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 prior DB NOPINRETURN
+P07 R40-1 bind_first=false reported=false reboot=true pass=0 reassign=201 active=true approved=true judgment="accepted" merge=(200, 2)
+P07 prior DB NOPINRETURN
+P07 R40-1 bind_first=true reported=false reboot=false pass=0 reassign=201 active=true approved=true judgment="accepted" merge=(200, 2)
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::p07_r40_2_correction_after_waiting_developer ... P07 prior DB OPENWAITHEAD
+P07 R40-2 tag=OPENWAITHEAD pass=0 departures=1 current=false late="preserved_late" queue=409
+P07 R40-2 tag=OPENWAITHEAD pass=1 departures=1 current=false late="preserved_late" queue=409
+P07 prior DB OPENWAITHEADLOST
+P07 R40-2 tag=OPENWAITHEADLOST pass=0 departures=1 current=false late="preserved_late" queue=409
+P07 R40-2 tag=OPENWAITHEADLOST pass=1 departures=1 current=false late="preserved_late" queue=409
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::p07_r40_3_branch_hold_at_second_transfer ... P07 R40-3 legacy=false confirm_first=false reboot=false pass=0 closed=false next=201 violations=0
+P07 R40-3 legacy=false confirm_first=false reboot=false pass=1 closed=false next=200 violations=0
+P07 R40-3 legacy=false confirm_first=false reboot=false pass=2 closed=false next=200 violations=0
+P07 R40-3 legacy=false confirm_first=false reboot=true pass=0 closed=false next=201 violations=0
+P07 R40-3 legacy=false confirm_first=false reboot=true pass=1 closed=false next=200 violations=0
+P07 R40-3 legacy=false confirm_first=false reboot=true pass=2 closed=false next=200 violations=0
+P07 R40-3 legacy=false confirm_first=true reboot=true pass=0 closed=true next=201 violations=0
+P07 R40-3 legacy=false confirm_first=true reboot=true pass=1 closed=true next=200 violations=0
+P07 R40-3 legacy=false confirm_first=true reboot=true pass=2 closed=true next=200 violations=0
+P07 R40-3 legacy=true confirm_first=false reboot=true pass=0 closed=false next=201 violations=0
+P07 R40-3 legacy=true confirm_first=false reboot=true pass=1 closed=false next=200 violations=0
+P07 R40-3 legacy=true confirm_first=false reboot=true pass=2 closed=false next=200 violations=0
+P07 R40-3 legacy=true confirm_first=true reboot=true pass=0 closed=true next=201 violations=0
+P07 R40-3 legacy=true confirm_first=true reboot=true pass=1 closed=true next=200 violations=0
+P07 R40-3 legacy=true confirm_first=true reboot=true pass=2 closed=true next=200 violations=0
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::p07_r41_1_successor_precedes_invalidation ... P07 prior DB NOPINPENDING
+P07 R41-1 bind_first=false reported=true reboot=false pass=0 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 prior DB NOPINPENDING
+P07 R41-1 bind_first=false reported=true reboot=true pass=0 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R41-1 bind_first=false reported=true reboot=true pass=1 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R41-1 bind_first=false reported=true reboot=true pass=2 reassign=201 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 prior DB NOPINPENDING
+P07 R41-1 bind_first=true reported=true reboot=true pass=0 reassign=409 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R41-1 bind_first=true reported=true reboot=true pass=1 reassign=409 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 R41-1 bind_first=true reported=true reboot=true pass=2 reassign=409 active=false approved=false judgment="not_accepted" merge=(409, 0)
+P07 prior DB NOPINPENDING
+P07 R41-1 bind_first=false reported=false reboot=true pass=0 reassign=201 active=true approved=true judgment="accepted" merge=(200, 2)
+P07 prior DB NOPINPENDING
+P07 R41-1 bind_first=true reported=false reboot=false pass=0 reassign=201 active=true approved=true judgment="accepted" merge=(200, 2)
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::p07_r41_2_push_precedes_both_transfers ... P07 prior DB PUSHMOVED
+P07 R41-2 tag=PUSHMOVED pass=0 before=409 attempts=0
+P07 R41-2 tag=PUSHMOVED pass=1 before=409 attempts=0
+P07 R41-2 tag=PUSHMOVED pass=0 after=201 attempts=1 violations=0
+P07 R41-2 tag=PUSHMOVED pass=1 after=200 attempts=1 violations=0
+P07 prior DB MULTIMOVED
+P07 R41-2 tag=MULTIMOVED pass=0 before=409 attempts=0
+P07 R41-2 tag=MULTIMOVED pass=1 before=409 attempts=0
+P07 R41-2 tag=MULTIMOVED pass=0 after=201 attempts=1 violations=0
+P07 R41-2 tag=MULTIMOVED pass=1 after=200 attempts=1 violations=0
+P07 prior DB SAMEMOVED
+P07 R41-2 tag=SAMEMOVED pass=0 after=201 attempts=1 violations=0
+P07 R41-2 tag=SAMEMOVED pass=1 after=200 attempts=1 violations=0
+ok
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::p07_r41_3_confirm_then_reuse ... P07 R41-3 legacy=false early=false reboot=false pass=0 violations=0 next=201 departures=0
+P07 R41-3 legacy=false confirm_first=false reboot=false pass=0 closed=false next=201 violations=0
+P07 R41-3 legacy=false early=false reboot=false pass=1 violations=0 next=200 departures=0
+P07 R41-3 legacy=false confirm_first=false reboot=false pass=1 closed=false next=200 violations=0
+P07 R41-3 legacy=false early=false reboot=false pass=2 violations=0 next=200 departures=0
+P07 R41-3 legacy=false confirm_first=false reboot=false pass=2 closed=false next=200 violations=0
+P07 R41-3 legacy=false early=false reboot=true pass=0 violations=0 next=201 departures=0
+P07 R41-3 legacy=false confirm_first=false reboot=true pass=0 closed=false next=201 violations=0
+P07 R41-3 legacy=false early=false reboot=true pass=1 violations=0 next=200 departures=0
+P07 R41-3 legacy=false confirm_first=false reboot=true pass=1 closed=false next=200 violations=0
+P07 R41-3 legacy=false early=false reboot=true pass=2 violations=0 next=200 departures=0
+P07 R41-3 legacy=false confirm_first=false reboot=true pass=2 closed=false next=200 violations=0
+P07 R41-3 legacy=false early=true reboot=true pass=0 violations=0 next=201 departures=0
+P07 R41-3 legacy=false confirm_first=true reboot=true pass=0 closed=true next=201 violations=0
+P07 R41-3 legacy=false early=true reboot=true pass=1 violations=0 next=200 departures=0
+P07 R41-3 legacy=false confirm_first=true reboot=true pass=1 closed=true next=200 violations=0
+P07 R41-3 legacy=false early=true reboot=true pass=2 violations=0 next=200 departures=0
+P07 R41-3 legacy=false confirm_first=true reboot=true pass=2 closed=true next=200 violations=0
+P07 R41-3 legacy=true early=false reboot=true pass=0 violations=0 next=201 departures=0
+P07 R41-3 legacy=true confirm_first=false reboot=true pass=0 closed=false next=201 violations=0
+P07 R41-3 legacy=true early=false reboot=true pass=1 violations=0 next=200 departures=0
+P07 R41-3 legacy=true confirm_first=false reboot=true pass=1 closed=false next=200 violations=0
+P07 R41-3 legacy=true early=false reboot=true pass=2 violations=0 next=200 departures=0
+P07 R41-3 legacy=true confirm_first=false reboot=true pass=2 closed=false next=200 violations=0
+P07 R41-3 legacy=true early=true reboot=true pass=0 violations=0 next=201 departures=0
+P07 R41-3 legacy=true confirm_first=true reboot=true pass=0 closed=true next=201 violations=0
+P07 R41-3 legacy=true early=true reboot=true pass=1 violations=0 next=200 departures=0
+P07 R41-3 legacy=true confirm_first=true reboot=true pass=1 closed=true next=200 violations=0
+P07 R41-3 legacy=true early=true reboot=true pass=2 violations=0 next=200 departures=0
+P07 R41-3 legacy=true confirm_first=true reboot=true pass=2 closed=true next=200 violations=0
+ok
+test review_transitions_use_current_assignments_and_preserve_late_reports ... ok
+test timed_out_review_can_invalidate_and_reassign_a_new_head ... ok
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... P07 decision after second timeout = "review-timeout-cac2025effbce46605eb30dae4385367ab3c116a2cf55aa2534aed6e91376f20"
+P07 after second timeout issued=2 active=0 replacements=1 G3=409
+P07 consecutive heads A,B refused C assigned unauthorized=true
+ok
+
+test result: ok. 184 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 290.40s
