@@ -1549,6 +1549,10 @@ paths:
         or resubmission. A timeout replacement and its issuance have one
         boundary. On upgrade, use that issuance sequence for linked
         observations on both sides even if collection began earlier.
+        Without a stored cursor on an ordinary submission or rejection,
+        bound the observation time below by earlier journal entries.
+        A branch collector can begin before the transition but persist
+        its result after the transition. Use that bound at both ends.
         Include the final review up to its terminal timeout.
         Replay preissued generations even after handoff or without submission.
         Watch the earlier explicit refs through the interval between submission
@@ -1572,7 +1576,10 @@ paths:
         followed by rejection and confirmed correction pushes, including
         rejection by the sole same-candidate timeout replacement. Even
         after an explicit open, a confirmed push by a developer issued
-        after submission cannot precede rejection. Apply the same rule to
+        after submission cannot precede rejection. This includes issuance
+        between the first submission and its single same-candidate timeout
+        replacement. Do not infer order if a pre-submission push was
+        possible and the receipts do not resolve it. Apply the same rule to
         reconciled results. The import time alone proves no such order.
         A proven
         change retires the old candidate even if unordered successes leave
@@ -1612,7 +1619,10 @@ paths:
         and handoff of both roles does not reopen the completed task.
         The first completed transfer of both roles ends the observation
         interval even if the developer returns or the same SHA is
-        judged again. Determine acceptance at that transfer. An earlier
+        judged again. Determine acceptance at that transfer. An external
+        objection between transfers withdraws acceptance until rejudgment,
+        including after dismissal. Reviews recorded after both transfers
+        do not retroactively change this boundary. An earlier
         external acceptance and transfer cannot close a new review that
         started later on the same task and SHA. Use the
         same evidence or journal boundary for live reads, restoration
@@ -1668,6 +1678,10 @@ paths:
         A change before that final submission retires the issuance without
         adding a violation. Preserve a matching late verdict and its attempt
         reference without granting approval or changing the stop decision.
+        Match a late claim to the exact accepted attempt only if the
+        takeover journal entry precedes the stored claim. Use append
+        order under the role lock even when transaction start times
+        are reversed. Without a unique match return unknown.
         The last actual session may precede unclaimed corrections
         and the sole replacement. Timeout and replacement must match the candidate.
         For a legacy replacement starting a fresh ID, verify the immediately
@@ -1707,7 +1721,10 @@ paths:
         If an external change request arrives after the reviewer has
         transferred to another task, a new judgment of the same accepted
         PR and SHA may use a fresh independent external approval after
-        the latest objection. All current objections must be resolved and
+        the latest objection. Continued credit for that judgment requires
+        at least one of its post-objection approvals to remain effective.
+        An earlier approval or an approval added after judgment cannot
+        replace it. All current objections must be resolved and
         the other judgment inputs must still pass. This never reactivates
         a transferred assignment or grants merge authority.
         Exclude a report already retired when it arrived,

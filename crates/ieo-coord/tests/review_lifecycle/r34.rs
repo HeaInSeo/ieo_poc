@@ -438,3 +438,6 @@ fn p07_r34_5_open_before_confirmed_correction() {
 fn p07_r34_6_changed_after_proposal_upgrade() {
     proposal_stop(true);
 }
+
+#[path = "r36.rs"]
+mod r36;

@@ -645,11 +645,26 @@ fn late_attempt(
          FROM events e
          JOIN role_deliveries d ON d.repo_id=e.scope_repo AND d.role=e.scope_role
            AND d.assignment_id=e.assignment_id AND d.generation=e.generation
-           AND d.target_sha=e.attributed_sha AND d.requested_at<=e.stored_at
+           AND d.target_sha=e.attributed_sha
          JOIN role_takeovers t ON t.delivery_id=d.delivery_id AND t.repo_id=d.repo_id
            AND t.role=d.role AND t.assignment_id=d.assignment_id AND t.generation=d.generation
-           AND t.received_at<=e.stored_at
          WHERE e.scope_repo=$1 AND e.scope_role='guardrail' AND e.event_id=$2 AND e.event_revision=$3
+           -- The takeover already requires a delivery. Compare its append
+           -- with the claim's append under the same role lock. now() on
+           -- either row predates lock acquisition. Missing or ambiguous
+           -- journal identity is not proof of an earlier takeover.
+           AND (SELECT min(h.seq) FROM history h WHERE h.action='checkpoint.report'
+                 AND h.at=t.received_at AND h.subject->>'repo_id'=t.repo_id
+                 AND h.subject->>'role'=t.role AND h.subject->>'seq'=t.seq::text
+                 AND h.subject->>'checkpoint_sha256'=t.checkpoint_sha256
+                 AND h.subject->>'phase'='takeover' HAVING count(*)=1)
+             < (SELECT min(h.seq) FROM history h WHERE h.action='claim.stored'
+                 AND h.at=e.stored_at AND coalesce(h.subject->>'repo_id',e.scope_repo)=e.scope_repo
+                 AND coalesce(h.subject->>'role',e.scope_role)=e.scope_role
+                 AND h.subject->>'assignment_id'=e.assignment_id
+                 AND h.subject->>'generation'=e.generation::text
+                 AND h.subject->>'event_id'=e.event_id
+                 AND h.subject->>'event_revision'=e.event_revision::text HAVING count(*)=1)
            AND (SELECT outcome FROM role_delivery_results WHERE delivery_id=d.delivery_id
                   ORDER BY n DESC LIMIT 1)='accepted'
            AND ARRAY(SELECT ref FROM jsonb_array_elements_text(e.report->'evidence') ref

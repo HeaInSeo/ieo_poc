@@ -4244,41 +4244,12 @@ pub(crate) fn acceptance_still_supported(
         }
     }
     let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
-    // A later dismissal clears the live external rejection, but
-    // cannot reinstate a judgment withdrawn in the meantime. Evidence
-    // and verdicts are serialized by the same scope locks. Match the
-    // original immutable ingest journal on older databases.
-    if tx
+    Ok(tx
         .query_one(
-            "SELECT EXISTS (
-            SELECT FROM judgments j
-            JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
-                AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=j.task_id
-            JOIN evidence e ON e.repo_id=j.repo_id AND e.kind='review' AND e.sha=j.head_sha
-            WHERE j.repo_id=$1 AND j.sprint_id=$2 AND j.task_id=$3 AND j.event_seq=$4
-              AND e.body->>'reviewer'<>e.body->>'author'
-              AND e.body->>'state'='changes_requested'
-              AND ($5::bigint IS NULL OR e.body->>'pull_request'=$5::bigint::text)
-              AND coalesce(e.seq>(v.subject->>'review_cut')::bigint,
-                  (SELECT max(h.seq)>v.seq FROM history h
-                   WHERE h.action='evidence.ingested' AND h.at=e.stored_at
-                     AND h.subject->>'kind'='review' AND h.subject->>'sha'=e.sha
-                     AND h.subject->>'evidence_id'=e.evidence_id),
-                  e.stored_at>=j.judged_at))",
-            &[&repo, &sprint, &task, &verdict_seq, &pr],
+            "SELECT review_support_at($1,$2,$3,$4,NULL,$5,$6)",
+            &[&repo, &sprint, &task, &verdict_seq, &approved, &pr],
         )?
-        .get::<_, bool>(0)
-    {
-        return Ok(false);
-    }
-    for row in latest_external_reviews(tx, repo, head, pr)? {
-        match row.get::<_, &str>(1) {
-            "changes_requested" => return Ok(false),
-            "approved" => approved |= used(format!("evidence:{}", row.get::<_, &str>(0))),
-            _ => {}
-        }
-    }
-    Ok(approved)
+        .get(0))
 }
 
 fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {

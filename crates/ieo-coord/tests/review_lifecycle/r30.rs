@@ -89,11 +89,17 @@ fn queue_swap(e: &Env, id: &str, a: &str) -> (u16, Value) {
     )
 }
 
-fn make_swap(e: &Env, recovered: bool) {
+fn make_swap(e: &Env, recovered: bool, opened: bool) {
     ready_sprint(e, 4);
     r11_develop(e, 0, SHA1);
     assert_eq!(r19_guard(e, 0, SHA1).0, 201);
+    if opened {
+        r19_open(e);
+    }
     submit(e, 0, SHA1);
+    if opened {
+        r11_develop(e, 1, SHA1);
+    }
     // Keep the original ordering in the timeout fixture. In the old
     // schema the developer at submission is located by issued_at.
     for (table, sql) in [
@@ -105,7 +111,16 @@ fn make_swap(e: &Env, recovered: bool) {
     ] {
         legacy_shape(e, table, sql, &[]);
     }
-    age_all_reviews(e);
+    if opened {
+        legacy_shape(
+            e,
+            "review_transitions",
+            "UPDATE review_transitions SET recorded_at=recorded_at-interval '61 minutes'",
+            &[],
+        );
+    } else {
+        age_all_reviews(e);
+    }
     assert_eq!(
         e.post("assigner", REVIEW, &r10_event("expire", "timeout", SHA1, 0))
             .1["replacement_candidate"],
@@ -128,7 +143,7 @@ fn make_swap(e: &Env, recovered: bool) {
         &[],
     );
     let intent = json!({"repository":"example/fixture","branch":"p07","merge":false,"candidate":{
-                "assignment_id":"D1","generation":0,"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","pull_request":7,"head_sha":SHA2}});
+                "assignment_id":"D1","generation":u64::from(opened),"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","pull_request":7,"head_sha":SHA2}});
     let mut result = json!({"outcome":"pushed","head_sha":SHA2});
     if recovered {
         result["reconciled"] = json!(true);
@@ -143,10 +158,19 @@ fn make_swap(e: &Env, recovered: bool) {
 
 #[test]
 fn p07_r30_2_replacement_correction() {
-    for (mode, lost) in [("SWAPFIX", false), ("SWAPLOST", true)] {
+    check_swap(false);
+}
+
+fn check_swap(opened: bool) {
+    let (case, modes) = if opened {
+        ("R36-4", ["OPENSWAP", "OPENSWAPLOST"])
+    } else {
+        ("R30-2", ["SWAPFIX", "SWAPLOST"])
+    };
+    for (mode, lost) in modes.into_iter().zip([false, true]) {
         let Some(mut e) = start() else { return };
         if !old(&mut e, mode) {
-            make_swap(&e, lost);
+            make_swap(&e, lost, opened);
         }
         for pass in 0..2 {
             restart(&mut e, None);
@@ -172,7 +196,7 @@ fn p07_r30_2_replacement_correction() {
             let late = send("new-swap")["disposition"].clone();
             let queue = queue_swap(&e, "queue-swap", a);
             println!(
-                "P07 R30-2 mode={mode} pass={pass} current={current} late={late} queue={}",
+                "P07 {case} mode={mode} pass={pass} current={current} late={late} queue={}",
                 queue.0
             );
             assert_eq!(
