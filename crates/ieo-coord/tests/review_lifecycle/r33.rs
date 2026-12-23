@@ -509,6 +509,10 @@ fn p07_r33_5_two_correction_pushes_without_last_sha() {
 }
 #[test]
 fn p07_r33_6_invalidate_after_proposal_upgrade() {
+    proposal_stop(false);
+}
+fn proposal_stop(changed: bool) {
+    let case = if changed { "R34-6" } else { "R33-6" };
     // R32-4 exercises the inverse order (invalidation before upgrade).
     for mode in [
         "active",
@@ -534,7 +538,11 @@ fn p07_r33_6_invalidate_after_proposal_upgrade() {
             unclaimed(&e, "G1", 4, SHA1, mode);
         }
         restart(&mut e, None);
-        let event = r10_event("proposal", "invalidate", SHA1, 3);
+        let event = if changed {
+            r10_event("proposal", "head_changed", SHA1, 4)
+        } else {
+            r10_event("proposal", "invalidate", SHA1, 3)
+        };
         let original = e.post("assigner", REVIEW, &event);
         assert_eq!(original.0, 201, "{original:?}");
         assert!(original.1["decision_event_id"].is_string(), "{original:?}");
@@ -542,6 +550,15 @@ fn p07_r33_6_invalidate_after_proposal_upgrade() {
         for pass in 0..2 {
             if pass > 0 {
                 restart(&mut e, None);
+            }
+            if changed {
+                let identities = count(
+                    &e,
+                    "SELECT count(*) FROM events JOIN outbox USING(sprint_id,sprint_seq) WHERE assignment_id='G1' AND generation=3 AND report->'evidence' ? 'review-transition:proposal' AND report->'evidence' ? ('head:'||repeat('5',40)) AND report->'evidence' ? ('changed-head:'||repeat('1',40))",
+                );
+                println!("P07 R34-6 mode={mode} pass={pass} actual_decision={identities}");
+                assert_eq!(identities, 1);
+                assert_eq!(original.1["outcome"], "blocked");
             }
             stopped_once(&e);
             assert_eq!(
@@ -568,7 +585,7 @@ fn p07_r33_6_invalidate_after_proposal_upgrade() {
                 "SELECT count(*) FROM history WHERE action='guardrail.handoff' AND subject->>'seq'='8' AND subject->>'assignment_id'='G2'",
             );
             println!(
-                "P07 R33-6 mode={mode} pass={pass} rounds=4 decision=1 replay=200 fifth={} next={} pins={pins} linked={linked}",
+                "P07 {case} mode={mode} pass={pass} rounds=4 decision=1 replay=200 fifth={} next={} pins={pins} linked={linked}",
                 fifth.0, next.0
             );
             assert_eq!(
@@ -581,3 +598,6 @@ fn p07_r33_6_invalidate_after_proposal_upgrade() {
         }
     }
 }
+
+#[path = "r34.rs"]
+mod r34;

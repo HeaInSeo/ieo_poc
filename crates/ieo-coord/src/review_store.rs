@@ -1199,7 +1199,22 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
         && response["outcome"] != "preserved_late"
         && (action == "timeout" || state.exhausted_review_limit().is_some())
     {
-        let decision = crate::api::review_stop_decision(tx, &request)?;
+        // A blocked head_changed describes an unused proposal. Keep the
+        // submitted request and its changed SHA for replay, but issue the
+        // stop for the reviewer who actually spent the last round.
+        let mut stopped = request.clone();
+        if action == "head_changed" {
+            let (owner, last) = active_assignment(tx, repo, sprint, task)?.ok_or_else(|| {
+                problem(
+                    409,
+                    "REVIEW_ASSIGNMENT_MISMATCH",
+                    "missing actual review owner",
+                )
+            })?;
+            stopped["assignment_id"] = json!(owner);
+            stopped["generation"] = json!(last);
+        }
+        let decision = crate::api::review_stop_decision(tx, &stopped)?;
         response["decision_event_id"] = decision["event_id"].clone();
         response["next_owner"] = decision["next_owner"].clone();
         response["resume_condition"] = decision["resume_condition"].clone();
@@ -1539,7 +1554,7 @@ fn stopped_before_proposal(
                e.event_id=link.subject->>'decision_event_id'
                AND e.assignment_id=link.subject->>'assignment_id'
                AND e.generation::text=link.subject->>'generation'
-             ELSE t.request->>'action'='invalidate' AND e.event_id=t.response->>'decision_event_id'
+             ELSE e.event_id=t.response->>'decision_event_id'
            END
          WHERE (t.repo_id,t.sprint_id,t.task_id)=($1,$2,$3)
            AND t.response->>'phase'='Blocked'
@@ -2027,7 +2042,8 @@ fn check_approval(
                 AND v.at=j.judged_at AND v.subject->>'judgment_id'=j.judgment_id
                 AND v.subject->>'task_id'=j.task_id AND v.seq<t.seq
                 WHERE (j.repo_id,j.sprint_id,j.task_id)=($1,$2,$3) AND j.head_sha=$4
-                  AND j.policy_digest=$8 AND j.outcome='accepted')
+                  AND j.policy_digest=$8 AND j.outcome='accepted'
+                  AND review_judgment_current(j.repo_id,j.sprint_id,j.task_id,j.event_seq))
               AND NOT EXISTS (SELECT FROM assignment_heads ah JOIN assignments a
                 USING(repo_id,role,assignment_id,generation)
                 WHERE (ah.repo_id,a.sprint_id,a.task_id)=($1,$2,$3) AND ah.role='guardrail')

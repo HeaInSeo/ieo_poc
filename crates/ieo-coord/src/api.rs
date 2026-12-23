@@ -4149,6 +4149,17 @@ pub(crate) fn acceptance_still_supported(
     if !crate::review_store::bound_head_matches(tx, repo, sprint, task, head)? {
         return Ok(false);
     }
+    // A claim can precede submission. Both G1 and reviewer release
+    // require the judgment of the review that actually approved this PR.
+    if !tx
+        .query_one(
+            "SELECT review_judgment_current($1,$2,$3,$4)",
+            &[&repo, &sprint, &task, &verdict_seq],
+        )?
+        .get::<_, bool>(0)
+    {
+        return Ok(false);
+    }
     let used = |key: String| {
         inputs
             .as_array()
@@ -4665,17 +4676,22 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
         &[&repo, &jid, &body, &sprint_id, &rev, &task_id, &outcome, &head_sha, &merged, &facts_json,
           &ctx.policy.digest, &sprint_id, &seq, &who.name],
     )?;
-    let review_cut: i64 = tx
-        .query_one(
-            "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='review'",
-            &[&repo],
-        )?
-        .get(0);
+    // Capture the exact approval under the existing scope locks. A
+    // transaction may have started before the approval it waited for.
+    let cuts = tx.query_one(
+        "SELECT (SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='review'),
+                (SELECT max(seq) FROM review_transitions WHERE repo_id=$1 AND sprint_id=$2
+                   AND task_id=$3 AND request->>'action'='approve' AND response->>'outcome'='recorded')",
+        &[&repo, &sprint_id, &task_id],
+    )?;
+    let review_cut: i64 = cuts.get(0);
+    let approval_seq: Option<i64> = cuts.get(1);
     history(
         tx,
         &who.name,
         "verdict.recorded",
-        &json!({"judgment_id": jid, "task_id": task_id, "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut}),
+        &json!({"judgment_id": jid, "repo_id": repo, "sprint_id": sprint_id, "task_id": task_id,
+                "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut, "approval_seq":approval_seq}),
     )?;
     ok(
         201,
