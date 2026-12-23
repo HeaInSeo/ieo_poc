@@ -65,9 +65,20 @@ fn remote_on(
     put: u16,
     branch: &str,
 ) -> (u16, usize) {
+    observe_merge(e, api, sha, put, branch, || merge(e, key, n, sha))
+}
+
+fn observe_merge(
+    e: &Env,
+    api: &tiny_http::Server,
+    sha: &str,
+    put: u16,
+    branch: &str,
+    send: impl FnOnce() -> (u16, Value) + Send,
+) -> (u16, usize) {
     let before = count(e, "SELECT count(*) FROM github_write_intents");
     let (result, calls) = std::thread::scope(|s| {
-        let job = s.spawn(|| merge(e, key, n, sha));
+        let job = s.spawn(send);
         let mut calls = 0;
         while !job.is_finished() {
             let Some(r) = api

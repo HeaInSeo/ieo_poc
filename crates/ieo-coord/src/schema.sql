@@ -837,13 +837,41 @@ CREATE OR REPLACE FUNCTION review_departure(
     ORDER BY review_observation_seq(repo,d.seq,d.is_evidence),d.observed,d.seq,d.source LIMIT 1
 $$;
 
+-- The reviewer issuance is an immutable lower bound for a submission.
+-- A replacement and its issuance share the same locked transaction, so
+-- the latter is also the exact legacy boundary between those two reviews.
+CREATE OR REPLACE FUNCTION review_issuance_seq(repo text,sprint text,task text,owner_request jsonb)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT max(h.seq) FROM history h WHERE h.action='assignment.issued'
+        AND h.subject->>'repo_id'=repo AND h.subject->>'role'='guardrail'
+        AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task
+        AND h.subject->>'assignment_id'=owner_request->>'assignment_id'
+        AND h.subject->>'generation'=owner_request->>'generation'
+$$;
+
+CREATE OR REPLACE FUNCTION review_transition_cut(t review_transitions)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT coalesce(t.history_cut,CASE WHEN t.request->>'action'='replace'
+                                       THEN review_issuance_seq(t.repo_id,t.sprint_id,t.task_id,t.request) END)
+$$;
+
 -- End at the first handoff that left neither role on the accepted
 -- task. A return and a second transfer must not extend this interval.
 -- Evaluate the judgment in force at each transfer. A later judgment
 -- changes eligibility, never the end of an already completed handoff.
 CREATE OR REPLACE FUNCTION review_handoff_cut(repo text, sprint text, task text, target text)
 RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STABLE AS $$
-    WITH verdict AS (
+    -- A task may already have an external acceptance, followed by
+    -- transfer, return and its first PR review of the same SHA. Only
+    -- a judgment of the actual review can close its observation window.
+    WITH active AS (
+        SELECT coalesce(t.history_cut,review_issuance_seq(repo,sprint,task,t.request)) AS start_seq,t.recorded_at
+        FROM review_transitions t
+        WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
+          AND t.request->>'action' IN ('submit','head_changed','reassign','replace')
+          AND t.response->>'outcome'='recorded'
+        ORDER BY t.seq DESC LIMIT 1
+    ), verdict AS (
         SELECT j.outcome,j.head_sha,j.judged_at,j.event_seq,
                (SELECT max(h.seq) FROM history h WHERE h.action='verdict.recorded'
                   AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
@@ -859,9 +887,11 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
         SELECT *,lag(here) OVER (PARTITION BY role ORDER BY seq) AS was_here FROM issued
     )
     SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM moves t
+    CROSS JOIN active a
     CROSS JOIN LATERAL (
         SELECT outcome,head_sha FROM verdict
         WHERE coalesce(t.seq>verdict_seq,t.at>=judged_at)
+          AND coalesce(verdict_seq>a.start_seq,judged_at>=a.recorded_at)
         ORDER BY event_seq DESC LIMIT 1
     ) v
     WHERE v.outcome='accepted' AND v.head_sha=target
@@ -921,8 +951,13 @@ LANGUAGE sql STABLE AS $$
         -- A backfill was appended at migration. If the PR was already
         -- open when its first explicit ref was issued, that issuance
         -- closes the old refs. Its transaction may have waited on a lock.
-        -- An earlier issuance cannot shorten the interval up to PR open.
-        SELECT CASE WHEN b.actor<>'coordinator-migration' THEN b.seq
+        -- A direct submission has no developer ID in the old format.
+        -- Its binding cannot precede either submission or issuance.
+        -- Keep the timestamp floor for a ref issued before submission
+        -- AND include entries journaled before a delayed first issuance.
+        SELECT CASE WHEN b.actor='coordinator-migration' AND p.request->>'action'='submit'
+                    THEN f.seq END AS direct_issue,
+               CASE WHEN b.actor<>'coordinator-migration' THEN b.seq
                     WHEN f.issued_at>p.recorded_at OR (p.request->>'action'='open'
                          AND (p.request->>'assignment_id',p.request->>'generation')
                             <>(f.assignment_id,f.generation::text)) THEN f.seq END AS h_cut,
@@ -946,7 +981,8 @@ LANGUAGE sql STABLE AS $$
         SELECT r.ref FROM refs r
         WHERE r.seq>=coalesce((SELECT max(seq) FROM refs WHERE seq<watch_from),0)
           AND coalesce(r.seq<=end_seq,r.issued_at<=end_time,true)
-          AND NOT EXISTS (SELECT FROM binding b WHERE coalesce(r.seq>b.h_cut,r.issued_at>b.bound_at))
+          AND NOT EXISTS (SELECT FROM binding b WHERE coalesce(r.seq>b.h_cut,r.issued_at>b.bound_at)
+                          AND (b.direct_issue IS NULL OR r.seq>b.direct_issue))
     )
     SELECT d.* FROM watched w LEFT JOIN binding b ON true
     CROSS JOIN LATERAL review_changes(repo,sprint,task,w.ref,target,issued_seq,issued_cut,issued_time) d
@@ -954,6 +990,7 @@ LANGUAGE sql STABLE AS $$
                    review_observation_seq(repo,d.seq,d.is_evidence)<=end_seq,
                    d.observed<=end_time,true)
       AND (w.ref IS NOT DISTINCT FROM pinned OR d.source='assignment'
+           OR review_observation_seq(repo,d.seq,d.is_evidence)<=b.direct_issue
            OR coalesce(d.seq<=CASE WHEN d.is_evidence THEN b.e_cut ELSE b.h_cut END,
                        review_observation_seq(repo,d.seq,d.is_evidence)<=b.h_cut,
                        d.observed<=b.bound_at,true))
@@ -980,11 +1017,8 @@ CREATE OR REPLACE FUNCTION review_submitted_observation(
 LANGUAGE sql STABLE AS $$
     SELECT * FROM review_window_observation(
         start_row.repo_id,start_row.sprint_id,start_row.task_id,pinned,start_row.request->>'head_sha',
-        start_row.history_cut,start_row.evidence_cut,start_row.recorded_at,end_seq,end_cut,end_time,
-        (SELECT max(h.seq) FROM history h WHERE h.action='assignment.issued'
-            AND h.subject->>'repo_id'=start_row.repo_id AND h.subject->>'role'='guardrail'
-            AND h.subject->>'assignment_id'=start_row.request->>'assignment_id'
-            AND h.subject->>'generation'=start_row.request->>'generation'))
+        review_transition_cut(start_row),start_row.evidence_cut,start_row.recorded_at,
+        end_seq,end_cut,end_time,review_issuance_seq(start_row.repo_id,start_row.sprint_id,start_row.task_id,start_row.request))
 $$;
 
 -- A transfer ends authority even for an unsubmitted generation. Recover
@@ -1007,7 +1041,13 @@ LANGUAGE sql STABLE AS $$
           AND coalesce((SELECT t.response->>'phase' FROM review_transitions t
               WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
                 AND t.response->>'outcome'<>'preserved_late'
-                AND coalesce(t.history_cut<h.seq,t.recorded_at<a.issued_at)
+                -- An old rejection could only be recorded by the then
+                -- current reviewer. A later issuance that waited for
+                -- this rejection already belongs to Correction, even
+                -- if its transaction started while review was pending.
+                AND coalesce(t.history_cut<h.seq,t.recorded_at<a.issued_at
+                    OR (t.request->>'action'='reject' AND t.response->>'outcome'='recorded'
+                        AND review_issuance_seq(repo,sprint,task,t.request)<h.seq))
               ORDER BY t.seq DESC LIMIT 1),'Development') IN ('Development','Correction')
           AND NOT EXISTS (SELECT FROM review_transitions t WHERE t.repo_id=repo
               AND t.request->>'action' IN ('submit','head_changed','reassign','replace')
@@ -1123,10 +1163,14 @@ RETURNS void LANGUAGE sql AS $$
         UNION ALL
         -- A direct first submission created the PR binding. No push
         -- could have passed the old write gate before that binding or
-        -- while pending. A unique success in its correction phase proves
-        -- retirement, never a review violation. Do not guess the time of
-        -- an earlier open, a different assignment, or unordered pushes.
-        SELECT false,w.result->>'head_sha','legacy_correction:' || w.request_id,NULL,NULL
+        -- while pending. A confirmed change proves retirement, even
+        -- when multiple correction pushes cannot establish the latest
+        -- SHA. Do not select a winner by request ID. The separate
+        -- remote_head import remains unknown until a new observation.
+        SELECT false,CASE WHEN count(DISTINCT w.result->>'head_sha')=1
+                          THEN min(w.result->>'head_sha') END,
+               CASE WHEN count(*)=1 THEN 'legacy_correction:' || min(w.request_id)
+                    ELSE 'legacy_correction:multiple' END,NULL,NULL
         FROM github_write_intents w
         JOIN assignments a ON a.repo_id=w.repo_id AND a.role='development'
           AND a.assignment_id=w.request->'candidate'->>'assignment_id'
@@ -1156,10 +1200,7 @@ RETURNS void LANGUAGE sql AS $$
                 AND (t.request->'pull_request' IS DISTINCT FROM s.request->'pull_request'
                   OR t.request->'head_sha' IS DISTINCT FROM s.request->'head_sha'
                   OR (t.request->>'action'='timeout' AND t.response->>'replacement_candidate' IS DISTINCT FROM 'true')))
-          AND NOT EXISTS (SELECT FROM github_write_intents other
-              WHERE (other.repo_id,other.pull_request)=(w.repo_id,w.pull_request)
-                AND other.request_id<>w.request_id AND other.request->'merge'='false'
-                AND other.result->>'outcome'='pushed')
+        HAVING count(*)>0
         UNION ALL
         SELECT false,NULL,'legacy_merge_conflict:' || m.request_id,NULL,NULL FROM legacy_merge_conflicts m
         WHERE (m.repo_id,m.sprint_id,m.task_id)=(repo,sprint,task)
@@ -1209,7 +1250,7 @@ RETURNS void LANGUAGE sql AS $$
         ORDER BY h.seq LIMIT 1
     ) pin ON true
     CROSS JOIN LATERAL review_submitted_observation(s,pin.ref,
-        stop.history_cut,stop.evidence_cut,stop.recorded_at) d
+        review_transition_cut(stop::review_transitions),stop.evidence_cut,stop.recorded_at) d
     WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task)
       AND s.request->>'action' IN ('submit','head_changed','reassign','replace')
       AND s.response->>'outcome'='recorded'

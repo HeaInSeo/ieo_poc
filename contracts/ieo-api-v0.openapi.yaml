@@ -1543,17 +1543,26 @@ paths:
         a new generation may review the same confirmed SHA. A subsequent
         change during review still disqualifies the PR. Preserve violations
         during each review even after rejection, timeout, replacement
-        or resubmission. Include the final review up to its terminal timeout.
+        or resubmission. A timeout replacement and its issuance have one
+        boundary. On upgrade, use that issuance sequence for linked
+        observations on both sides even if collection began earlier.
+        Include the final review up to its terminal timeout.
         Replay preissued generations even after handoff or without submission.
         Watch the earlier explicit refs through the interval between submission
         and the first PR branch binding. From that binding onward follow the
         bound branch. On upgrade, if a later issuance first identified
         that branch, use its original journal sequence for linked observations.
         The issuance may have started before waiting for a lock.
+        For a direct submission the binding cannot precede either the
+        submission or the issuance that first supplied its ref. A recorded
+        rejection by the previous reviewer also precedes its successor's
+        issuance even if the latter was requested while review was pending.
         An authorized correction retires the rejected candidate without
         marking a violation. On upgrade this includes a direct submission
-        followed by rejection and one unambiguous confirmed correction push,
-        including rejection by the sole same-candidate timeout replacement.
+        followed by rejection and confirmed correction pushes, including
+        rejection by the sole same-candidate timeout replacement. A proven
+        change retires the old candidate even if unordered successes leave
+        the latest SHA unknown. Never use request ID order as push order.
         Retire the old reports and reproduction authority together.
         An invalidation successor waiting for ref
         confirmation may proceed on a match after restart.
@@ -1589,7 +1598,9 @@ paths:
         and handoff of both roles does not reopen the completed task.
         The first completed transfer of both roles ends the observation
         interval even if the developer returns or the same SHA is
-        judged again. Determine acceptance at that transfer. Use the
+        judged again. Determine acceptance at that transfer. An earlier
+        external acceptance and transfer cannot close a new review that
+        started later on the same task and SHA. Use the
         same evidence or journal boundary for live reads, restoration
         and prerequisite checks. The transfer does not erase
         departures or conditional merge conflicts preceding acceptance.
@@ -1630,7 +1641,9 @@ paths:
         and the absence of a possible takeover through the proposed generation.
         A legacy invalidate can instead name the actual fourth reviewer
         after an unused proposal was issued. Verify both identities and
-        preserve the original decision and the successor pointer.
+        preserve the original decision and the successor pointer. Apply
+        the same checks if the upgrade occurs between proposal issuance
+        and invalidation and the response identifies the decision directly.
         A matching closing checkpoint can follow the blocked proposal. Verify
         the actual reviewer's accepted takeover even if its pointer moved.
         A restored violation is not a new round or a new owner and does

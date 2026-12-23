@@ -1516,8 +1516,9 @@ fn stopped_after_revocation(
 
 // At the old cap, head_changed named the proposal and invalidate
 // named the active reviewer. Both can leave an unused CAS successor.
-// Match the restored decision to the actual session and check the
-// proposal independently. Neither receipt starts another review.
+// An upgrade may fall on either side of the stop. Resolve the direct
+// decision or its restored link, then verify the actual session and
+// the unused proposal independently. Neither starts another review.
 fn stopped_before_proposal(
     tx: &mut Transaction,
     repo: &str,
@@ -1527,15 +1528,20 @@ fn stopped_before_proposal(
     generation: i64,
 ) -> Result<Option<(String, i64)>, crate::api::Resp> {
     let Some(stop) = tx.query_opt(
-        "SELECT link.subject->>'assignment_id', (link.subject->>'generation')::bigint
-         FROM review_transitions t JOIN history link
-           ON link.action='review.stop_restored' AND link.subject->>'transition_seq'=t.seq::text
+        "SELECT e.assignment_id,e.generation
+         FROM review_transitions t LEFT JOIN history link
+           ON t.history_cut IS NULL AND link.action='review.stop_restored'
+           AND link.subject->>'transition_seq'=t.seq::text AND link.subject->>'repo_id'=t.repo_id
          JOIN events e ON e.scope_repo=t.repo_id AND e.sprint_id=t.sprint_id AND e.task_id=t.task_id
-           AND e.scope_role='coordinator' AND e.event_id=link.subject->>'decision_event_id'
-           AND e.assignment_id=link.subject->>'assignment_id'
-           AND e.generation::text=link.subject->>'generation'
+           AND e.scope_role='coordinator'
            AND e.report->'evidence' ? ('review-transition:'||t.event_id)
-         WHERE (t.repo_id,t.sprint_id,t.task_id)=($1,$2,$3) AND t.history_cut IS NULL
+           AND CASE WHEN t.history_cut IS NULL THEN
+               e.event_id=link.subject->>'decision_event_id'
+               AND e.assignment_id=link.subject->>'assignment_id'
+               AND e.generation::text=link.subject->>'generation'
+             ELSE t.request->>'action'='invalidate' AND e.event_id=t.response->>'decision_event_id'
+           END
+         WHERE (t.repo_id,t.sprint_id,t.task_id)=($1,$2,$3)
            AND t.response->>'phase'='Blocked'
            AND ((t.request->>'action'='head_changed' AND t.response->>'outcome'='blocked'
                  AND t.request->>'assignment_id'=$4 AND (t.request->>'generation')::bigint=$5)
@@ -1551,7 +1557,8 @@ fn stopped_before_proposal(
                       AND proposal.subject->>'repo_id'=$1 AND proposal.subject->>'role'='guardrail'
                       AND proposal.subject->>'sprint_id'=$2 AND proposal.subject->>'task_id'=$3
                       AND proposal.subject->>'assignment_id'=$4
-                      AND proposal.subject->>'generation'=$5::bigint::text)))
+                      AND proposal.subject->>'generation'=$5::bigint::text
+                      AND (t.history_cut IS NULL OR proposal.seq<=t.history_cut))))
            AND NOT EXISTS (SELECT FROM review_transitions later
                WHERE (later.repo_id,later.sprint_id,later.task_id)=($1,$2,$3) AND later.seq>t.seq
                  AND later.response->>'outcome'='recorded'

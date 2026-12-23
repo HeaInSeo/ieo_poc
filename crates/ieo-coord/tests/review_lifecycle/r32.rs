@@ -434,3 +434,6 @@ fn p07_r32_5_accepted_after_last_takeover() {
         }
     }
 }
+
+#[path = "r33.rs"]
+mod r33;
