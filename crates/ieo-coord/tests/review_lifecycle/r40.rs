@@ -34,6 +34,15 @@ fn initial_unbound(e: &Env) {
 
 #[test]
 fn p07_r40_1_first_binding_around_reassignment() {
+    check_first_binding(false);
+}
+
+fn check_first_binding(pending: bool) {
+    let (tag, round) = if pending {
+        ("NOPINPENDING", "R41")
+    } else {
+        ("NOPINRETURN", "R40")
+    };
     let Some((init, cfg, _dir, api)) = github_before_submit() else {
         return;
     };
@@ -46,8 +55,11 @@ fn p07_r40_1_first_binding_around_reassignment() {
         (true, false, false),
     ] {
         let mut e = start_with_github(Some(cfg.clone())).unwrap();
-        if !old(&mut e, "NOPINRETURN") {
+        if !old(&mut e, tag) {
             initial_unbound(&e);
+            if pending {
+                r41::preissue(&e);
+            }
         }
         restart(&mut e, Some(&cfg));
         let invalidate =
@@ -55,10 +67,12 @@ fn p07_r40_1_first_binding_around_reassignment() {
         let reassign =
             |e: &Env, id, n| e.post("assigner", REVIEW, &r10_event(id, "reassign", SHA1, n));
         assert_eq!(invalidate(&e, "first-stop", 0).0, 201);
-        assert_eq!(
-            assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null)).0,
-            201
-        );
+        if !pending {
+            assert_eq!(
+                assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null)).0,
+                201
+            );
+        }
         let early = r10_claim("early-again", "G1", 1, SHA1, 1, false);
         let report = |e: &Env| e.post("gr-a", "/v0/agent/reports", &early);
         if reported {
@@ -89,7 +103,7 @@ fn p07_r40_1_first_binding_around_reassignment() {
             let merge = remote(&e, &api, "first-bind-merge", 3, SHA1, 200);
             let approved = got.1["approved_head"] == SHA1;
             println!(
-                "P07 R40-1 bind_first={bind_first} reported={reported} reboot={reboot} pass={pass} reassign={} active={active} approved={approved} judgment={judgment} merge={merge:?}",
+                "P07 {round}-1 bind_first={bind_first} reported={reported} reboot={reboot} pass={pass} reassign={} active={active} approved={approved} judgment={judgment} merge={merge:?}",
                 issued.0
             );
             assert_eq!(flags(&e), 0);
@@ -149,6 +163,11 @@ fn p07_r40_2_correction_after_waiting_developer() {
 
 #[test]
 fn p07_r40_3_branch_hold_at_second_transfer() {
+    check_handoff(false);
+}
+
+fn check_handoff(reuse: bool) {
+    let round = if reuse { "R41" } else { "R40" };
     for (confirm_first, reboot, legacy) in [
         (false, false, false),
         (false, true, false),
@@ -231,6 +250,12 @@ fn p07_r40_3_branch_hold_at_second_transfer() {
         } else {
             r17_prerequisite_denied(dependent(&e));
             r19_branch(&e, "resolved", SHA1);
+            if reuse {
+                if reboot {
+                    restart(&mut e, None);
+                }
+                r19_branch(&e, "other-task", SHA2);
+            }
         }
         for pass in 0..3 {
             if pass > 0 {
@@ -238,20 +263,26 @@ fn p07_r40_3_branch_hold_at_second_transfer() {
             }
             let next = dependent(&e);
             let v = flags(&e);
+            if reuse {
+                println!(
+                    "P07 R41-3 legacy={legacy} early={confirm_first} reboot={reboot} pass={pass} violations={v} next={} departures={}",
+                    next.0,
+                    changes(&e)
+                );
+                assert_eq!(changes(&e), 0);
+            }
             println!(
-                "P07 R40-3 legacy={legacy} confirm_first={confirm_first} reboot={reboot} pass={pass} closed={closed} next={} violations={v}",
+                "P07 {round}-3 legacy={legacy} confirm_first={confirm_first} reboot={reboot} pass={pass} closed={closed} next={} violations={v}",
                 next.0
             );
             assert_eq!(saved(&e), i64::from(!legacy));
             assert_eq!(
                 (closed, first_cut(&e) > 0, next.0, v),
-                (
-                    confirm_first,
-                    confirm_first,
-                    if pass == 0 { 201 } else { 200 },
-                    0
-                )
+                (confirm_first, true, if pass == 0 { 201 } else { 200 }, 0)
             );
         }
     }
 }
+
+#[path = "r41.rs"]
+mod r41;

@@ -1117,6 +1117,19 @@ LANGUAGE sql STABLE AS $$
         SELECT * FROM review_successor_departure(repo,sprint,task,pin.ref,g.target_sha,
             g.assignment_id,g.generation,g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
         WHERE g.prior_phase='Blocked'
+           -- Earlier coordinators allowed a new slot while the old
+           -- reviewer was still pending. Invalidation can leave that
+           -- same-SHA successor in place. Its interval then straddles
+           -- the transition instead of starting in Blocked.
+           OR (g.prior_phase IN ('Pending','Approved','TimedOut') AND EXISTS (
+               SELECT FROM review_transitions t
+               WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
+                 AND t.request->>'action'='invalidate' AND t.response->>'outcome'='recorded'
+                 AND t.request->>'head_sha'=g.target_sha
+                 AND (t.request->>'assignment_id',t.request->>'generation')
+                     IS DISTINCT FROM (g.assignment_id,g.generation::text)
+                 AND coalesce(t.history_cut>=g.seq,t.recorded_at>=g.issued_at)
+                 AND coalesce(t.history_cut<g.next_seq,t.recorded_at<=g.next_time,true)))
     ) d
 $$;
 
@@ -1262,6 +1275,31 @@ CREATE OR REPLACE FUNCTION review_support_at(
     )
 $$;
 
+-- A push could only be made by the active developer. At an old cut,
+-- include the pushes whose developer had already relinquished its
+-- slot. The import seq orders neither the push nor its receipt. In
+-- particular, exclude other work still owning or later reusing the ref.
+-- Preserve the difference between zero observations and unresolved ones.
+CREATE OR REPLACE FUNCTION review_legacy_push_at_cut(
+    repo text, ref text, through_seq bigint
+) RETURNS TABLE(origin bigint,sha text) LANGUAGE sql STABLE AS $$
+    SELECT h.seq,CASE WHEN count(DISTINCT w.result->>'head_sha')=1
+                      THEN min(w.result->>'head_sha') END
+    FROM history h JOIN github_write_intents w ON w.repo_id=repo
+      AND w.request->'merge'='false' AND w.result->>'outcome'='pushed'
+      AND 'refs/heads/' || (w.request->>'branch')=ref
+    JOIN review_developer_issues d ON d.repo_id=w.repo_id
+      AND d.assignment_id=w.request->'candidate'->>'assignment_id'
+      AND d.generation::text=w.request->'candidate'->>'generation'
+      AND d.request->>'branch_ref'=ref
+    WHERE h.seq>through_seq AND h.action='review.remote_head'
+      AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=ref
+      AND h.subject->>'source'='legacy_push'
+      AND EXISTS (SELECT FROM review_developer_issues successor
+                  WHERE successor.repo_id=repo AND successor.seq>d.seq AND successor.seq<=through_seq)
+    GROUP BY h.seq
+$$;
+
 -- Identify the observation at a particular journal position. Keep a
 -- missing observation distinct from an observed but unresolved head.
 -- A migrated binding was inserted later than its actual issuance.
@@ -1281,7 +1319,10 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
         ORDER BY b.seq LIMIT 1
     )
     SELECT jsonb_build_object('sprint_id',sprint,'task_id',task,'branch_ref',pin.ref) ||
-        CASE WHEN remote.seq IS NOT NULL AND coalesce(e.seq,0)<=coalesce((remote.subject->>'prior_branch_seq')::bigint,0)
+        CASE WHEN prior.origin IS NOT NULL AND remote.seq IS NULL
+             THEN jsonb_build_object('remote_seq',prior.origin,'head_sha',
+                    CASE WHEN e.seq IS NULL OR e.sha=prior.sha THEN prior.sha END)
+             WHEN remote.seq IS NOT NULL AND coalesce(e.seq,0)<=coalesce((remote.subject->>'prior_branch_seq')::bigint,0)
              THEN jsonb_build_object('remote_seq',remote.seq,'head_sha',remote.subject->>'head_sha')
              WHEN e.seq IS NOT NULL THEN jsonb_build_object('evidence_seq',e.seq,'head_sha',e.sha)
              ELSE '{}'::jsonb END
@@ -1291,6 +1332,7 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
           AND (h_cut IS NULL OR h.seq<=h_cut)
         ORDER BY h.seq DESC LIMIT 1
     ) remote ON true
+    LEFT JOIN LATERAL review_legacy_push_at_cut(repo,pin.ref,h_cut) prior ON h_cut IS NOT NULL
     LEFT JOIN LATERAL (
         SELECT e.seq,e.sha FROM evidence e WHERE e.repo_id=repo AND e.kind='branch_head' AND e.body->>'ref'=pin.ref
           AND coalesce(e.seq<=e_cut,review_observation_seq(repo,e.seq,true)<=h_cut,
@@ -1303,6 +1345,34 @@ CREATE OR REPLACE FUNCTION review_branch_matches(observation jsonb,target text)
 RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
     SELECT NOT coalesce(observation ? 'head_sha',false)
         OR observation->>'head_sha' IS NOT DISTINCT FROM target
+$$;
+
+-- A mismatch at the second move is a pending handoff. Only the
+-- first real confirmation on that ref can finish it, while both
+-- roles remain away. Freeze the observation at that event, before
+-- a different task can reuse the ref. Do not use migration time,
+-- transaction start or a later assignment as a confirmation.
+CREATE OR REPLACE FUNCTION review_transfer_end(
+    repo text,sprint text,task text,target text,obs jsonb,
+    moved bigint,e_cut bigint,moved_at timestamptz
+) RETURNS TABLE(pos bigint,e_pos bigint,ended timestamptz) LANGUAGE sql STABLE AS $$
+    SELECT moved,e_cut,moved_at WHERE review_branch_matches(obs,target)
+    UNION ALL
+    (SELECT h.seq,coalesce(e.seq,(h.subject->>'prior_branch_seq')::bigint),h.at
+     FROM history h LEFT JOIN evidence e ON h.action='evidence.ingested'
+       AND e.repo_id=repo AND e.kind='branch_head' AND e.sha=target
+       AND e.body->>'ref'=obs->>'branch_ref' AND e.evidence_id=h.subject->>'evidence_id'
+       AND review_observation_seq(repo,e.seq,true)=h.seq
+     WHERE NOT review_branch_matches(obs,target) AND h.seq>moved
+       AND (e.seq IS NOT NULL OR (h.action='review.remote_head'
+            AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=obs->>'branch_ref'
+            AND h.subject->>'source' NOT IN ('legacy_push','legacy_merge_conflict')
+            AND h.subject->>'head_sha'=target))
+       AND NOT EXISTS (SELECT FROM history r WHERE r.seq>moved AND r.seq<h.seq
+           AND r.action='assignment.issued' AND r.subject->>'repo_id'=repo
+           AND r.subject->>'sprint_id'=sprint AND r.subject->>'task_id'=task
+           AND r.subject->>'role' IN ('development','guardrail'))
+     ORDER BY h.seq LIMIT 1)
 $$;
 
 -- End at the first handoff that left neither role on the accepted
@@ -1326,26 +1396,26 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
     ), moves AS (
         SELECT *,lag(here) OVER (PARTITION BY role ORDER BY seq) AS was_here FROM issued
     )
-    SELECT t.seq,(t.subject->>'evidence_cut')::bigint,t.at FROM moves t
+    SELECT finish.pos,finish.e_pos,finish.ended FROM moves t
     CROSS JOIN LATERAL (
         SELECT outcome,head_sha,event_seq FROM verdict
         WHERE coalesce(t.seq>verdict_seq,t.at>=judged_at)
         ORDER BY event_seq DESC LIMIT 1
     ) v
+    CROSS JOIN LATERAL review_transfer_end(repo,sprint,task,target,
+        CASE WHEN (t.subject->'departing_branch'->>'sprint_id',t.subject->'departing_branch'->>'task_id')=(sprint,task)
+             THEN t.subject->'departing_branch'
+             ELSE review_branch_at_cut(repo,sprint,task,t.seq,(t.subject->>'evidence_cut')::bigint,t.at) END,
+        t.seq,(t.subject->>'evidence_cut')::bigint,t.at) finish
     WHERE v.outcome='accepted' AND v.head_sha=target
       AND review_judgment_current(repo,sprint,task,v.event_seq)
       AND review_support_at(repo,sprint,task,v.event_seq,t.seq,
           (SELECT (r.request->>'pull_request')::bigint FROM review_transitions r
            WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) ORDER BY r.seq LIMIT 1))
       AND t.was_here AND NOT t.here
-      -- A hold at the second transfer must keep observation open.
-      -- Use the immutable departure receipt, or reconstruct old rows
-      -- at their original cuts without considering later confirmations.
-      AND review_branch_matches(
-          CASE WHEN (t.subject->'departing_branch'->>'sprint_id',t.subject->'departing_branch'->>'task_id')=(sprint,task)
-               THEN t.subject->'departing_branch'
-               ELSE review_branch_at_cut(repo,sprint,task,t.seq,(t.subject->>'evidence_cut')::bigint,t.at) END,
-          target)
+      AND (finish.pos=t.seq OR review_support_at(repo,sprint,task,v.event_seq,finish.pos,
+          (SELECT (r.request->>'pull_request')::bigint FROM review_transitions r
+           WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) ORDER BY r.seq LIMIT 1)))
       AND NOT coalesce((SELECT other.here FROM issued other
               WHERE other.role<>t.role AND other.seq<t.seq ORDER BY other.seq DESC LIMIT 1),false)
     ORDER BY t.seq LIMIT 1
