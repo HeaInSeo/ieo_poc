@@ -1600,9 +1600,12 @@ paths:
         issuance, including departures after its report but before
         invalidation. The previous submitted interval runs up to
         invalidation even when the SHA is unchanged and the branch
-        is first named later. Returning to its SHA requires a
-        new generation and report. No new review
-        or violation is charged for that pre-review departure.
+        is first named later. A combined head_changed transition has
+        the same two observation intervals as invalidate and reassign.
+        Fence the unsubmitted successor independently of the prior
+        reviewer while the prior review is still pending. Returning
+        to the departed SHA requires a new generation and report.
+        No new review or violation is charged for that pre-review departure.
         Retain confirmed remote heads by repository and ref for later
         reviewers across tasks, including direct and reconciled pushes.
         A legacy conditional merge 409 retires the corresponding PR
@@ -1645,8 +1648,10 @@ paths:
         the transfer by developer succession. Conflicting heads require
         fresh confirmation. A branch observation proven to follow
         supersession of every pushing generation resolves those pushes
-        even before import. Import alone cannot confirm a held transfer. An external
-        objection or effective Guardrail objection between transfers
+        even before import. Use this ordering for live judgments, merge
+        requests, prerequisites and handoffs regardless of which roles
+        have moved. Import alone cannot confirm a held transfer.
+        An external objection or effective Guardrail objection between transfers
         withdraws acceptance until rejudgment, including after dismissal.
         Resolve claim ownership, revision and retirement at the transfer
         boundary. Ignore older revisions already superseded on arrival. Reviews recorded after both transfers

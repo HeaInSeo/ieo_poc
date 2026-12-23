@@ -180,13 +180,29 @@ pub(crate) fn observe_development(
     let ordinary = review
         .as_ref()
         .is_none_or(ReviewLifecycle::developer_push_allowed);
-    if (ordinary || waiting)
+    // During a pending review, a newly issued successor can already
+    // report. Fence that unsubmitted generation on its own timeline,
+    // whether the next request is invalidate or head_changed. The
+    // submitted owner is handled by the review state below.
+    let pending = review.as_ref().is_some_and(|r| {
+        matches!(
+            r.phase(),
+            ReviewPhase::Pending | ReviewPhase::Approved | ReviewPhase::TimedOut
+        )
+    });
+    if (ordinary || waiting || pending)
         && let Some(guard) = tx.query_opt(
             "SELECT a.assignment_id,a.generation,a.target_sha
              FROM assignment_heads h JOIN assignments a USING(repo_id,role,assignment_id,generation)
              WHERE h.repo_id=$1 AND h.role='guardrail' AND a.sprint_id=$2 AND a.task_id=$3
                AND a.target_sha IS DISTINCT FROM $4
                AND NOT review_guard_retired(h.repo_id,h.assignment_id,h.generation)
+               AND ($6 OR NOT EXISTS (
+                   SELECT FROM review_transitions t WHERE t.repo_id=h.repo_id
+                     AND t.request->>'assignment_id'=h.assignment_id
+                     AND t.request->>'generation'=h.generation::text
+                     AND t.request->>'action' IN ('submit','head_changed','reassign','replace')
+                     AND t.response->>'outcome'='recorded'))
                AND ($5 OR review_first_vote(h.repo_id,h.assignment_id,h.generation) IS NOT NULL)",
             &[
                 &repo,
@@ -194,6 +210,7 @@ pub(crate) fn observe_development(
                 &task,
                 &head,
                 &(ordinary || source == "assignment"),
+                &!pending,
             ],
         )?
     {
@@ -554,7 +571,7 @@ fn check_observed_candidate(
         || (binding.is_some() && !same_scope && !before_binding);
     let shared = tx
         .query_opt(
-            "SELECT subject FROM history WHERE action='review.remote_head'
+            "SELECT review_remote_observation(h) FROM history h WHERE action='review.remote_head'
         AND subject->>'repo_id'=$1 AND subject->>'branch_ref'=$2 ORDER BY seq DESC LIMIT 1",
             &[&repo, &reference],
         )?

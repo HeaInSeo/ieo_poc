@@ -1064,7 +1064,7 @@ LANGUAGE sql STABLE AS $$
     SELECT * FROM review_successor_departure(t.repo_id,t.sprint_id,t.task_id,pinned,a.target_sha,
         a.assignment_id,a.generation,issue.seq,(issue.subject->>'evidence_cut')::bigint,
         a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at)
-    WHERE t.request->>'action'='reassign'
+    WHERE t.request->>'action' IN ('reassign','head_changed')
 $$;
 
 -- A transfer ends authority even for an unsubmitted generation. Recover
@@ -1116,20 +1116,11 @@ LANGUAGE sql STABLE AS $$
         UNION ALL
         SELECT * FROM review_successor_departure(repo,sprint,task,pin.ref,g.target_sha,
             g.assignment_id,g.generation,g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
-        WHERE g.prior_phase='Blocked'
-           -- Earlier coordinators allowed a new slot while the old
-           -- reviewer was still pending. Invalidation can leave that
-           -- same-SHA successor in place. Its interval then straddles
-           -- the transition instead of starting in Blocked.
-           OR (g.prior_phase IN ('Pending','Approved','TimedOut') AND EXISTS (
-               SELECT FROM review_transitions t
-               WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task)
-                 AND t.request->>'action'='invalidate' AND t.response->>'outcome'='recorded'
-                 AND t.request->>'head_sha'=g.target_sha
-                 AND (t.request->>'assignment_id',t.request->>'generation')
-                     IS DISTINCT FROM (g.assignment_id,g.generation::text)
-                 AND coalesce(t.history_cut>=g.seq,t.recorded_at>=g.issued_at)
-                 AND coalesce(t.history_cut<g.next_seq,t.recorded_at<=g.next_time,true)))
+        -- A new reviewer may already own this slot while the previous
+        -- review remains open. The next transition can be either a
+        -- combined head change or a separate invalidation. Neither
+        -- ordering extends the life of the successor's earlier vote.
+        WHERE g.prior_phase IN ('Blocked','Pending','Approved','TimedOut')
     ) d
 $$;
 
@@ -1275,6 +1266,41 @@ CREATE OR REPLACE FUNCTION review_support_at(
     )
 $$;
 
+-- Resolve each successful push against its original active developer.
+-- The first subsequent developer issuance is a strict upper bound for
+-- the push. Never infer a completion time from request names or import.
+CREATE OR REPLACE VIEW review_push_bounds AS
+    SELECT w.repo_id,'refs/heads/' || (w.request->>'branch') AS ref,
+           w.result->>'head_sha' AS sha,d.seq AS issued,
+           (SELECT min(n.seq) FROM review_developer_issues n
+            WHERE n.repo_id=w.repo_id AND n.seq>d.seq) AS superseded
+    FROM github_write_intents w LEFT JOIN review_developer_issues d ON d.repo_id=w.repo_id
+      AND d.assignment_id=w.request->'candidate'->>'assignment_id'
+      AND d.generation::text=w.request->'candidate'->>'generation'
+      AND d.request->>'branch_ref'='refs/heads/' || (w.request->>'branch')
+    WHERE w.request->'merge'='false' AND w.result->>'outcome'='pushed';
+
+-- Apply the same ordering to the live candidate and to historical
+-- reads that include the migration receipt. Preserve that receipt.
+-- Only a ref read after every contributing developer was superseded
+-- can replace an unresolved imported head. Missing proof stays unknown.
+CREATE OR REPLACE FUNCTION review_remote_observation(h history)
+RETURNS jsonb LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN h.subject->>'source'='legacy_push' AND h.subject->>'head_sha' IS NULL
+      THEN coalesce((
+        SELECT h.subject || jsonb_build_object('head_sha',e.sha)
+        FROM evidence e
+        WHERE e.repo_id=h.subject->>'repo_id' AND e.kind='branch_head'
+          AND e.body->>'ref'=h.subject->>'branch_ref'
+          AND e.seq=(h.subject->>'prior_branch_seq')::bigint
+          AND (SELECT bool_and(coalesce(b.superseded<review_observation_seq(e.repo_id,e.seq,true),false))
+               FROM review_push_bounds b
+               WHERE b.repo_id=e.repo_id AND b.ref=e.body->>'ref'
+                 AND (b.issued IS NULL OR b.issued<h.seq))
+      ),h.subject)
+      ELSE h.subject END
+$$;
+
 -- A push could only be made by the active developer. At an old cut,
 -- include the pushes whose developer had already relinquished its
 -- slot. The import seq orders neither the push nor its receipt. In
@@ -1283,26 +1309,13 @@ $$;
 CREATE OR REPLACE FUNCTION review_legacy_push_at_cut(
     repo text, ref text, through_seq bigint, observation_seq bigint
 ) RETURNS TABLE(origin bigint,sha text) LANGUAGE sql STABLE AS $$
-    SELECT h.seq,CASE WHEN count(DISTINCT w.result->>'head_sha')=1
-                      THEN min(w.result->>'head_sha') END
-    FROM history h JOIN github_write_intents w ON w.repo_id=repo
-      AND w.request->'merge'='false' AND w.result->>'outcome'='pushed'
-      AND 'refs/heads/' || (w.request->>'branch')=ref
-    JOIN review_developer_issues d ON d.repo_id=w.repo_id
-      AND d.assignment_id=w.request->'candidate'->>'assignment_id'
-      AND d.generation::text=w.request->'candidate'->>'generation'
-      AND d.request->>'branch_ref'=ref
+    SELECT h.seq,CASE WHEN count(DISTINCT b.sha)=1 THEN min(b.sha) END
+    FROM history h JOIN review_push_bounds b ON b.repo_id=repo AND b.ref=$2
     WHERE h.seq>through_seq AND h.action='review.remote_head'
-      AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=ref
+      AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=$2
       AND h.subject->>'source'='legacy_push'
-      AND EXISTS (SELECT FROM review_developer_issues successor
-                  WHERE successor.repo_id=repo AND successor.seq>d.seq AND successor.seq<=through_seq)
-      -- The first successor is an upper bound for *all* pushes by d.
-      -- A journaled ref read beyond that bound has already superseded
-      -- them, even when both the read and the handoff predate import.
-      -- A read with no proven order must still agree with the pushes.
-      AND NOT EXISTS (SELECT FROM review_developer_issues successor
-                      WHERE successor.repo_id=repo AND successor.seq>d.seq AND successor.seq<observation_seq)
+      AND b.superseded<=through_seq
+      AND (observation_seq IS NULL OR b.superseded>=observation_seq)
     GROUP BY h.seq
 $$;
 
@@ -1333,7 +1346,7 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
              WHEN e.seq IS NOT NULL THEN jsonb_build_object('evidence_seq',e.seq,'head_sha',e.sha)
              ELSE '{}'::jsonb END
     FROM pin LEFT JOIN LATERAL (
-        SELECT h.seq,h.subject FROM history h WHERE h.action='review.remote_head'
+        SELECT h.seq,review_remote_observation(h) AS subject FROM history h WHERE h.action='review.remote_head'
           AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=pin.ref
           AND (h_cut IS NULL OR h.seq<=h_cut)
         ORDER BY h.seq DESC LIMIT 1
@@ -1470,7 +1483,7 @@ RETURNS void LANGUAGE sql AS $$
     ) pin ON true
     CROSS JOIN LATERAL review_before_start(s,pin.ref,h,a) d
     WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task)
-      AND s.request->>'action' IN ('submit','reassign')
+      AND s.request->>'action' IN ('submit','reassign','head_changed')
       AND s.response->>'outcome'='recorded' AND NOT review_guard_retired(repo,a.assignment_id,a.generation)
       AND EXISTS (SELECT FROM review_transitions r
         WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) AND r.seq>s.seq
@@ -1575,7 +1588,7 @@ RETURNS void LANGUAGE sql AS $$
           ON h.action='assignment.issued' AND h.subject->>'repo_id'=repo AND h.subject->>'role'='guardrail'
           AND h.subject->>'assignment_id'=a.assignment_id AND h.subject->>'generation'=a.generation::text
         CROSS JOIN LATERAL review_before_start(s::review_transitions,pin.subject->>'branch_ref',h,a) p
-        WHERE s.request->>'action' IN ('submit','reassign') AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+        WHERE s.request->>'action' IN ('submit','reassign','head_changed') AND (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
           AND a.assignment_id=s.request->>'assignment_id' AND a.generation::text=s.request->>'generation'
         ORDER BY pre_submission,observed,seq,source LIMIT 1
     ) d
@@ -1609,7 +1622,7 @@ RETURNS void LANGUAGE sql AS $$
           AND (t.request->>'action' IN ('reject','invalidate','replace','head_changed','reassign','submit')
                OR (t.request->>'action'='timeout' AND t.response->>'phase'='Blocked'))
           AND t.response->>'outcome'='recorded' ORDER BY t.seq LIMIT 1
-    ) stop ON stop.request->>'action' IN ('reject','replace','timeout','invalidate')
+    ) stop ON stop.request->>'action' IN ('reject','replace','timeout','invalidate','head_changed')
     LEFT JOIN LATERAL (
         SELECT h.subject->>'branch_ref' AS ref FROM history h WHERE h.action='review.branch_bound'
           AND h.subject->>'repo_id'=repo AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task

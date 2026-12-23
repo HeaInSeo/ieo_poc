@@ -3,30 +3,52 @@ use super::*;
 
 #[test]
 fn p07_r42_1_departure_before_invalidation() {
+    check_invalidation(false, true);
+}
+fn check_invalidation(combined: bool, departed: bool) {
+    let round = if combined { "R43" } else { "R42" };
     let Some((init, cfg, _dir, api)) = github_before_submit() else {
         return;
     };
     drop(init);
     for bind_first in [false, true] {
         let mut e = start_with_github(Some(cfg.clone())).unwrap();
-        if !old(&mut e, "NOPINRETURN") {
+        if !old(
+            &mut e,
+            if combined {
+                "NOPINPENDING"
+            } else {
+                "NOPINRETURN"
+            },
+        ) {
             initial_unbound(&e);
+            if combined {
+                preissue(&e);
+            }
         }
         restart(&mut e, Some(&cfg));
         assert_eq!(flags(&e), 0);
-        turn(&e);
+        if departed {
+            turn(&e);
+        }
         if bind_first {
             r11_develop(&e, 3, SHA1);
         }
-        let stop = r10_event("stop", "invalidate", SHA1, 0);
+        let stop = if combined {
+            r10_event("stop", "head_changed", SHA1, 1)
+        } else {
+            r10_event("stop", "invalidate", SHA1, 0)
+        };
         assert_eq!(e.post("assigner", REVIEW, &stop).0, 201);
         if !bind_first {
             r11_develop(&e, 3, SHA1);
         }
-        let next = assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null));
-        assert_eq!(next.0, 201, "{next:?}");
-        let reassign = r10_event("next", "reassign", SHA1, 1);
-        assert_eq!(e.post("assigner", REVIEW, &reassign).0, 201);
+        if !combined {
+            let next = assign(&e, "guardrail", "G1", 1, "01-01", SHA1, json!(null));
+            assert_eq!(next.0, 201, "{next:?}");
+            let reassign = r10_event("next", "reassign", SHA1, 1);
+            assert_eq!(e.post("assigner", REVIEW, &reassign).0, 201);
+        }
         r11_evidence(&e, SHA1, "checks");
         let vote = r10_claim("independent", "G1", 1, SHA1, 1, false);
         assert_eq!(e.post("gr-a", "/v0/agent/reports", &vote).0, 202);
@@ -43,8 +65,18 @@ fn p07_r42_1_departure_before_invalidation() {
             let m = remote(&e, &api, "late-binding", 3, SHA1, 200);
             let v = flags(&e);
             let writes = count(&e, "SELECT count(*) FROM github_write_intents");
+            if !departed {
+                println!(
+                    "P07 R43-1 control bind_first={bind_first} violations={v} approved={ok} judgment={j} merge={m:?}"
+                );
+                assert_eq!(
+                    (v, ok, j, m, writes),
+                    (0, true, json!("accepted"), (200, 2), 1)
+                );
+                break;
+            }
             println!(
-                "P07 R42-1 bind_first={bind_first} pass={pass} violations={v} approved={ok} judgment={j} merge={m:?} intents={writes}"
+                "P07 {round}-1 bind_first={bind_first} pass={pass} violations={v} approved={ok} judgment={j} merge={m:?} intents={writes}"
             );
             assert!(matches!(got.0, 200 | 201 | 409), "{got:?}");
             assert_eq!(
@@ -57,7 +89,18 @@ fn p07_r42_1_departure_before_invalidation() {
 
 #[test]
 fn p07_r42_2_vote_before_invalidation() {
+    check_vote(false);
+}
+fn check_vote(combined: bool) {
+    let (round, action) = if combined {
+        ("R43", "head_changed")
+    } else {
+        ("R42", "reassign")
+    };
     for early in [true, false] {
+        if combined && !early {
+            continue;
+        }
         for reboot in [false, true] {
             for reported in [true, false] {
                 let Some(mut e) = start() else { return };
@@ -92,13 +135,13 @@ fn p07_r42_2_vote_before_invalidation() {
                 if !reported {
                     assert_eq!(send(&e).0, 202);
                 }
-                if early {
+                if early && !combined {
                     stop(&e);
                 }
                 if reboot {
                     restart(&mut e, None);
                 }
-                let reuse = e.post("assigner", REVIEW, &r10_event("reuse", "reassign", SHA2, 1));
+                let reuse = e.post("assigner", REVIEW, &r10_event("reuse", action, SHA2, 1));
                 let active = send(&e).1["counts_for_current_judgment"].clone();
                 let mut reject = r10_event("reject", "reject", SHA2, 1);
                 reject["report_id"] = json!("early");
@@ -106,10 +149,10 @@ fn p07_r42_2_vote_before_invalidation() {
                 let refused = e.post("assigner", REVIEW, &reject);
                 let recorded = count(
                     &e,
-                    "SELECT count(*) FROM review_transitions WHERE request->>'action' IN ('reassign','reject') AND response->>'outcome'='recorded'",
+                    "SELECT count(*) FROM review_transitions WHERE request->>'action' IN ('head_changed','reassign','reject') AND response->>'outcome'='recorded'",
                 );
                 println!(
-                    "P07 R42-2 early={early} reboot={reboot} reported={reported} reuse={} active={active} recorded={recorded}",
+                    "P07 {round}-2 early={early} reboot={reboot} reported={reported} reuse={} active={active} recorded={recorded}",
                     reuse.0
                 );
                 if !reported {
@@ -127,7 +170,7 @@ fn p07_r42_2_vote_before_invalidation() {
                 let issued = r19_guard(&e, 2, SHA2);
                 assert_eq!(issued.0, 201, "{issued:?}");
                 assert_eq!(
-                    e.post("assigner", REVIEW, &r10_event("fresh", "reassign", SHA2, 2))
+                    e.post("assigner", REVIEW, &r10_event("fresh", action, SHA2, 2))
                         .0,
                     201
                 );
@@ -205,3 +248,6 @@ fn p07_r42_3_confirmation_before_import() {
         }
     }
 }
+
+#[path = "r43.rs"]
+mod r43;

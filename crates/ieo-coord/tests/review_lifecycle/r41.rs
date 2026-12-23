@@ -24,29 +24,40 @@ fn p07_r41_1_successor_precedes_invalidation() {
 }
 
 fn moved(e: &Env, tag: &str) {
+    push_fixture(e, tag, true, true, false);
+}
+
+fn push_fixture(e: &Env, tag: &str, guard_away: bool, dev_away: bool, before_succession: bool) {
     r18_plan(e, false);
     r19_open(e);
     let target = if tag == "SAMEMOVED" { SHA2 } else { SHA3 };
+    if before_succession {
+        r19_branch(e, "early", target);
+    }
     r11_develop(e, 1, target);
     assert_eq!(r19_guard(e, 0, target).0, 201);
     submit(e, 0, target);
     r10_verdict(e, "ok", target, 0, false);
     r11_evidence(e, target, "checks");
     assert_eq!(judge(e, "old-ok", "01-01").1["outcome"], "accepted");
-    assert_eq!(transfer(e).0, 201);
-    assert_eq!(
-        assign(
-            e,
-            "development",
-            "D3",
-            0,
-            "01-03",
-            SHA3,
-            json!({"assignment_id":"D1","generation":1})
-        )
-        .0,
-        201
-    );
+    if guard_away {
+        assert_eq!(transfer(e).0, 201);
+    }
+    if dev_away {
+        assert_eq!(
+            assign(
+                e,
+                "development",
+                "D3",
+                0,
+                "01-03",
+                SHA3,
+                json!({"assignment_id":"D1","generation":1})
+            )
+            .0,
+            201
+        );
+    }
     no_old_cursors(e);
     legacy_shape(
         e,
