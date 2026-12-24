@@ -40,7 +40,8 @@ fn ordered_push(e: &Env, tag: &str, a: &str, push: impl FnOnce(&str, &str, u64, 
         let r = e.post("assigner", REVIEW, &ok);
         assert_eq!(r.1["approved_head"], a, "{r:?}");
     };
-    let before = matches!(tag, "INBEFORE" | "PRBEFORE");
+    let before = matches!(tag, "INBEFORE" | "PRBEFORE" | "PRNEW" | "PRFIRST");
+    let cross = matches!(tag, "XBOTH" | "XREF");
     if !before {
         guard();
     }
@@ -63,7 +64,7 @@ fn ordered_push(e: &Env, tag: &str, a: &str, push: impl FnOnce(&str, &str, u64, 
             a,
         )
     };
-    if named {
+    if named && !cross {
         submit(e, 0, a);
         y();
         legacy_shape(
@@ -81,7 +82,7 @@ fn ordered_push(e: &Env, tag: &str, a: &str, push: impl FnOnce(&str, &str, u64, 
     } else {
         y();
     }
-    let pr = if matches!(tag, "SHAREOPEN" | "PRDIFF") {
+    let pr = if matches!(tag, "SHAREOPEN" | "PRDIFF" | "XREF") {
         8
     } else {
         7
@@ -96,13 +97,16 @@ fn ordered_push(e: &Env, tag: &str, a: &str, push: impl FnOnce(&str, &str, u64, 
     let back = json!({"assignment_id":"D2","generation":0});
     if named {
         dev(e, "D4", "01-01", back, a);
+        if cross {
+            submit(e, 0, a);
+        }
         approve();
     } else {
         unbound("D4", back);
         if tag == "PRLATE" {
             open_x("D4");
         }
-        if before {
+        if before && tag != "PRNEW" {
             guard();
         }
     }
@@ -126,7 +130,7 @@ fn import_push(e: &mut Env, tag: &str) -> String {
         );
     }
     e.db().query_one("SELECT a.target_sha FROM assignments a CROSS JOIN github_write_intents w
-        WHERE a.assignment_id='G1' AND a.generation=0 AND w.result->>'outcome'='pushed' AND w.request->>'branch'='p07'
+        WHERE a.assignment_id='D1' AND a.generation=0 AND w.result->>'outcome'='pushed' AND w.request->>'branch'='p07'
         AND w.result->>'head_sha'<>a.target_sha AND NOT EXISTS (SELECT FROM evidence WHERE kind='branch_head' AND sha=w.result->>'head_sha')",&[]).unwrap().get(0)
 }
 
@@ -255,6 +259,11 @@ fn check_unbound(e: &mut Env, tag: &str, a: &str, live: bool) {
             ),
             0
         );
+        if tag == "PRBEFORE" && !live && pass == 0 {
+            // Match the live control: observe the return to A first.
+            // r47 separately tests the prior mismatch on both paths.
+            r19_branch(e, "before-guard", a);
+        }
         let current =
             replay(e, r10_claim("early", "G1", 0, a, 1, false))["counts_for_current_judgment"]
                 .clone();
@@ -369,3 +378,6 @@ fn live_push(tag: &str) {
 
     check_unbound(&mut e, tag, &a, true);
 }
+
+#[path = "r47.rs"]
+mod r47;

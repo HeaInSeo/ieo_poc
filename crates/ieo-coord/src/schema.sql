@@ -1003,6 +1003,46 @@ CREATE OR REPLACE VIEW review_legacy_push_intervals AS
       AND NOT EXISTS (SELECT FROM history actual WHERE actual.action='review.remote_head'
           AND actual.subject->>'repo_id'=b.repo_id AND actual.subject->>'source'='push:' || b.request_id);
 
+-- A PR with no ref can still have a confirmed head. Use the same
+-- original binding proof for departure replay and current admission.
+CREATE OR REPLACE FUNCTION review_legacy_pr_known(
+    repo text,sprint text,task text,pr bigint,writer bigint,earliest timestamptz,first_write bigint
+) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT FROM review_transitions opened
+        LEFT JOIN review_developer_issues x ON x.repo_id=opened.repo_id
+          AND x.assignment_id=opened.request->>'assignment_id'
+          AND x.generation::text=opened.request->>'generation'
+        WHERE (opened.repo_id,opened.sprint_id,opened.task_id)=(repo,sprint,task)
+          AND opened.request->>'action' IN ('open','submit')
+          AND opened.response->>'outcome'='recorded'
+          AND opened.request->>'pull_request'=pr::text
+          AND (opened.seq<=first_write OR opened.recorded_at<earliest
+               OR (opened.request->>'action'='open' AND x.seq<writer)))
+$$;
+
+-- The legacy API required the exact developer named by open, and
+-- the active developer of the submitting task and SHA at submission.
+-- No developer active before that open can have survived it. Pick
+-- the EARLIEST compatible issuance, even if that SHA returned again.
+-- This is only an upper bound for completed writes by a predecessor.
+CREATE OR REPLACE FUNCTION review_legacy_submit_floor(
+    repo text,sprint text,task text,target text,end_transition bigint
+) RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT min(d.seq) FROM review_developer_issues d
+    JOIN review_transitions t ON (t.repo_id,t.sprint_id,t.task_id)=(d.repo_id,d.sprint_id,d.task_id)
+    WHERE (d.repo_id,d.sprint_id,d.task_id)=(repo,sprint,task) AND d.target_sha=target
+      AND t.seq=end_transition AND t.history_cut IS NULL AND t.response->>'outcome'='recorded'
+      AND t.request->>'action' IN ('submit','reassign','head_changed') AND t.request->>'head_sha'=target
+      AND d.not_before<=t.recorded_at
+      AND d.seq>=coalesce((
+          SELECT max(x.seq) FROM review_transitions o
+          JOIN review_developer_issues x ON (x.repo_id,x.sprint_id,x.task_id)=(o.repo_id,o.sprint_id,o.task_id)
+            AND x.assignment_id=o.request->>'assignment_id' AND x.generation::text=o.request->>'generation'
+          WHERE o.repo_id=repo AND o.seq<t.seq AND o.request->>'action'='open'
+            AND o.response->>'outcome'='recorded'),0)
+$$;
+
 -- One observation interval per Guardrail issuance, whether or not a
 -- submission followed. Watch earlier refs only until the first binding.
 -- The final ref is replayed back to issuance even when identified later.
@@ -1075,17 +1115,8 @@ LANGUAGE sql STABLE AS $$
     WHERE p.repo_id=repo AND p.sha<>target AND submission.history_cut IS NULL
       AND (submission.seq IS NULL OR (p.sprint_id,p.task_id)<>(sprint,task))
       AND (p.pull_request::text=submission.request->>'pull_request' OR p.ref=pinned OR
-           (submission.seq IS NULL AND EXISTS (
-               SELECT FROM review_transitions opened
-               LEFT JOIN review_developer_issues x ON x.repo_id=opened.repo_id
-                 AND x.assignment_id=opened.request->>'assignment_id'
-                 AND x.generation::text=opened.request->>'generation'
-               WHERE (opened.repo_id,opened.sprint_id,opened.task_id)=(repo,sprint,task)
-                 AND opened.request->>'action' IN ('open','submit')
-                 AND opened.response->>'outcome'='recorded'
-                 AND opened.request->>'pull_request'=p.pull_request::text
-                 AND (opened.seq<=p.first_write OR opened.recorded_at<p.not_before
-                      OR (opened.request->>'action'='open' AND x.seq<p.issued)))) OR
+           (submission.seq IS NULL AND review_legacy_pr_known(
+               repo,sprint,task,p.pull_request,p.issued,p.not_before,p.first_write)) OR
            (EXISTS (SELECT FROM watched w WHERE w.ref=p.ref)
             AND (b.bound_at IS NULL OR p.through_seq<=greatest(b.direct_issue,b.h_cut))))
       AND (coalesce(p.issued>issued_seq,p.not_before>issued_time)
@@ -1093,7 +1124,9 @@ LANGUAGE sql STABLE AS $$
            OR (submission.request->>'action'='submit'
                AND p.issued>review_developer_at(repo,sprint,task,target,issued_time)))
       AND (coalesce(p.through_seq<=end_seq,p.through_seq<=rejection_report,end_time IS NULL)
-           OR p.before_transition<=end_transition)
+           OR p.before_transition<=end_transition
+           OR (submission.seq IS NULL AND p.through_seq<=
+               review_legacy_submit_floor(repo,sprint,task,target,end_transition)))
 $$;
 
 CREATE OR REPLACE FUNCTION review_preissue_observation(

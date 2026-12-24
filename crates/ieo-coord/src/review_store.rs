@@ -531,12 +531,27 @@ fn check_observed_candidate(
         None
     };
     let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
-    let Some(reference) = binding
+    let known = binding
         .as_deref()
         .or(branch)
         .or(prior_ref.as_deref())
-        .or(pinned)
-    else {
+        .or(pinned);
+    // A confirmed push can predate the first reviewer. It holds
+    // admission without retiring a generation. Derive only the missing
+    // ref here: use the same remote cursor and fresh reads below.
+    let imported: Option<String> = if known.is_none() {
+        tx.query_opt(
+            "SELECT p.ref FROM review_legacy_push_intervals p
+             WHERE p.repo_id=$1 AND review_legacy_pr_known(
+                 $1,$2,$3,p.pull_request,p.issued,p.not_before,p.first_write)
+             ORDER BY p.issued DESC LIMIT 1",
+            &[&repo, &sprint, &task],
+        )?
+        .map(|r| r.get(0))
+    } else {
+        None
+    };
+    let Some(reference) = known.or(imported.as_deref()) else {
         return Ok(());
     };
     let same_scope = pinned.is_none_or(|p| p == reference);
