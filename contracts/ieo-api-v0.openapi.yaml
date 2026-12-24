@@ -1646,8 +1646,12 @@ paths:
         developer and SHA. Writers already replaced by the earliest
         possible matching issuance finished before that submission,
         even if their own PR remained writable. For a PR opened without
-        a ref, use the ref of its last confirmed writer when no explicit
-        or live ref exists. A mismatch before Guardrail issuance holds
+        a ref, use the latest verified ref from a push or merge read
+        for that repository and PR since opening when no explicit or
+        live ref exists. This includes a first departure during correction
+        and a refused write by another task. Preserve that observation
+        through resubmission and restart without granting write access.
+        A mismatch before Guardrail issuance holds
         issuance and review start until confirmation, without charging
         a review round, retiring the generation or counting a violation.
         On first binding, check the latest remote observation even if it

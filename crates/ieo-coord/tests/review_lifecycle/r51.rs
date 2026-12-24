@@ -293,3 +293,6 @@ fn p07_r51_3_late_development_revision_cannot_hide_current() {
         view(&e, "new", &current);
     }
 }
+
+#[path = "r52.rs"]
+mod r52;

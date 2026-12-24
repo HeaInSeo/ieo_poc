@@ -1027,6 +1027,23 @@ $$;
 CREATE OR REPLACE FUNCTION review_pr_ref(repo text,sprint text,task text)
 RETURNS text LANGUAGE sql STABLE AS $$
     SELECT coalesce((
+        -- The verified GET is journaled even on refusal. The per-task
+        -- push receipt need not exist on first departure or on merge.
+        -- Only associate reads after this task opened the same PR.
+        SELECT h.subject->>'branch_ref' FROM review_transitions opened
+        JOIN github_write_intents w ON w.repo_id=opened.repo_id
+          AND w.pull_request::text=opened.request->>'pull_request'
+        JOIN history h ON h.action='review.remote_head' AND h.subject->>'repo_id'=w.repo_id
+          AND h.subject->>'branch_ref'='refs/heads/' || (w.request->>'branch')
+          AND h.subject->>'source'=CASE w.request->'merge'
+              WHEN 'true' THEN 'merge:' || w.request_id
+              WHEN 'false' THEN 'push:' || w.request_id END
+        WHERE (opened.repo_id,opened.sprint_id,opened.task_id)=(repo,sprint,task)
+          AND opened.request->>'action' IN ('open','submit')
+          AND opened.response->>'outcome'='recorded'
+          AND coalesce(h.seq>opened.history_cut,review_journal_floor(h.seq,h.at)>=opened.recorded_at)
+        ORDER BY h.seq DESC LIMIT 1
+    ),(
         -- A shared observation can also reach the task via a previously
         -- watched ref. Only the writer of this PR identifies its ref.
         SELECT h.subject->>'branch_ref' FROM history h

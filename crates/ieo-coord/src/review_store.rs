@@ -285,21 +285,7 @@ pub(crate) fn observe_development(
                 || v["prior_branch_seq"] != request["prior_branch_seq"]
                 || v["branch_ref"] != request["branch_ref"]
         }) {
-            // The first shared write can reveal a previously unknown
-            // ref even when the GET and the push both show the target.
-            // Replay earlier departures now, just as on explicit binding
-            // or restart, before a pending report can authorize submission.
-            let discovered = request["pull_request"].is_number()
-                && observed_ref.is_some()
-                && bound_branch(tx, repo, sprint, task)?.is_none()
-                && pr_ref(tx, repo, sprint, task)?.as_deref() != observed_ref;
             crate::api::history(tx, issuer, "review.push_observed", &request)?;
-            if discovered {
-                tx.query_one(
-                    "SELECT restore_review_observations($1,$2,$3)",
-                    &[&repo, &sprint, &task],
-                )?;
-            }
         }
         return Ok(());
     }
@@ -478,17 +464,40 @@ pub(crate) fn observe_remote(
         .get(0);
     let observed = json!({"repo_id":repo,"branch_ref":branch,"head_sha":head,
         "prior_branch_seq":cut,"source":source});
+    // Snapshot discovery before appending the shared read. A refused
+    // push or merge can be the first evidence identifying an open PR's
+    // ref, even when no per-task push receipt will be recorded.
+    let pr = candidate["pull_request"].as_i64();
+    let related = related_reviews(tx, repo, &branch, pr)?;
+    let mut discovered = Vec::new();
+    for assignment in &related {
+        let sprint = str_field(assignment, "sprint_id", 256)?;
+        let task = str_field(assignment, "task_id", 32)?;
+        if pr.is_some()
+            && pull_request(tx, repo, sprint, task)? == pr
+            && bound_branch(tx, repo, sprint, task)?.is_none()
+            && pr_ref(tx, repo, sprint, task)?.as_deref() != Some(&branch)
+        {
+            discovered.push((sprint, task));
+        }
+    }
     // The identical value may straddle a Guardrail issuance or review
     // start on a task whose ref is not yet known. Preserve the read,
     // while the scoped departure and write remain idempotent.
     crate::api::history(tx, issuer, "review.remote_head", &observed)?;
     observe_development(tx, issuer, candidate, head, source, Some(&branch))?;
-    for related in related_reviews(tx, repo, &branch, candidate["pull_request"].as_i64())? {
-        if related["sprint_id"] != candidate["sprint_id"]
-            || related["task_id"] != candidate["task_id"]
+    for other in &related {
+        if other["sprint_id"] != candidate["sprint_id"] || other["task_id"] != candidate["task_id"]
         {
-            observe_development(tx, issuer, &related, head, source, Some(&branch))?;
+            observe_development(tx, issuer, other, head, source, Some(&branch))?;
         }
+    }
+    // Include earlier departures before any pending report can be used.
+    for (sprint, task) in discovered {
+        tx.query_one(
+            "SELECT restore_review_observations($1,$2,$3)",
+            &[&repo, &sprint, &task],
+        )?;
     }
     Ok(())
 }
