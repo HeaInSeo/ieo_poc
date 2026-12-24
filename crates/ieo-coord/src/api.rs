@@ -3161,7 +3161,15 @@ pub(crate) fn issue_assignment(
         let met = match verdict {
             None => false,
             Some(_) if !need_accepted => true,
-            Some(j) => acceptance_still_supported(tx, j.get(0), j.get(1), pid, j.get(2), j.get(3))?,
+            Some(j) => acceptance_still_supported(
+                tx,
+                j.get(0),
+                j.get(1),
+                pid,
+                j.get(2),
+                j.get(3),
+                Some(ctx),
+            )?,
         };
         if !met {
             unmet.push(rej(
@@ -4153,6 +4161,7 @@ pub(crate) fn acceptance_still_supported(
     task: &str,
     head: &str,
     verdict_seq: i64,
+    prerequisite_ctx: Option<&Ctx>,
 ) -> Result<bool, Resp> {
     // G2 applies even to external-only approval without a review lifecycle.
     if development_head(tx, repo, sprint, task)?.is_none_or(|dev| dev.get::<_, &str>(0) != head) {
@@ -4175,7 +4184,32 @@ pub(crate) fn acceptance_still_supported(
     // Resolve claims, objections and external reviews at the same
     // boundary used to restore completed handoffs. Keep the explicit
     // PR lookup under both role locks.
-    let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
+    let mut pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
+    if pr.is_none()
+        && let Some(ctx) = prerequisite_ctx
+        && !crate::github_write::judgment_checks(tx, ctx, repo, head, None)?
+    {
+        // A legacy external verdict lacks external_pr. Use only the
+        // merge and votes recorded in that verdict, never a later PR at
+        // the same SHA. No unambiguous attribution means no new issuance.
+        pr = tx
+            .query_one(
+                "SELECT CASE WHEN count(*)=count(e.body->>'pull_request')
+                        AND count(DISTINCT e.body->>'pull_request')=1
+                        AND bool_or(e.kind='merge' AND e.body->>'merged_sha'=j.merged_sha)
+                        AND bool_or(e.kind='review' AND e.body->>'state'='approved'
+                                    AND e.body->>'author'<>e.body->>'reviewer')
+                     THEN min((e.body->>'pull_request')::bigint) END
+             FROM judgments j JOIN evidence e ON e.repo_id=j.repo_id AND e.sha=j.head_sha
+               AND e.kind IN ('merge','review') AND j.facts->'inputs' ? ('evidence:'||e.evidence_id)
+             WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=($1,$2,$3,$4)",
+                &[&repo, &sprint, &task, &verdict_seq],
+            )?
+            .get(0);
+        if pr.is_none() {
+            return Ok(false);
+        }
+    }
     Ok(tx
         .query_one(
             "SELECT review_support_at($1,$2,$3,$4,NULL,$5)",

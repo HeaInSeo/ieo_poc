@@ -274,3 +274,6 @@ fn p07_r48_4_external_judgment_uses_one_proven_pr() {
         issued_once(&e, proceed);
     }
 }
+
+#[path = "r49.rs"]
+mod r49;

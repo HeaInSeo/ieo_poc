@@ -331,6 +331,17 @@ fn unbound_refs(
         .collect())
 }
 
+fn pr_ref(
+    tx: &mut Transaction,
+    repo: &str,
+    sprint: &str,
+    task: &str,
+) -> Result<Option<String>, crate::api::Resp> {
+    Ok(tx
+        .query_one("SELECT review_pr_ref($1,$2,$3)", &[&repo, &sprint, &task])?
+        .get(0))
+}
+
 // A branch can be named by more than one task, or omitted by a later
 // generation. Until the first PR binding, keep watching the refs of the
 // preissued reviewer. A PR number is an independent match even if another
@@ -344,7 +355,7 @@ fn related_reviews(
     let rows = tx.query(
         "SELECT DISTINCT a.sprint_id,a.task_id FROM assignments a
          WHERE a.repo_id=$1 AND a.role='development'
-           AND (a.request->>'branch_ref'=$2 OR EXISTS (
+           AND (a.request->>'branch_ref'=$2 OR a.request->>'branch_ref' IS NULL OR EXISTS (
                 SELECT FROM review_transitions t WHERE t.repo_id=a.repo_id
                 AND t.sprint_id=a.sprint_id AND t.task_id=a.task_id
                 AND t.request->>'pull_request'=$3::bigint::text))
@@ -364,9 +375,12 @@ fn related_reviews(
         if !same_pr {
             let matched = match bound_branch(tx, repo, sprint, task)? {
                 Some(bound) => bound == branch,
-                None => unbound_refs(tx, repo, sprint, task)?
-                    .iter()
-                    .any(|r| r == branch),
+                None => {
+                    let refs = unbound_refs(tx, repo, sprint, task)?;
+                    refs.iter().any(|r| r == branch)
+                        || (refs.is_empty()
+                            && pr_ref(tx, repo, sprint, task)?.as_deref() == Some(branch))
+                }
             };
             if !matched {
                 continue;
@@ -540,14 +554,7 @@ fn check_observed_candidate(
     // admission without retiring a generation. Derive only the missing
     // ref here: use the same remote cursor and fresh reads below.
     let imported: Option<String> = if known.is_none() {
-        tx.query_opt(
-            "SELECT p.ref FROM review_legacy_push_intervals p
-             WHERE p.repo_id=$1 AND review_legacy_pr_known(
-                 $1,$2,$3,p.pull_request,p.issued,p.not_before,p.first_write)
-             ORDER BY p.issued DESC LIMIT 1",
-            &[&repo, &sprint, &task],
-        )?
-        .map(|r| r.get(0))
+        pr_ref(tx, repo, sprint, task)?
     } else {
         None
     };
@@ -1369,7 +1376,7 @@ fn completed_review(
     if verdict.get::<_, Option<bool>>(0) != Some(true) {
         return Ok(false);
     }
-    crate::api::acceptance_still_supported(tx, repo, sprint, task, head, verdict.get(1))
+    crate::api::acceptance_still_supported(tx, repo, sprint, task, head, verdict.get(1), None)
 }
 
 // A generation without a final receipt may still have run. Check the

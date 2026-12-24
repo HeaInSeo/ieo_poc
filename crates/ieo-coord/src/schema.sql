@@ -1021,6 +1021,25 @@ CREATE OR REPLACE FUNCTION review_legacy_pr_known(
                OR (opened.request->>'action'='open' AND x.seq<writer)))
 $$;
 
+-- A PR-only review may know its ref solely from another writer. Keep
+-- that knowledge for branch evidence and replay as well as admission.
+-- This is an observation scope, never a developer's write authority.
+CREATE OR REPLACE FUNCTION review_pr_ref(repo text,sprint text,task text)
+RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT coalesce((
+        SELECT h.subject->>'branch_ref' FROM history h
+        WHERE h.action='review.push_observed' AND h.subject->>'repo_id'=repo
+          AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task
+          AND h.subject->>'pull_request' IS NOT NULL
+        ORDER BY h.seq DESC LIMIT 1
+    ),(
+        SELECT p.ref FROM review_legacy_push_intervals p
+        WHERE p.repo_id=repo AND review_legacy_pr_known(
+            repo,sprint,task,p.pull_request,p.issued,p.not_before,p.first_write)
+        ORDER BY p.issued DESC LIMIT 1
+    ))
+$$;
+
 -- The legacy API required the exact developer named by open, and
 -- the active developer of the submitting task and SHA at submission.
 -- No developer active before that open can have survived it. Pick
@@ -1088,6 +1107,11 @@ LANGUAGE sql STABLE AS $$
         ORDER BY b.seq LIMIT 1
     ), watched AS (
         SELECT pinned AS ref
+        UNION
+        -- If the guard started without a named ref, the PR may still
+        -- identify it. Keep the normal issuance, binding and handoff cuts.
+        SELECT review_pr_ref(repo,sprint,task)
+        WHERE NOT EXISTS (SELECT FROM refs WHERE seq<=watch_from)
         UNION
         SELECT r.ref FROM refs r
         WHERE r.seq>=coalesce((SELECT max(seq) FROM refs WHERE seq<watch_from),0)
@@ -1369,11 +1393,31 @@ CREATE OR REPLACE FUNCTION review_support_at(
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
     WITH verdict AS (
         SELECT j.head_sha,j.judged_at,j.facts->'inputs' AS inputs,v.seq,
-               (v.subject->>'external_pr')::bigint AS external_pr,
+               -- G1 may supply the unique external PR recovered from
+               -- the original inputs when there is no internal review.
+               -- An unbound guard vote cannot replace its withdrawn approval.
+               coalesce((v.subject->>'external_pr')::bigint,
+                   CASE WHEN pr_no IS NOT NULL AND NOT EXISTS (
+                       SELECT FROM review_transitions t
+                       WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task))
+                   THEN pr_no END) AS external_pr,
                (v.subject->>'review_cut')::bigint AS review_cut,
-               (SELECT (h.subject->>'sprint_id',h.subject->>'task_id')<>(sprint,task)
-                FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
-                  AND h.subject->>'role'='guardrail' AND h.seq<v.seq ORDER BY h.seq DESC LIMIT 1) AS transferred
+               -- A renewal after a transfer requires a prior acceptance
+               -- and an actual move from this task. An unrelated guard
+               -- alone has no bearing on an initial external judgment.
+               EXISTS (
+                   SELECT FROM judgments prev JOIN history pv ON pv.action='verdict.recorded'
+                     AND pv.subject->>'judgment_id'=prev.judgment_id AND pv.at=prev.judged_at
+                     AND pv.subject->>'task_id'=task AND coalesce(pv.subject->>'repo_id',repo)=repo
+                     AND coalesce(pv.subject->>'sprint_id',sprint)=sprint
+                   WHERE (prev.repo_id,prev.sprint_id,prev.task_id,prev.head_sha)=(repo,sprint,task,j.head_sha)
+                     AND prev.outcome='accepted' AND prev.event_seq<event_no
+                     AND (SELECT (h.subject->>'sprint_id',h.subject->>'task_id')=(sprint,task)
+                          FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
+                            AND h.subject->>'role'='guardrail' AND h.seq<pv.seq ORDER BY h.seq DESC LIMIT 1))
+               AND (SELECT (h.subject->>'sprint_id',h.subject->>'task_id')<>(sprint,task)
+                    FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
+                      AND h.subject->>'role'='guardrail' AND h.seq<v.seq ORDER BY h.seq DESC LIMIT 1) AS transferred
         FROM judgments j JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=task
           AND coalesce(v.subject->>'repo_id',repo)=repo AND coalesce(v.subject->>'sprint_id',sprint)=sprint
@@ -1458,7 +1502,7 @@ $$;
 CREATE OR REPLACE FUNCTION review_branch_at_cut(
     repo text,sprint text,task text,h_cut bigint,e_cut bigint,until_time timestamptz
 ) RETURNS jsonb LANGUAGE sql STABLE AS $$
-    WITH pin AS (
+    WITH explicit_ref AS (
         SELECT b.subject->>'branch_ref' AS ref
         FROM history b WHERE b.action='review.branch_bound'
           AND b.subject->>'repo_id'=repo AND b.subject->>'sprint_id'=sprint AND b.subject->>'task_id'=task
@@ -1469,6 +1513,14 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
                      AND d.generation::text=b.subject->>'generation')
                ELSE b.seq<=h_cut END)
         ORDER BY b.seq LIMIT 1
+    ), pin AS (
+        SELECT ref FROM explicit_ref
+        UNION ALL
+        SELECT review_pr_ref(repo,sprint,task)
+        WHERE NOT EXISTS (SELECT FROM explicit_ref)
+          AND NOT EXISTS (SELECT FROM review_developer_issues a
+               WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
+                 AND a.request->>'branch_ref' IS NOT NULL AND (h_cut IS NULL OR a.seq<=h_cut))
     )
     SELECT jsonb_build_object('sprint_id',sprint,'task_id',task,'branch_ref',pin.ref) ||
         CASE WHEN prior.origin IS NOT NULL AND remote.seq IS NULL
@@ -1478,7 +1530,7 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
              THEN jsonb_build_object('remote_seq',remote.seq,'head_sha',remote.subject->>'head_sha')
              WHEN e.seq IS NOT NULL THEN jsonb_build_object('evidence_seq',e.seq,'head_sha',e.sha)
              ELSE '{}'::jsonb END
-    FROM pin LEFT JOIN LATERAL (
+    FROM (SELECT ref FROM pin WHERE ref IS NOT NULL) pin LEFT JOIN LATERAL (
         SELECT h.seq,review_remote_observation(h) AS subject FROM history h WHERE h.action='review.remote_head'
           AND h.subject->>'repo_id'=repo AND h.subject->>'branch_ref'=pin.ref
           AND (h_cut IS NULL OR h.seq<=h_cut)

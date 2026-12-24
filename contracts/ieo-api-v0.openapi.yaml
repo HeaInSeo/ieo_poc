@@ -1669,6 +1669,9 @@ paths:
         evidence if a direct push is refused or recovery cannot read the ref,
         even if that read confirmed the rejected SHA. Issuing a development
         assignment alone cannot supersede the remote observation.
+        When a confirmed writer identifies the ref of an otherwise
+        unnamed PR, continue watching that ref through review and replay.
+        This observation does not grant write permission.
         A successful push updates the latest SHA after processing the bound
         PR read. It cannot erase a departure seen in that read. Observing a SHA
         alone never confirms an unresolved write. Reusing a ref after acceptance
@@ -1801,6 +1804,9 @@ paths:
         changes_requested on the accepted PR and SHA, even if later dismissed
         or superseded. Require the same continued support for an independent
         handoff based on acceptance, retaining the reviewer until reacceptance.
+        A first assignment of a reviewer on an unrelated task is not
+        a transfer. For an initial verdict, a change request dismissed
+        before judgment does not invalidate a different reviewer's approval.
         If an external change request arrives after the reviewer has
         transferred to another task, a new judgment of the same accepted
         PR and SHA may use a fresh independent external approval after
@@ -1989,7 +1995,11 @@ paths:
         Without an internal PR binding, configured checks require all external
         merge receipts for the repository and head to identify one PR and one
         merge SHA. Require an independent approval and checks on that PR and
-        head. Preserve the PR for prerequisite review checks. Missing or
+        head. Preserve the PR for prerequisite review checks. For older
+        external verdicts under configured checks, recover the PR from
+        the actual merge and approval inputs of the stored judgment.
+        Do not rewrite the judgment or infer its PR from later evidence.
+        Without configured checks, keep SHA-only external scope. Missing or
         conflicting attribution prevents acceptance. Before a coordinator
         merge, a different head observed on the bound PR (even if closed) or
         recorded for the same development branch fences the old approval durably. A conditional merge
