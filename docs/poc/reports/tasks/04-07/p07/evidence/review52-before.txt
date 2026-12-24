@@ -1,0 +1,39 @@
+running 3 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_1_first_departure_pins_shared_ref_for_reissue ... P07 R52 push reason=candidate_bundle_unavailable GET=1 PUT=0
+P07 R52-1 issue pass=0 stale=201 flags=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_1_first_departure_pins_shared_ref_for_reissue' (6716) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6650:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(2), "ceiling": Number(4), "generation": Number(1), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("3333333333333333333333333333333333333333"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_1_ref_from_refused_push_survives_resubmission_and_replay ... P07 R52 push reason=candidate_bundle_unavailable GET=1 PUT=0
+P07 R52-1 return restore=false pass=0 flags=0 valid=true outcome="accepted"
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_1_ref_from_refused_push_survives_resubmission_and_replay' (6758) panicked at crates/ieo-coord/tests/review_lifecycle/r52.rs:160:13:
+assertion `left == right` failed
+  left: (0, Bool(true), true, String("accepted"))
+ right: (1, Bool(false), false, String("not_accepted"))
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_2_refused_merge_tracks_only_already_open_same_pr ... P07 R52 merge reason=observed_head_changed GET=1 PUT=0
+P07 R52-2 mode=other issue=201 submit=201
+P07 R52 merge reason=observed_head_changed GET=1 PUT=0
+P07 R52-2 mode=late issue=201 submit=201
+P07 R52 merge reason=observed_head_changed GET=1 PUT=0
+P07 R52-2 pass=0 stale=201 issued=1 submits_or_violations=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_2_refused_merge_tracks_only_already_open_same_pr' (6801) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6650:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("1111111111111111111111111111111111111111"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_1_first_departure_pins_shared_ref_for_reissue
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_1_ref_from_refused_push_survives_resubmission_and_replay
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::p07_r52_2_refused_merge_tracks_only_already_open_same_pr
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 215 filtered out; finished in 5.20s
