@@ -1027,7 +1027,13 @@ $$;
 CREATE OR REPLACE FUNCTION review_pr_ref(repo text,sprint text,task text)
 RETURNS text LANGUAGE sql STABLE AS $$
     SELECT coalesce((
+        -- A shared observation can also reach the task via a previously
+        -- watched ref. Only the writer of this PR identifies its ref.
         SELECT h.subject->>'branch_ref' FROM history h
+        JOIN github_write_intents w ON w.repo_id=repo
+          AND h.subject->>'source'='push:' || w.request_id
+          AND h.subject->>'branch_ref'='refs/heads/' || (w.request->>'branch')
+          AND w.pull_request::text=h.subject->>'pull_request'
         WHERE h.action='review.push_observed' AND h.subject->>'repo_id'=repo
           AND h.subject->>'sprint_id'=sprint AND h.subject->>'task_id'=task
           AND h.subject->>'pull_request' IS NOT NULL
@@ -1108,10 +1114,9 @@ LANGUAGE sql STABLE AS $$
     ), watched AS (
         SELECT pinned AS ref
         UNION
-        -- If the guard started without a named ref, the PR may still
-        -- identify it. Keep the normal issuance, binding and handoff cuts.
+        -- An earlier named assignment does not identify an unbound PR.
+        -- Watch its confirmed ref as well, through the same interval cuts.
         SELECT review_pr_ref(repo,sprint,task)
-        WHERE NOT EXISTS (SELECT FROM refs WHERE seq<=watch_from)
         UNION
         SELECT r.ref FROM refs r
         WHERE r.seq>=coalesce((SELECT max(seq) FROM refs WHERE seq<watch_from),0)
@@ -1383,8 +1388,9 @@ CREATE OR REPLACE FUNCTION review_guard_support(
                             c.generation,through_seq,(SELECT at FROM history WHERE seq=through_seq)) END)
 $$;
 
--- G3 and the later G1 replay use the same approval floor. Locate
--- the first move away, even if the reviewer moved again on other tasks.
+-- G3 and the later G1 replay use the same approval floor. Keep each
+-- actual move away. Returning to the task cannot erase an objection
+-- after an earlier handoff, and a first issuance elsewhere is not a move.
 -- Never apply a future transfer to an older verdict. The guard's review
 -- cursor is distinct from the branch cursor. Older rows use journal order.
 CREATE OR REPLACE FUNCTION review_renewal_floor(
@@ -1395,10 +1401,10 @@ CREATE OR REPLACE FUNCTION review_renewal_floor(
                (h.subject->>'review_cut')::bigint AS review_cut
         FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
           AND h.subject->>'role'='guardrail' AND (before_seq IS NULL OR h.seq<before_seq)
+    ), ownership AS (
+        SELECT *,lag(here) OVER (ORDER BY seq) AS was_here FROM guards
     ), moved AS (
-        SELECT seq,review_cut FROM guards
-        WHERE seq>(SELECT max(seq) FROM guards WHERE here)
-        ORDER BY seq LIMIT 1
+        SELECT seq,review_cut FROM ownership WHERE was_here AND NOT here
     )
     SELECT max(e.seq) FROM moved m JOIN evidence e ON e.repo_id=repo
         AND e.kind='review' AND e.sha=target AND e.body->>'pull_request'=pr_no::text
@@ -1541,9 +1547,6 @@ CREATE OR REPLACE FUNCTION review_branch_at_cut(
         UNION ALL
         SELECT review_pr_ref(repo,sprint,task)
         WHERE NOT EXISTS (SELECT FROM explicit_ref)
-          AND NOT EXISTS (SELECT FROM review_developer_issues a
-               WHERE (a.repo_id,a.sprint_id,a.task_id)=(repo,sprint,task)
-                 AND a.request->>'branch_ref' IS NOT NULL AND (h_cut IS NULL OR a.seq<=h_cut))
     )
     SELECT jsonb_build_object('sprint_id',sprint,'task_id',task,'branch_ref',pin.ref) ||
         CASE WHEN prior.origin IS NOT NULL AND remote.seq IS NULL

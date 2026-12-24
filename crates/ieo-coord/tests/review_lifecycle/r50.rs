@@ -200,3 +200,6 @@ fn p07_r50_3_preacceptance_dismissal_survives_transfer() {
         }
     }
 }
+
+#[path = "r51.rs"]
+mod r51;

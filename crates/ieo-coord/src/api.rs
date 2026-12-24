@@ -2286,7 +2286,9 @@ fn sprint_state(tx: &mut Transaction, who: &Caller, id: &str) -> R {
         .iter()
         .map(|r| r.get(0))
         .collect();
-    // claims stored as current (late claims are history, not state); still claims, not verdicts
+    // Exclude history-only progress before ranking by arrival, so a late
+    // revision cannot hide an earlier current report. Guardrail events
+    // still resolve by revision within the live generation.
     let claims: Vec<Value> = tx
         .query(
             "SELECT report FROM (
@@ -2294,6 +2296,7 @@ fn sprint_state(tx: &mut Transaction, who: &Caller, id: &str) -> R {
                  SELECT DISTINCT ON (scope_repo,scope_role,assignment_id,generation,event_id)
                         task_id, scope_role, report, sprint_seq, disposition
                  FROM events e WHERE sprint_id = $1 AND evidence_level = 'claim'
+                   AND (report_type='guardrail_review' OR disposition='current')
                    AND (report_type<>'guardrail_review' OR EXISTS (
                      SELECT 1 FROM assignment_heads h WHERE h.repo_id=e.scope_repo AND h.role=e.scope_role
                        AND h.assignment_id=e.assignment_id AND h.generation=e.generation

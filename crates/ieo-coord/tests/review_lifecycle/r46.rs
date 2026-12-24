@@ -11,6 +11,18 @@ fn ordered_push(e: &Env, tag: &str, a: &str, push: impl FnOnce(&str, &str, u64, 
     };
     if named {
         r11_develop(e, 0, a);
+    } else if tag.starts_with("PRPAST") {
+        let r = e.post(
+            "assigner",
+            "/v0/coordinator/assignments",
+            &json!({
+               "repo_id":"repo-a","role":"development","assignment_id":"D0","generation":0,
+               "sprint_id":"POC-01","sprint_revision":5,"task_id":"01-01","target_sha":a,
+               "expected_current":null,"branch_ref":"refs/heads/other"
+            }),
+        );
+        assert_eq!(r.0, 201, "{r:?}");
+        unbound("D1", json!({"assignment_id":"D0","generation":0}));
     } else {
         unbound("D1", Value::Null);
     }
@@ -40,7 +52,10 @@ fn ordered_push(e: &Env, tag: &str, a: &str, push: impl FnOnce(&str, &str, u64, 
         let r = e.post("assigner", REVIEW, &ok);
         assert_eq!(r.1["approved_head"], a, "{r:?}");
     };
-    let before = matches!(tag, "INBEFORE" | "PRBEFORE" | "PRNEW" | "PRFIRST");
+    let before = matches!(
+        tag,
+        "INBEFORE" | "PRBEFORE" | "PRPASTBEFORE" | "PRNEW" | "PRFIRST"
+    );
     let cross = matches!(tag, "XBOTH" | "XREF");
     if !before {
         guard();
@@ -373,10 +388,13 @@ fn live_push_case(
             });
         assert_eq!(got.0, 200, "{got:?}");
         assert_eq!(fixture_git(&remote, &["rev-parse", "refs/heads/p07"]), b);
-        if !same && tag == "PRBEFORE" {
+        if !same && matches!(tag, "PRBEFORE" | "PRPASTBEFORE") {
             // A PR-only live observation also holds fresh assignments
             // until the remote has returned. Check that separate gate.
             let denied = r19_guard(&e, 0, &a);
+            if tag == "PRPASTBEFORE" {
+                println!("P07 R51-2 preissue mismatch={}", denied.0);
+            }
             assert_eq!(denied.0, 409, "{denied:?}");
             assert_eq!(denied.1["rejections"][0]["code"], "REVIEW_HEAD_MISMATCH");
             fixture_git(&remote, &["update-ref", "refs/heads/p07", &a, &b]);

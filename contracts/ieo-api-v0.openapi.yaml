@@ -1672,6 +1672,9 @@ paths:
         assignment alone cannot supersede the remote observation.
         When a confirmed writer identifies the ref of an otherwise
         unnamed PR, continue watching that ref through review and replay.
+        A named development assignment before opening cannot mask that PR
+        ref at issuance, submission or judgment. Keep watching earlier
+        applicable refs for departures within the same review interval.
         This observation does not grant write permission.
         A successful push updates the latest SHA after processing the bound
         PR read. It cannot erase a departure seen in that read. Observing a SHA
@@ -1814,7 +1817,8 @@ paths:
         If an external change request arrives after the reviewer has
         transferred to another task, a new judgment of the same accepted
         PR and SHA may use a fresh independent external approval after
-        the latest objection. Continued credit for that judgment requires
+        the latest objection. Returning to the task or transferring away
+        again cannot reset this requirement. Continued credit for that judgment requires
         at least one of its post-objection approvals to remain effective.
         An earlier approval or an approval added after judgment cannot
         replace it. All current objections must be resolved and
@@ -2492,7 +2496,9 @@ components:
                   channel: { const: coordinator_to_client }
         latest_claims:
           description: |
-            Latest agent claims. For Guardrail reviews, select the highest revision per event in
+            For development progress, exclude preserved_late rows before selecting the
+            latest current report by receipt sequence, including revisions of the same event.
+            For Guardrail reviews, select the highest revision per event in
             the current assignment generation before ordering distinct reports by receipt sequence.
           type: array
           items:

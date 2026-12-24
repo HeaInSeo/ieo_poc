@@ -280,7 +280,8 @@ pub(crate) fn observe_development(
         // One observation per effective change, even on repeated recovery.
         let prior = push_observation(tx, repo, sprint, task, anchor)?;
         if prior.is_none_or(|v| {
-            v["head_sha"] != request["head_sha"]
+            v["source"] != request["source"]
+                || v["head_sha"] != request["head_sha"]
                 || v["prior_branch_seq"] != request["prior_branch_seq"]
                 || v["branch_ref"] != request["branch_ref"]
         }) {
@@ -392,8 +393,7 @@ fn related_reviews(
                 None => {
                     let refs = unbound_refs(tx, repo, sprint, task)?;
                     refs.iter().any(|r| r == branch)
-                        || (refs.is_empty()
-                            && pr_ref(tx, repo, sprint, task)?.as_deref() == Some(branch))
+                        || pr_ref(tx, repo, sprint, task)?.as_deref() == Some(branch)
                 }
             };
             if !matched {
@@ -550,29 +550,25 @@ fn check_observed_candidate(
     let departure =
         push_observation(tx, repo, sprint, task, since)?.or_else(|| remote.map(|r| r.get(0)));
     let binding = bound_branch(tx, repo, sprint, task)?;
-    // Choose the ref from the PR binding or the current development
-    // scope first. A task-local pre-open copy from another branch
-    // cannot pin a new generation. Omission keeps the latest named ref.
-    let prior_ref = if binding.is_none() && branch.is_none() {
-        unbound_refs(tx, repo, sprint, task)?.into_iter().next()
+    // A current binding or explicit developer ref is authoritative.
+    // For an unlabelled PR, a confirmed writer identifies the actual
+    // branch before any fallback to a pre-open assignment. This does
+    // not narrow the set watched for departures during a guard's term.
+    let inferred = if binding.is_none() && branch.is_none() {
+        match pr_ref(tx, repo, sprint, task)? {
+            Some(reference) => Some(reference),
+            None => unbound_refs(tx, repo, sprint, task)?.into_iter().next(),
+        }
     } else {
         None
     };
     let pinned = departure.as_ref().and_then(|d| d["branch_ref"].as_str());
-    let known = binding
+    let Some(reference) = binding
         .as_deref()
         .or(branch)
-        .or(prior_ref.as_deref())
-        .or(pinned);
-    // A confirmed push can predate the first reviewer. It holds
-    // admission without retiring a generation. Derive only the missing
-    // ref here: use the same remote cursor and fresh reads below.
-    let imported: Option<String> = if known.is_none() {
-        pr_ref(tx, repo, sprint, task)?
-    } else {
-        None
-    };
-    let Some(reference) = known.or(imported.as_deref()) else {
+        .or(inferred.as_deref())
+        .or(pinned)
+    else {
         return Ok(());
     };
     let same_scope = pinned.is_none_or(|p| p == reference);
