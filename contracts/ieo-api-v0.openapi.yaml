@@ -1633,6 +1633,13 @@ paths:
         the storage of the exact cited report revision precedes rejection.
         This bound applies to pushes only. A push proven only after rejection
         does not disqualify the corrected candidate.
+        Intersect writer tenure with the original PR's write-enabled
+        phases. Their earliest opening can prove a push followed another
+        submission despite a waiting writer. Only use a closing transition
+        as an upper bound when all possible phases have closed. Do not
+        infer a side of submission from an ambiguous correction. Watch
+        an already opened PR even without an explicit ref. Do not apply
+        that identity retroactively to a push before the PR was known.
         On first binding, check the latest remote observation even if it
         predates issuance. A pre-existing mismatch holds judgment and
         prerequisite credit until confirmed, without counting as a change

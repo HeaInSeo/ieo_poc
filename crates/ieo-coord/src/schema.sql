@@ -970,11 +970,34 @@ $$;
 -- BOTH ends: the upper bound cannot establish a push after a vote.
 CREATE OR REPLACE VIEW review_legacy_push_intervals AS
     SELECT b.repo_id,b.sprint_id,b.task_id,b.ref,b.pull_request,b.request_id,b.sha,
-           b.issued,b.not_before,least(b.superseded,h.seq) AS through_seq
+           b.issued,b.not_before,least(b.superseded,h.seq) AS through_seq,
+           phases.first_write,phases.before_transition
     FROM review_push_bounds b
     JOIN github_write_intents w USING (repo_id,request_id)
     JOIN history h ON h.action='review.remote_head' AND h.subject->>'source'='legacy_push'
       AND h.subject->>'repo_id'=b.repo_id AND h.subject->>'branch_ref'=b.ref AND b.issued<h.seq
+    -- The PR had to be bound and writes enabled. Intersect each such
+    -- phase with the writer's tenure. Only use bounds shared by ALL
+    -- possible phases, never choose between development and correction.
+    -- These two positions belong to review_transitions, not history.
+    CROSS JOIN LATERAL (
+        SELECT min(g.seq) AS first_write,
+               CASE WHEN bool_and(g.next_seq IS NOT NULL) THEN max(g.next_seq) END AS before_transition
+        FROM (
+            SELECT t AS entry,t.seq,t.response,lead(t.seq) OVER timeline AS next_seq,
+                   lead(t.recorded_at) OVER timeline AS until_at
+            FROM review_transitions t
+            WHERE (t.repo_id,t.sprint_id,t.task_id)=(b.repo_id,b.sprint_id,b.task_id)
+              AND t.history_cut IS NULL AND t.request->>'pull_request'=b.pull_request::text
+              AND t.request->>'action' IN ('open','submit','head_changed','reassign','invalidate',
+                                            'timeout','replace','approve','reject')
+              AND t.response->>'outcome' IN ('recorded','blocked')
+            WINDOW timeline AS (ORDER BY t.seq)
+        ) g
+        WHERE g.response->>'developer_push_allowed'='true'
+          AND (g.until_at IS NULL OR b.not_before<=g.until_at)
+          AND (least(b.superseded,h.seq)<=review_rejection_report_seq(g.entry)) IS NOT TRUE
+    ) phases
     WHERE w.request->'candidate' @> jsonb_build_object('repo_id',b.repo_id,'sprint_id',b.sprint_id,
               'task_id',b.task_id,'pull_request',b.pull_request,'head_sha',b.sha)
       AND NOT EXISTS (SELECT FROM history actual WHERE actual.action='review.remote_head'
@@ -987,7 +1010,7 @@ CREATE OR REPLACE FUNCTION review_interval_changes(
     repo text,sprint text,task text,pinned text,target text,
     issued_seq bigint,issued_cut bigint,issued_time timestamptz,
     end_seq bigint,end_cut bigint,end_time timestamptz,watch_from bigint,
-    submission review_transitions,rejection_report bigint
+    submission review_transitions,rejection_report bigint,end_transition bigint
 ) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean,writer_seq bigint)
 LANGUAGE sql STABLE AS $$
     WITH refs AS (
@@ -1043,29 +1066,45 @@ LANGUAGE sql STABLE AS $$
                        review_observation_seq(repo,d.seq,d.is_evidence)<=b.h_cut,
                        d.observed<=b.bound_at,true))
     UNION ALL
-    -- Preissue watches the same refs as the ordinary observations. During
-    -- submission a different task may also have written the same PR.
+    -- Match the PR independently of the ref. Before submission an
+    -- open on an earlier developer or before the writer's first possible
+    -- phase proves the PR was already known. Never backdate a later open.
     -- Same-task correction pushes retain their separate write-phase proof.
     SELECT p.sha,'legacy_push:' || p.request_id,NULL,p.through_seq,false,p.issued
     FROM review_legacy_push_intervals p LEFT JOIN binding b ON true
     WHERE p.repo_id=repo AND p.sha<>target AND submission.history_cut IS NULL
       AND (submission.seq IS NULL OR (p.sprint_id,p.task_id)<>(sprint,task))
       AND (p.pull_request::text=submission.request->>'pull_request' OR p.ref=pinned OR
+           (submission.seq IS NULL AND EXISTS (
+               SELECT FROM review_transitions opened
+               LEFT JOIN review_developer_issues x ON x.repo_id=opened.repo_id
+                 AND x.assignment_id=opened.request->>'assignment_id'
+                 AND x.generation::text=opened.request->>'generation'
+               WHERE (opened.repo_id,opened.sprint_id,opened.task_id)=(repo,sprint,task)
+                 AND opened.request->>'action' IN ('open','submit')
+                 AND opened.response->>'outcome'='recorded'
+                 AND opened.request->>'pull_request'=p.pull_request::text
+                 AND (opened.seq<=p.first_write OR opened.recorded_at<p.not_before
+                      OR (opened.request->>'action'='open' AND x.seq<p.issued)))) OR
            (EXISTS (SELECT FROM watched w WHERE w.ref=p.ref)
             AND (b.bound_at IS NULL OR p.through_seq<=greatest(b.direct_issue,b.h_cut))))
-      AND coalesce(p.issued>issued_seq,p.not_before>issued_time)
-      AND coalesce(p.through_seq<=end_seq,p.through_seq<=rejection_report,end_time IS NULL)
+      AND (coalesce(p.issued>issued_seq,p.not_before>issued_time)
+           OR p.first_write>=submission.seq
+           OR (submission.request->>'action'='submit'
+               AND p.issued>review_developer_at(repo,sprint,task,target,issued_time)))
+      AND (coalesce(p.through_seq<=end_seq,p.through_seq<=rejection_report,end_time IS NULL)
+           OR p.before_transition<=end_transition)
 $$;
 
 CREATE OR REPLACE FUNCTION review_preissue_observation(
     repo text,sprint text,task text,pinned text,target text,
     issued_seq bigint,issued_cut bigint,issued_time timestamptz,
-    end_seq bigint,end_cut bigint,end_time timestamptz
+    end_seq bigint,end_cut bigint,end_time timestamptz,end_transition bigint
 ) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
 LANGUAGE sql STABLE AS $$
     SELECT d.sha,d.source,d.observed,d.seq,d.is_evidence
     FROM review_interval_changes(repo,sprint,task,pinned,target,
-        issued_seq,issued_cut,issued_time,end_seq,end_cut,end_time,issued_seq,NULL,NULL) d
+        issued_seq,issued_cut,issued_time,end_seq,end_cut,end_time,issued_seq,NULL,NULL,end_transition) d
     ORDER BY review_observation_seq(repo,d.seq,d.is_evidence),d.observed,d.seq,d.source LIMIT 1
 $$;
 
@@ -1075,7 +1114,7 @@ $$;
 -- the active and previously closed intervals.
 CREATE OR REPLACE FUNCTION review_submitted_observation(
     start_row review_transitions, pinned text, end_seq bigint, end_cut bigint, end_time timestamptz,
-    rejection_report bigint
+    rejection_report bigint,end_transition bigint
 ) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
 LANGUAGE sql STABLE AS $$
     SELECT d.sha,d.source,d.observed,d.seq,d.is_evidence
@@ -1083,7 +1122,7 @@ LANGUAGE sql STABLE AS $$
         start_row.repo_id,start_row.sprint_id,start_row.task_id,pinned,start_row.request->>'head_sha',
         review_transition_cut(start_row),start_row.evidence_cut,start_row.recorded_at,
         end_seq,end_cut,end_time,review_issuance_seq(start_row.repo_id,start_row.sprint_id,start_row.task_id,start_row.request),
-        start_row,rejection_report) d
+        start_row,rejection_report,end_transition) d
     ORDER BY review_observation_seq(start_row.repo_id,d.seq,d.is_evidence),d.observed,d.seq,d.source LIMIT 1
 $$;
 
@@ -1108,11 +1147,11 @@ $$;
 CREATE OR REPLACE FUNCTION review_successor_departure(
     repo text,sprint text,task text,pinned text,target text,aid text,gen bigint,
     issued_seq bigint,issued_cut bigint,issued_time timestamptz,
-    end_seq bigint,end_cut bigint,end_time timestamptz
+    end_seq bigint,end_cut bigint,end_time timestamptz,end_transition bigint
 ) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
 LANGUAGE sql STABLE AS $$
     SELECT c.sha,c.source,c.observed,c.seq,c.is_evidence FROM review_interval_changes(repo,sprint,task,pinned,target,
-        issued_seq,issued_cut,issued_time,end_seq,end_cut,end_time,issued_seq,NULL,NULL) c
+        issued_seq,issued_cut,issued_time,end_seq,end_cut,end_time,issued_seq,NULL,NULL,end_transition) c
     CROSS JOIN LATERAL (SELECT review_observation_seq(repo,c.seq,c.is_evidence) AS pos) h
     WHERE c.source='assignment' OR coalesce(c.writer_seq,h.pos)>review_first_vote(repo,aid,gen)
     ORDER BY h.pos,c.observed,c.seq,c.source LIMIT 1
@@ -1125,12 +1164,12 @@ CREATE OR REPLACE FUNCTION review_before_start(
 ) RETURNS TABLE(sha text,source text,observed timestamptz,seq bigint,is_evidence boolean)
 LANGUAGE sql STABLE AS $$
     SELECT * FROM review_preissue_observation(t.repo_id,t.sprint_id,t.task_id,pinned,a.target_sha,
-        issue.seq,(issue.subject->>'evidence_cut')::bigint,a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at)
+        issue.seq,(issue.subject->>'evidence_cut')::bigint,a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at,t.seq)
     WHERE t.request->>'action'='submit'
     UNION ALL
     SELECT * FROM review_successor_departure(t.repo_id,t.sprint_id,t.task_id,pinned,a.target_sha,
         a.assignment_id,a.generation,issue.seq,(issue.subject->>'evidence_cut')::bigint,
-        a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at)
+        a.issued_at,t.history_cut,t.evidence_cut,t.recorded_at,t.seq)
     WHERE t.request->>'action' IN ('reassign','head_changed')
 $$;
 
@@ -1178,11 +1217,11 @@ LANGUAGE sql STABLE AS $$
     ) pin ON true
     CROSS JOIN LATERAL (
         SELECT * FROM review_preissue_observation(repo,sprint,task,pin.ref,g.target_sha,
-            g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
+            g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time,NULL)
         WHERE g.prior_phase IN ('Development','Correction')
         UNION ALL
         SELECT * FROM review_successor_departure(repo,sprint,task,pin.ref,g.target_sha,
-            g.assignment_id,g.generation,g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time)
+            g.assignment_id,g.generation,g.seq,g.e_cut,g.issued_at,g.next_seq,g.next_cut,g.next_time,NULL)
         -- A new reviewer may already own this slot while the previous
         -- review remains open. The next transition can be either a
         -- combined head change or a separate invalidation. Neither
@@ -1576,7 +1615,7 @@ RETURNS void LANGUAGE sql AS $$
     CROSS JOIN LATERAL (
         SELECT false AS pre_submission,c.sha,c.source,c.observed,c.seq
         FROM review_submitted_observation(s::review_transitions,pin.subject->>'branch_ref',
-            cutoff.h_cut,cutoff.e_cut,cutoff.until_time,NULL) c
+            cutoff.h_cut,cutoff.e_cut,cutoff.until_time,NULL,NULL) c
         UNION ALL
         -- A direct first submission created the PR binding. No push
         -- could have passed the old write gate before that binding or
@@ -1683,7 +1722,7 @@ RETURNS void LANGUAGE sql AS $$
     ) pin ON true
     CROSS JOIN LATERAL review_submitted_observation(s,pin.ref,
         review_transition_cut(stop::review_transitions),stop.evidence_cut,stop.recorded_at,
-        review_rejection_report_seq(stop::review_transitions)) d
+        review_rejection_report_seq(stop::review_transitions),stop.seq) d
     WHERE (s.repo_id,s.sprint_id,s.task_id)=(repo,sprint,task)
       AND s.request->>'action' IN ('submit','head_changed','reassign','replace')
       AND s.response->>'outcome'='recorded'
