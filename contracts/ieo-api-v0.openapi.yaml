@@ -1011,7 +1011,9 @@ paths:
         no gRPC form: the internal gRPC API serves supervisor operations only (contracts/ieo-internal-v0.md
         §1.2). `Idempotency-Key` (8–128 bytes) is the delivery's request id within (repo, role).
         A retired review generation retained for assignment comparison cannot receive work,
-        even before PR opening. Reject it with 409 `STALE_ASSIGNMENT` on `generation`.
+        even before PR opening. A submitted review whose head departed also stays
+        fenced after a return to the same SHA. Reject either generation with
+        409 `STALE_ASSIGNMENT` on `generation` in a RejectionList.
         Shape: (1) the request is recorded (`verified`, transaction 1) when `assignment_id`/`generation` are the
         current head (else 409 `STALE_ASSIGNMENT`; no head → 404 `NO_CURRENT_ASSIGNMENT`; an `attempt_id` used
         by another delivery, or one the budget ledger already holds → 409 `ATTEMPT_ID_CONFLICT`); (2) the resume
@@ -1826,7 +1828,9 @@ paths:
         transferred to another task, a new judgment of the same accepted
         PR and SHA may use a fresh independent external approval after
         the latest objection. Returning to the task or transferring away
-        again cannot reset this requirement. Continued credit for that judgment requires
+        again cannot reset this requirement. A returning Guardrail's report
+        cannot substitute for this external renewal, even at SHA-only scope.
+        Continued credit for that judgment requires
         at least one of its post-objection approvals to remain effective.
         An earlier approval or an approval added after judgment cannot
         replace it. All current objections must be resolved and
@@ -1849,6 +1853,8 @@ paths:
         unchanged). A ceiling value that was already asked → 409 `LIMIT_REACHED` with no state change; a newer
         revision that changes the ceiling (up or down) to a value not asked before records a new
         decision_request when the count exceeds it (policy G5).
+        A first timeout can occur after previous rejections. Its limit
+        decision refers to the current review, regardless of its round.
       requestBody:
         required: true
         content:

@@ -2163,6 +2163,15 @@ pub(crate) fn check_delivery(
 ) -> Result<(), crate::api::Resp> {
     let sprint = str_field(target, "sprint_id", 256)?;
     let task = str_field(target, "task_id", 32)?;
+    let retired = || {
+        crate::api::one(
+            409,
+            "STALE_ASSIGNMENT",
+            "generation",
+            "a retired review generation cannot receive work",
+            "issue a new review generation before delivery",
+        )
+    };
     // Both admission and the last pre-send check run here. Before
     // opening a PR there can already be a retired, CAS-only pointer.
     if role == "guardrail"
@@ -2179,13 +2188,7 @@ pub(crate) fn check_delivery(
             })?,
         )?
     {
-        return Err(crate::api::one(
-            409,
-            "STALE_ASSIGNMENT",
-            "generation",
-            "a retired review generation cannot receive work",
-            "issue a new review generation before delivery",
-        ));
+        return Err(retired());
     }
     if let Some(state) = load(tx, repo, sprint, task)? {
         let allowed = if role == "development" {
@@ -2195,6 +2198,12 @@ pub(crate) fn check_delivery(
             let active = active_assignment(tx, repo, sprint, task)?.is_some_and(
                 |(candidate, generation)| candidate == id && target["generation"] == generation,
             );
+            // The submitted owner is fenced by the review transition,
+            // not a separate retirement receipt. A successor awaiting
+            // submission does not inherit the former owner's retirement.
+            if active && state.head_departed() {
+                return Err(retired());
+            }
             active
                 && state.review_delivery_allowed(
                     str_field(target, "target_sha", 64)?,

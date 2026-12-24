@@ -1453,6 +1453,52 @@ fn replacement(
         json!({"assignment_id":"G1","generation":generation,
         "attempt_id":name,"session_id":sid(name),"prompt":"synthetic review","new_session":true})
     };
+    if phase == "pending_departed" {
+        let mut responses = Vec::new();
+        for (id, sha) in [
+            ("away", Some(common::SHA2)),
+            ("back", Some(SHA1)),
+            ("restart", None),
+        ] {
+            if let Some(sha) = sha {
+                let branch = post(
+                    "ingest",
+                    "/v0/coordinator/evidence",
+                    None,
+                    &json!({
+                        "repo_id":"repo-a","kind":"branch_head","evidence_id":id,
+                        "ref":"refs/heads/feat/a1","sha":sha,"source_ref":id
+                    }),
+                );
+                assert_eq!(branch.0, 201, "{branch:?}");
+            } else {
+                coord.stop();
+                coord.start();
+            }
+            let stale = deliver(&format!("departed-{id}"), &request(id, 0));
+            let rows=db().query_one("SELECT count(*) FROM role_deliveries WHERE assignment_id='G1' AND generation=0",&[]).unwrap().get::<_,i64>(0);
+            let starts = guard.starts.load(std::sync::atomic::Ordering::SeqCst);
+            println!(
+                "P07 R54-2 step={id} status={} rows={rows} starts={starts} response={}",
+                stale.0, stale.1
+            );
+            assert_eq!((stale.0, rows, starts), (409, 0, 0));
+            responses.push(stale.1);
+        }
+        for body in responses {
+            assert_eq!(
+                body,
+                json!({"rejections":[{
+                    "code":"STALE_ASSIGNMENT",
+                    "field":"generation",
+                    "message":"a retired review generation cannot receive work",
+                    "correction":"issue a new review generation before delivery",
+                    "retryable_after_edit":true
+                }]})
+            );
+        }
+        return;
+    }
     if matches!(
         phase,
         "reverse_claimed" | "reverse_action" | "reverse_unclaimed"
@@ -2230,4 +2276,9 @@ fn guard_race(
 #[test]
 fn p07_r21_retired_before_open_never_reaches_the_supervisor() {
     e2e("http", false, Some("retired_before_open"));
+}
+
+#[test]
+fn p07_r54_2_submitted_departure_never_reaches_the_supervisor() {
+    e2e("http", false, Some("pending_departed"));
 }

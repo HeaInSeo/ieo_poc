@@ -195,3 +195,6 @@ fn p07_r53_2_delayed_handoff_uses_verdict_at_confirmation() {
         }
     }
 }
+
+#[path = "r54.rs"]
+mod r54;

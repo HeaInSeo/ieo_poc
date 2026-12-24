@@ -1494,15 +1494,20 @@ CREATE OR REPLACE FUNCTION review_support_at(
         SELECT FROM verdict v
         CROSS JOIN LATERAL review_guard_support(repo,sprint,task,v.head_sha,event_no,
             v.inputs,v.seq,v.judged_at,through_seq) g
+        -- Older judgments may list a returning guard's approval as well
+        -- as the external vote. It cannot replace a withdrawn renewal.
+        CROSS JOIN LATERAL (
+            SELECT review_renewal_floor(repo,sprint,task,v.head_sha,
+                        coalesce(v.external_pr,pr_no),v.seq) AS floor_seq
+        ) renewal
         WHERE NOT g.blocked AND NOT EXISTS (SELECT FROM reviews WHERE state='changes_requested' AND later)
           AND NOT EXISTS (SELECT FROM active WHERE state='changes_requested')
           AND (v.external_pr IS NULL OR pr_no IS NULL OR v.external_pr=pr_no)
-          AND ((v.external_pr IS NULL AND g.supported)
+          AND ((v.external_pr IS NULL AND renewal.floor_seq IS NULL AND g.supported)
                OR EXISTS (
                    SELECT FROM active a WHERE a.state='approved' AND NOT a.later
                      AND v.inputs ? ('evidence:' || a.evidence_id)
-                     AND a.seq>coalesce(review_renewal_floor(
-                         repo,sprint,task,v.head_sha,coalesce(v.external_pr,pr_no),v.seq),0)))
+                     AND a.seq>coalesce(renewal.floor_seq,0)))
     )
 $$;
 

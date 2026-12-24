@@ -3482,7 +3482,7 @@ fn limit_decision_request(
             r,
             task_id,
             format!(
-                "{task_id}의 {role} 배정 상한(교정 {ceiling}회)에 도달했고 첫 검토가 만료됐다. 정지를 유지할까?"
+                "{task_id}의 {role} 배정 상한(교정 {ceiling}회)에 도달했고 현재 검토가 만료됐다. 정지를 유지할까?"
             ),
             [
                 ("정지 유지", "회수한 권한을 복원하지 않는다."),
@@ -4119,10 +4119,9 @@ pub(crate) fn development_head(
 fn latest_external_reviews(
     tx: &mut Transaction,
     repo: &str,
-    sprint: &str,
-    task: &str,
     head_sha: &str,
     pull_request: Option<i64>,
+    renewal_floor: Option<i64>,
 ) -> Result<Vec<postgres::Row>, Resp> {
     Ok(tx.query(
         // Filter only after selecting the latest state per reviewer.
@@ -4137,9 +4136,9 @@ fn latest_external_reviews(
            ORDER BY body->>'reviewer', seq DESC
          )
          SELECT evidence_id,state FROM latest WHERE state<>'approved'
-            OR seq>coalesce(review_renewal_floor($1,$4,$5,$2,$3,NULL),0)
+            OR seq>coalesce($4::bigint,0)
          ORDER BY reviewer",
-        &[&repo, &head_sha, &pull_request, &sprint, &task],
+        &[&repo, &head_sha, &pull_request, &renewal_floor],
     )?)
 }
 
@@ -4387,10 +4386,18 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // G3 review inputs (N4): the guardrail claim must be the *current* guardrail
     // (assignment, generation) at judgment time and for this task
     let mut reviews: Vec<(String, String)> = Vec::new();
-    // A claim without a PR cannot stand in for the independent review
-    // on an externally identified PR. Guardrail objections still block.
+    // The same transfer boundary applies to both sources of approval.
+    // After a dispute only a fresh independent external vote can renew
+    // acceptance, even if the reviewer has returned to a SHA-only task.
+    // Guardrail objections still block regardless of the boundary.
+    let renewal_floor: Option<i64> = tx
+        .query_one(
+            "SELECT review_renewal_floor($1,$2,$3,$4,$5,NULL)",
+            &[&repo, &sprint_id, &task_id, &head_sha, &pull_request],
+        )?
+        .get(0);
     if let Some(r) = crate::review_store::current_claim(tx, &repo, &sprint_id, &task_id)?
-        && (external_pr.is_none() || r.get::<_, &str>(1) != "approve")
+        && ((external_pr.is_none() && renewal_floor.is_none()) || r.get::<_, &str>(1) != "approve")
     {
         reviews.push((r.get(0), r.get(1)));
         used.push(format!("claim:{}", r.get::<_, String>(2)));
@@ -4398,7 +4405,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // GitHub reviews (review 1e98f17 F2): per independent reviewer, the latest
     // state-changing review *at the head SHA*. A later COMMENTED review does not clear a
     // changes_requested; DISMISSED does. Reviews of other SHAs or PRs never count.
-    for r in latest_external_reviews(tx, &repo, &sprint_id, &task_id, &head_sha, pull_request)? {
+    for r in latest_external_reviews(tx, &repo, &head_sha, pull_request, renewal_floor)? {
         let state: String = r.get(1);
         let verdict = match state.as_str() {
             "approved" => "approve",
