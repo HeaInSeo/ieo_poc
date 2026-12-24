@@ -284,7 +284,21 @@ pub(crate) fn observe_development(
                 || v["prior_branch_seq"] != request["prior_branch_seq"]
                 || v["branch_ref"] != request["branch_ref"]
         }) {
+            // The first shared write can reveal a previously unknown
+            // ref even when the GET and the push both show the target.
+            // Replay earlier departures now, just as on explicit binding
+            // or restart, before a pending report can authorize submission.
+            let discovered = request["pull_request"].is_number()
+                && observed_ref.is_some()
+                && bound_branch(tx, repo, sprint, task)?.is_none()
+                && pr_ref(tx, repo, sprint, task)?.as_deref() != observed_ref;
             crate::api::history(tx, issuer, "review.push_observed", &request)?;
+            if discovered {
+                tx.query_one(
+                    "SELECT restore_review_observations($1,$2,$3)",
+                    &[&repo, &sprint, &task],
+                )?;
+            }
         }
         return Ok(());
     }

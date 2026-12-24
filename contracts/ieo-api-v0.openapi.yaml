@@ -1537,8 +1537,9 @@ paths:
         A different ref observed before binding through the branch collector
         or a shared push can retire the old candidate without vetoing
         the corrected candidate on the newly bound ref.
-        At the first binding and on upgrade,
-        replay development issuances and ref observations since review
+        At the first binding, when a shared write first identifies the
+        PR ref, and on upgrade, replay development issuances and ref
+        observations since review
         start, even when the head has already returned. Include the
         interval from ordinary issuance to submission even when the ref
         is first identified after submission. An earlier departure in
@@ -1807,6 +1808,9 @@ paths:
         A first assignment of a reviewer on an unrelated task is not
         a transfer. For an initial verdict, a change request dismissed
         before judgment does not invalidate a different reviewer's approval.
+        Keep that dismissal effective after a later handoff and
+        rejudgment. Apply the same transfer boundary at judgment and
+        successor issuance, including PRs with no internal review.
         If an external change request arrives after the reviewer has
         transferred to another task, a new judgment of the same accepted
         PR and SHA may use a fresh independent external approval after

@@ -3382,6 +3382,15 @@ pub(crate) fn issue_assignment(
             issuance["departing_branch"] = observed;
         }
     }
+    if role == "guardrail" {
+        issuance["review_cut"] = json!(
+            tx.query_one(
+                "SELECT coalesce(max(seq),0) FROM evidence WHERE repo_id=$1 AND kind='review'",
+                &[&repo],
+            )?
+            .get::<_, i64>(0)
+        );
+    }
     history(tx, issuer, "assignment.issued", &issuance)?;
     if role == "development"
         && body["branch_ref"].is_string()
@@ -4107,16 +4116,27 @@ pub(crate) fn development_head(
 fn latest_external_reviews(
     tx: &mut Transaction,
     repo: &str,
+    sprint: &str,
+    task: &str,
     head_sha: &str,
     pull_request: Option<i64>,
 ) -> Result<Vec<postgres::Row>, Resp> {
     Ok(tx.query(
-        "SELECT DISTINCT ON (body->>'reviewer') evidence_id, body->>'state' FROM evidence
-         WHERE repo_id = $1 AND kind = 'review' AND sha = $2 AND body->>'reviewer' <> body->>'author'
-           AND body->>'state' IN ('approved', 'changes_requested', 'dismissed')
-           AND ($3::bigint IS NULL OR body->>'pull_request' = $3::bigint::text)
-         ORDER BY body->>'reviewer', seq DESC",
-        &[&repo, &head_sha, &pull_request],
+        // Filter only after selecting the latest state per reviewer.
+        // A dismissal clears an objection but cannot make an earlier
+        // approval fresh enough for a post-transfer renewal.
+        "WITH latest AS (
+           SELECT DISTINCT ON (body->>'reviewer') evidence_id, body->>'state' AS state, seq,
+                  body->>'reviewer' AS reviewer FROM evidence
+           WHERE repo_id = $1 AND kind = 'review' AND sha = $2 AND body->>'reviewer' <> body->>'author'
+             AND body->>'state' IN ('approved', 'changes_requested', 'dismissed')
+             AND ($3::bigint IS NULL OR body->>'pull_request' = $3::bigint::text)
+           ORDER BY body->>'reviewer', seq DESC
+         )
+         SELECT evidence_id,state FROM latest WHERE state<>'approved' OR $3::bigint IS NULL
+            OR seq>coalesce(review_renewal_floor($1,$4,$5,$2,$3,NULL),0)
+         ORDER BY reviewer",
+        &[&repo, &head_sha, &pull_request, &sprint, &task],
     )?)
 }
 
@@ -4375,7 +4395,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // GitHub reviews (review 1e98f17 F2): per independent reviewer, the latest
     // state-changing review *at the head SHA*. A later COMMENTED review does not clear a
     // changes_requested; DISMISSED does. Reviews of other SHAs or PRs never count.
-    for r in latest_external_reviews(tx, &repo, &head_sha, pull_request)? {
+    for r in latest_external_reviews(tx, &repo, &sprint_id, &task_id, &head_sha, pull_request)? {
         let state: String = r.get(1);
         let verdict = match state.as_str() {
             "approved" => "approve",

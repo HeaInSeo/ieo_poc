@@ -219,3 +219,6 @@ fn p07_r49_3_old_external_verdict_keeps_original_pr() {
         }
     }
 }
+
+#[path = "r50.rs"]
+mod r50;

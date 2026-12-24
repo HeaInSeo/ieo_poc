@@ -300,6 +300,15 @@ fn p07_r46_3_pr_identity_before_branch_binding() {
 }
 
 fn live_push(tag: &str) {
+    live_push_case(tag, false, |_, _| {}, |e, a| check_unbound(e, tag, a, true));
+}
+
+fn live_push_case(
+    tag: &str,
+    same: bool,
+    before: impl Fn(&Env, &str),
+    finish: impl FnOnce(&mut Env, &str),
+) {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("dev");
     let remote = dir.path().join("remote");
@@ -317,7 +326,7 @@ fn live_push(tag: &str) {
         &repo,
         &["push", remote.to_str().unwrap(), "HEAD:refs/heads/p07"],
     );
-    let b = commit("first");
+    let b = if same { a.clone() } else { commit("first") };
 
     let token = dir.path().join("fixture");
     let bundle = dir.path().join("candidate.bundle");
@@ -336,6 +345,7 @@ fn live_push(tag: &str) {
     let mut e = start_with_github(Some(config.clone())).unwrap();
 
     ordered_push(&e, tag, &a, |task, aid, n, pr| {
+        before(&e, &a);
         let got =
             std::thread::scope(|scope| {
                 let send =
@@ -363,7 +373,7 @@ fn live_push(tag: &str) {
             });
         assert_eq!(got.0, 200, "{got:?}");
         assert_eq!(fixture_git(&remote, &["rev-parse", "refs/heads/p07"]), b);
-        if tag == "PRBEFORE" {
+        if !same && tag == "PRBEFORE" {
             // A PR-only live observation also holds fresh assignments
             // until the remote has returned. Check that separate gate.
             let denied = r19_guard(&e, 0, &a);
@@ -376,7 +386,7 @@ fn live_push(tag: &str) {
         }
     });
 
-    check_unbound(&mut e, tag, &a, true);
+    finish(&mut e, &a);
 }
 
 #[path = "r47.rs"]

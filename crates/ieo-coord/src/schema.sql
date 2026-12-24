@@ -1383,6 +1383,45 @@ CREATE OR REPLACE FUNCTION review_guard_support(
                             c.generation,through_seq,(SELECT at FROM history WHERE seq=through_seq)) END)
 $$;
 
+-- G3 and the later G1 replay use the same approval floor. Locate
+-- the first move away, even if the reviewer moved again on other tasks.
+-- Never apply a future transfer to an older verdict. The guard's review
+-- cursor is distinct from the branch cursor. Older rows use journal order.
+CREATE OR REPLACE FUNCTION review_renewal_floor(
+    repo text,sprint text,task text,target text,pr_no bigint,before_seq bigint
+) RETURNS bigint LANGUAGE sql STABLE AS $$
+    WITH guards AS (
+        SELECT h.seq,(h.subject->>'sprint_id',h.subject->>'task_id')=(sprint,task) AS here,
+               (h.subject->>'review_cut')::bigint AS review_cut
+        FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
+          AND h.subject->>'role'='guardrail' AND (before_seq IS NULL OR h.seq<before_seq)
+    ), moved AS (
+        SELECT seq,review_cut FROM guards
+        WHERE seq>(SELECT max(seq) FROM guards WHERE here)
+        ORDER BY seq LIMIT 1
+    )
+    SELECT max(e.seq) FROM moved m JOIN evidence e ON e.repo_id=repo
+        AND e.kind='review' AND e.sha=target AND e.body->>'pull_request'=pr_no::text
+        AND e.body->>'state'='changes_requested' AND e.body->>'reviewer'<>e.body->>'author'
+    LEFT JOIN LATERAL (
+        SELECT CASE WHEN count(*)=1 THEN min(h.seq) END AS pos FROM history h
+        WHERE h.action='evidence.ingested' AND h.at=e.stored_at
+          AND h.subject->>'kind'='review' AND h.subject->>'sha'=target
+          AND coalesce(h.subject->>'repo_id',repo)=repo AND h.subject->>'evidence_id'=e.evidence_id
+    ) i ON true
+    WHERE coalesce(e.seq>m.review_cut,i.pos>m.seq,true)
+      AND (before_seq IS NULL OR i.pos IS NULL OR i.pos<before_seq)
+      AND EXISTS (
+          SELECT FROM judgments j JOIN history v ON v.action='verdict.recorded'
+            AND v.subject->>'judgment_id'=j.judgment_id AND v.at=j.judged_at
+            AND v.subject->>'task_id'=task AND coalesce(v.subject->>'repo_id',repo)=repo
+            AND coalesce(v.subject->>'sprint_id',sprint)=sprint
+          WHERE (j.repo_id,j.sprint_id,j.task_id,j.head_sha)=(repo,sprint,task,target)
+            AND j.outcome='accepted' AND v.seq<m.seq
+            AND coalesce((v.subject->>'external_pr')::bigint,pr_no)=pr_no
+            AND (SELECT here FROM guards WHERE seq<v.seq ORDER BY seq DESC LIMIT 1))
+$$;
+
 -- A completed handoff freezes observation, so check the judgment's
 -- support at that journal position, not against later reviews. NULL
 -- through_seq asks the same question at G1 / reviewer release today.
@@ -1401,23 +1440,7 @@ CREATE OR REPLACE FUNCTION review_support_at(
                        SELECT FROM review_transitions t
                        WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task))
                    THEN pr_no END) AS external_pr,
-               (v.subject->>'review_cut')::bigint AS review_cut,
-               -- A renewal after a transfer requires a prior acceptance
-               -- and an actual move from this task. An unrelated guard
-               -- alone has no bearing on an initial external judgment.
-               EXISTS (
-                   SELECT FROM judgments prev JOIN history pv ON pv.action='verdict.recorded'
-                     AND pv.subject->>'judgment_id'=prev.judgment_id AND pv.at=prev.judged_at
-                     AND pv.subject->>'task_id'=task AND coalesce(pv.subject->>'repo_id',repo)=repo
-                     AND coalesce(pv.subject->>'sprint_id',sprint)=sprint
-                   WHERE (prev.repo_id,prev.sprint_id,prev.task_id,prev.head_sha)=(repo,sprint,task,j.head_sha)
-                     AND prev.outcome='accepted' AND prev.event_seq<event_no
-                     AND (SELECT (h.subject->>'sprint_id',h.subject->>'task_id')=(sprint,task)
-                          FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
-                            AND h.subject->>'role'='guardrail' AND h.seq<pv.seq ORDER BY h.seq DESC LIMIT 1))
-               AND (SELECT (h.subject->>'sprint_id',h.subject->>'task_id')<>(sprint,task)
-                    FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
-                      AND h.subject->>'role'='guardrail' AND h.seq<v.seq ORDER BY h.seq DESC LIMIT 1) AS transferred
+               (v.subject->>'review_cut')::bigint AS review_cut
         FROM judgments j JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=task
           AND coalesce(v.subject->>'repo_id',repo)=repo AND coalesce(v.subject->>'sprint_id',sprint)=sprint
@@ -1452,8 +1475,8 @@ CREATE OR REPLACE FUNCTION review_support_at(
                OR EXISTS (
                    SELECT FROM active a WHERE a.state='approved' AND NOT a.later
                      AND v.inputs ? ('evidence:' || a.evidence_id)
-                     AND NOT EXISTS (SELECT FROM reviews r WHERE v.transferred AND coalesce(v.external_pr,pr_no) IS NOT NULL
-                                     AND r.state='changes_requested' AND r.seq>a.seq)))
+                     AND a.seq>coalesce(review_renewal_floor(
+                         repo,sprint,task,v.head_sha,coalesce(v.external_pr,pr_no),v.seq),0)))
     )
 $$;
 
