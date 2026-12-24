@@ -4184,6 +4184,30 @@ pub(crate) fn acceptance_still_supported(
         .get(0))
 }
 
+// Only required PR checks need a fallback binding. Do not infer a PR
+// from a vote or check, or choose the last of conflicting merge receipts.
+fn external_judgment_pr(
+    tx: &mut Transaction,
+    ctx: &Ctx,
+    repo: &str,
+    sha: &str,
+) -> Result<Option<i64>, Resp> {
+    if crate::github_write::judgment_checks(tx, ctx, repo, sha, None)? {
+        // No configured PR checks. Preserve the original SHA-only path.
+        return Ok(None);
+    }
+    Ok(tx
+        .query_one(
+            "SELECT CASE WHEN count(*)=count(body->>'pull_request')
+                     AND count(DISTINCT body->>'pull_request')=1
+                     AND count(DISTINCT body->>'merged_sha')=1
+                THEN min((body->>'pull_request')::bigint) END
+         FROM evidence WHERE repo_id=$1 AND sha=$2 AND kind='merge'",
+            &[&repo, &sha],
+        )?
+        .get(0))
+}
+
 fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     need_client_scope(who, "judge:verify", false)?;
     if who.kind != Kind::Service {
@@ -4289,7 +4313,12 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
         ));
     };
     let mut used = Vec::new();
-    let pull_request = crate::review_store::pull_request(tx, &repo, &sprint_id, &task_id)?;
+    let internal_pr = crate::review_store::pull_request(tx, &repo, &sprint_id, &task_id)?;
+    let external_pr = match internal_pr {
+        Some(_) => None,
+        None => external_judgment_pr(tx, ctx, &repo, &head_sha)?,
+    };
+    let pull_request = internal_pr.or(external_pr);
     let ci = ci_ok(
         tx,
         &repo,
@@ -4301,7 +4330,11 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // G3 review inputs (N4): the guardrail claim must be the *current* guardrail
     // (assignment, generation) at judgment time and for this task
     let mut reviews: Vec<(String, String)> = Vec::new();
-    if let Some(r) = crate::review_store::current_claim(tx, &repo, &sprint_id, &task_id)? {
+    // A claim without a PR cannot stand in for the independent review
+    // on an externally identified PR. Guardrail objections still block.
+    if let Some(r) = crate::review_store::current_claim(tx, &repo, &sprint_id, &task_id)?
+        && (external_pr.is_none() || r.get::<_, &str>(1) != "approve")
+    {
         reviews.push((r.get(0), r.get(1)));
         used.push(format!("claim:{}", r.get::<_, String>(2)));
     }
@@ -4589,13 +4622,13 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     )?;
     let review_cut: i64 = cuts.get(0);
     let approval_seq: Option<i64> = cuts.get(1);
-    history(
-        tx,
-        &who.name,
-        "verdict.recorded",
-        &json!({"judgment_id": jid, "repo_id": repo, "sprint_id": sprint_id, "task_id": task_id,
-                "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut, "approval_seq":approval_seq}),
-    )?;
+    let mut receipt = json!({"judgment_id": jid, "repo_id": repo, "sprint_id": sprint_id, "task_id": task_id,
+                "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut, "approval_seq":approval_seq});
+    if let Some(pr) = external_pr {
+        // Preserve the exact review scope for prerequisite and handoff replay.
+        receipt["external_pr"] = json!(pr);
+    }
+    history(tx, &who.name, "verdict.recorded", &receipt)?;
     ok(
         201,
         json!({"judgment_id": jid, "outcome": outcome, "head_sha": head_sha, "merged_sha": merged,

@@ -1673,9 +1673,11 @@ paths:
         PR read. It cannot erase a departure seen in that read. Observing a SHA
         alone never confirms an unresolved write. Reusing a ref after acceptance
         and handoff of both roles does not reopen the completed task.
-        The first completed transfer of both roles ends the observation
-        interval even if the developer returns or the same SHA is
-        judged again. Determine acceptance at that transfer. A branch
+        The first completed transfer of both roles ends observation
+        of the shared ref even if the developer returns or the same SHA is
+        judged again. A different development target on the original task
+        still retires its current approval, including on migration and
+        after a later return to the approved SHA. Determine acceptance at that transfer. A branch
         mismatch at the transfer keeps observation open until confirmation.
         When both roles remain away and acceptance holds, the first
         matching observation closes this interval. Subsequent ref reuse
@@ -1983,7 +1985,12 @@ paths:
         publishes a recovered receipt under the same lock, so unresolved status
         and the merge receipt are read from one consistent state. When
         `required_checks` is configured, each named source must have successful latest PR CI at
-        that head, including when merge evidence was collected externally. Before a coordinator
+        that head, including when merge evidence was collected externally.
+        Without an internal PR binding, configured checks require all external
+        merge receipts for the repository and head to identify one PR and one
+        merge SHA. Require an independent approval and checks on that PR and
+        head. Preserve the PR for prerequisite review checks. Missing or
+        conflicting attribution prevents acceptance. Before a coordinator
         merge, a different head observed on the bound PR (even if closed) or
         recorded for the same development branch fences the old approval durably. A conditional merge
         conflict (HTTP 409) records a departure even if the new SHA was not returned.

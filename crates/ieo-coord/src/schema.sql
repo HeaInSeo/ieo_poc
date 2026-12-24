@@ -1097,9 +1097,14 @@ LANGUAGE sql STABLE AS $$
     )
     SELECT d.*,NULL::bigint FROM watched w LEFT JOIN binding b ON true
     CROSS JOIN LATERAL review_changes(repo,sprint,task,w.ref,target,issued_seq,issued_cut,issued_time) d
-    WHERE coalesce(d.seq<=CASE WHEN d.is_evidence THEN end_cut ELSE end_seq END,
-                   review_observation_seq(repo,d.seq,d.is_evidence)<=end_seq,
-                   d.observed<=end_time,true)
+    -- For a still-current submission the handoff closes only shared refs.
+    -- review_changes scopes developer assignments to this task. A later
+    -- change of its target still retires this approval, even after return.
+    -- Pre-submission and superseded rounds retain their own upper bounds.
+    WHERE ((submission.seq IS NOT NULL AND end_transition IS NULL AND d.source='assignment')
+           OR coalesce(d.seq<=CASE WHEN d.is_evidence THEN end_cut ELSE end_seq END,
+                       review_observation_seq(repo,d.seq,d.is_evidence)<=end_seq,
+                       d.observed<=end_time,true))
       AND (w.ref IS NOT DISTINCT FROM pinned OR d.source='assignment'
            OR review_observation_seq(repo,d.seq,d.is_evidence)<=b.direct_issue
            OR coalesce(d.seq<=CASE WHEN d.is_evidence THEN b.e_cut ELSE b.h_cut END,
@@ -1364,6 +1369,7 @@ CREATE OR REPLACE FUNCTION review_support_at(
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
     WITH verdict AS (
         SELECT j.head_sha,j.judged_at,j.facts->'inputs' AS inputs,v.seq,
+               (v.subject->>'external_pr')::bigint AS external_pr,
                (v.subject->>'review_cut')::bigint AS review_cut,
                (SELECT (h.subject->>'sprint_id',h.subject->>'task_id')<>(sprint,task)
                 FROM history h WHERE h.action='assignment.issued' AND h.subject->>'repo_id'=repo
@@ -1385,7 +1391,8 @@ CREATE OR REPLACE FUNCTION review_support_at(
         ) h
         WHERE e.body->>'reviewer'<>e.body->>'author'
           AND e.body->>'state' IN ('approved','changes_requested','dismissed')
-          AND (pr_no IS NULL OR e.body->>'pull_request'=pr_no::text)
+          AND (coalesce(v.external_pr,pr_no) IS NULL
+               OR e.body->>'pull_request'=coalesce(v.external_pr,pr_no)::text)
           AND (through_seq IS NULL OR h.pos<through_seq OR h.pos IS NULL)
     ), active AS (
         SELECT DISTINCT ON (reviewer) * FROM reviews ORDER BY reviewer,seq DESC
@@ -1396,11 +1403,12 @@ CREATE OR REPLACE FUNCTION review_support_at(
             v.inputs,v.seq,v.judged_at,through_seq) g
         WHERE NOT g.blocked AND NOT EXISTS (SELECT FROM reviews WHERE state='changes_requested' AND later)
           AND NOT EXISTS (SELECT FROM active WHERE state='changes_requested')
-          AND (g.supported
+          AND (v.external_pr IS NULL OR pr_no IS NULL OR v.external_pr=pr_no)
+          AND ((v.external_pr IS NULL AND g.supported)
                OR EXISTS (
                    SELECT FROM active a WHERE a.state='approved' AND NOT a.later
                      AND v.inputs ? ('evidence:' || a.evidence_id)
-                     AND NOT EXISTS (SELECT FROM reviews r WHERE v.transferred AND pr_no IS NOT NULL
+                     AND NOT EXISTS (SELECT FROM reviews r WHERE v.transferred AND coalesce(v.external_pr,pr_no) IS NOT NULL
                                      AND r.state='changes_requested' AND r.seq>a.seq)))
     )
 $$;

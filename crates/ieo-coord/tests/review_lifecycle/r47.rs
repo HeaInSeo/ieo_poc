@@ -124,3 +124,6 @@ fn p07_r47_2_pr_only_first_assignment() {
 fn p07_r47_2_pr_only_first_submission() {
     pr_holds("PRFIRST");
 }
+
+#[path = "r48.rs"]
+mod r48;
