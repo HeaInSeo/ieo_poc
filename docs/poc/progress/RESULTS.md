@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review47-correction-20261224` · 원장 SHA-256 `a11cdc0c9020f96a5473a0aa73edd258fb125bca2ac250444a38642e12997e56`
+계획 v1.3.3 · snapshot `p07-review48-correction-20261224` · 원장 SHA-256 `b84f888d8b5e7849352b1e0645e84c68ab7f6179dac9f5794f3609ff508b1c8f`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW47.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW48.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1192,6 +1192,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW47.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW47.md","reports/tasks/04-07/p07/evidence/review47-after.txt","reports/tasks/04-07/p07/evidence/review47-regression.json"] |
+
+#### 회차 P07-REVIEW48-REPRO-20261224 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW48-REPRO-20261224 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | 1a54016 교정 전. 인계 뒤 원 작업이 A→B→A로 변경된 이관 DB에서 종속 배정 201, 정상 외부 PR의 필수 검사와 독립 승인이 있는데도 미수용. |
+| candidate_sha | 1a540161cf8129ae23418bfe81f7a047f7bb0570 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW48.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW48.md","reports/tasks/04-07/p07/evidence/review48-before.txt"] |
+
+#### 회차 P07-REVIEW48-FIX-20261224 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW48-FIX-20261224 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 제47차 반려 후 마지막 교정. 1a54016의 R47-3·4 실패 두 건을 재현했다. 72cfbea에서 이관·실시간 재배정과 외부 PR 수용을 대조했다. 통합 363건·단위 14건 통과, X-06 별도 환경 2건 제외. 이전 DB 152개. 새 관측 38개와 이전 729개 지문 대조. P07 결과 색인 83건. |
+| candidate_sha | 72cfbea538ae2ecc1629f5245abffe1a83c41d4c |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW48.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW48.md","reports/tasks/04-07/p07/evidence/review48-after.txt","reports/tasks/04-07/p07/evidence/review48-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
