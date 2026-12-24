@@ -1410,6 +1410,8 @@ $$;
 -- after an earlier handoff, and a first issuance elsewhere is not a move.
 -- Never apply a future transfer to an older verdict. The guard's review
 -- cursor is distinct from the branch cursor. Older rows use journal order.
+-- For external SHA-only verdicts a NULL PR widens the review scope to
+-- the repository and head. It must not turn off the renewal boundary.
 CREATE OR REPLACE FUNCTION review_renewal_floor(
     repo text,sprint text,task text,target text,pr_no bigint,before_seq bigint
 ) RETURNS bigint LANGUAGE sql STABLE AS $$
@@ -1424,7 +1426,8 @@ CREATE OR REPLACE FUNCTION review_renewal_floor(
         SELECT seq,review_cut FROM ownership WHERE was_here AND NOT here
     )
     SELECT max(e.seq) FROM moved m JOIN evidence e ON e.repo_id=repo
-        AND e.kind='review' AND e.sha=target AND e.body->>'pull_request'=pr_no::text
+        AND e.kind='review' AND e.sha=target
+        AND (pr_no IS NULL OR e.body->>'pull_request'=pr_no::text)
         AND e.body->>'state'='changes_requested' AND e.body->>'reviewer'<>e.body->>'author'
     LEFT JOIN LATERAL (
         SELECT CASE WHEN count(*)=1 THEN min(h.seq) END AS pos FROM history h
@@ -1441,7 +1444,7 @@ CREATE OR REPLACE FUNCTION review_renewal_floor(
             AND coalesce(v.subject->>'sprint_id',sprint)=sprint
           WHERE (j.repo_id,j.sprint_id,j.task_id,j.head_sha)=(repo,sprint,task,target)
             AND j.outcome='accepted' AND v.seq<m.seq
-            AND coalesce((v.subject->>'external_pr')::bigint,pr_no)=pr_no
+            AND (pr_no IS NULL OR coalesce((v.subject->>'external_pr')::bigint,pr_no)=pr_no)
             AND (SELECT here FROM guards WHERE seq<v.seq ORDER BY seq DESC LIMIT 1))
 $$;
 
@@ -1633,6 +1636,8 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
         SELECT j.outcome,j.head_sha,j.judged_at,j.event_seq,
                (SELECT max(h.seq) FROM history h WHERE h.action='verdict.recorded'
                   AND h.subject->>'judgment_id'=j.judgment_id AND h.subject->>'task_id'=j.task_id
+                  AND coalesce(h.subject->>'repo_id',repo)=repo
+                  AND coalesce(h.subject->>'sprint_id',sprint)=sprint
                   AND h.at=j.judged_at) AS verdict_seq
         FROM judgments j
         WHERE (j.repo_id,j.sprint_id,j.task_id)=(repo,sprint,task)
@@ -1661,6 +1666,15 @@ RETURNS TABLE(h_cut bigint,e_cut bigint,until_time timestamptz) LANGUAGE sql STA
           (SELECT (r.request->>'pull_request')::bigint FROM review_transitions r
            WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) ORDER BY r.seq LIMIT 1))
       AND t.was_here AND NOT t.here
+      -- A delayed match can close only an uninterrupted acceptance.
+      -- The approval transition alone cannot reveal a later failed CI
+      -- verdict. Compare journal positions, including after a restart,
+      -- without letting a judgment after confirmation reopen a handoff.
+      AND NOT EXISTS (
+          SELECT FROM verdict later
+          WHERE finish.pos>t.seq AND later.event_seq>v.event_seq
+            AND coalesce(later.verdict_seq<finish.pos,later.judged_at<=finish.ended)
+            AND (later.outcome<>'accepted' OR later.head_sha IS DISTINCT FROM target))
       AND (finish.pos=t.seq OR review_support_at(repo,sprint,task,v.event_seq,finish.pos,
           (SELECT (r.request->>'pull_request')::bigint FROM review_transitions r
            WHERE (r.repo_id,r.sprint_id,r.task_id)=(repo,sprint,task) ORDER BY r.seq LIMIT 1)))

@@ -2179,10 +2179,12 @@ pub(crate) fn check_delivery(
             })?,
         )?
     {
-        return Err(problem(
+        return Err(crate::api::one(
             409,
-            "REVIEW_DELIVERY_DENIED",
+            "STALE_ASSIGNMENT",
+            "generation",
             "a retired review generation cannot receive work",
+            "issue a new review generation before delivery",
         ));
     }
     if let Some(state) = load(tx, repo, sprint, task)? {

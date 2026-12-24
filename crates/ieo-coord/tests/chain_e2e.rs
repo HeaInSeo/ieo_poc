@@ -1746,7 +1746,19 @@ fn replacement(
             starts() - before
         );
         assert_eq!(stale.0, 409, "{stale:?}");
-        assert_eq!(common::code(&stale.1), "REVIEW_DELIVERY_DENIED");
+        // Check the entire delivery rejection. common::code also accepts
+        // a top-level Problem, which is not a valid 409 on this route.
+        println!("P07 R53-3 response={}", stale.1);
+        assert_eq!(
+            stale.1,
+            json!({"rejections":[{
+                "code":"STALE_ASSIGNMENT",
+                "field":"generation",
+                "message":"a retired review generation cannot receive work",
+                "correction":"issue a new review generation before delivery",
+                "retryable_after_edit":true
+            }]})
+        );
         assert_eq!((starts() - before, rows), (0, 0));
         assert_eq!(issue("guardrail", "G2", 1, "G2").0, 201);
         assert_eq!(issue("guardrail", "G2", 1, "G2").0, 200);

@@ -1010,6 +1010,8 @@ paths:
         Scope `roles:control` for the repo (service or user credential; never an agent credential). There is
         no gRPC form: the internal gRPC API serves supervisor operations only (contracts/ieo-internal-v0.md
         §1.2). `Idempotency-Key` (8–128 bytes) is the delivery's request id within (repo, role).
+        A retired review generation retained for assignment comparison cannot receive work,
+        even before PR opening. Reject it with 409 `STALE_ASSIGNMENT` on `generation`.
         Shape: (1) the request is recorded (`verified`, transaction 1) when `assignment_id`/`generation` are the
         current head (else 409 `STALE_ASSIGNMENT`; no head → 404 `NO_CURRENT_ASSIGNMENT`; an `attempt_id` used
         by another delivery, or one the budget ledger already holds → 409 `ATTEMPT_ID_CONFLICT`); (2) the resume
@@ -1691,7 +1693,9 @@ paths:
         after a later return to the approved SHA. Determine acceptance at that transfer. A branch
         mismatch at the transfer keeps observation open until confirmation.
         When both roles remain away and acceptance holds, the first
-        matching observation closes this interval. Subsequent ref reuse
+        matching observation closes this interval. A non-accepted judgment
+        before that match prevents the pending transfer from closing the
+        interval, even if the review transition is unchanged. Subsequent ref reuse
         cannot extend it. Retain the ref and source position with the
         transfer, replaying older transfers from their original journal
         cuts. Include late imports of confirmed pushes proven to precede
@@ -2011,7 +2015,9 @@ paths:
         external verdicts under configured checks, recover the PR from
         the actual merge and approval inputs of the stored judgment.
         Do not rewrite the judgment or infer its PR from later evidence.
-        Without configured checks, keep SHA-only external scope. Missing or
+        Without configured checks, keep SHA-only external scope. Apply the
+        same post-transfer approval boundary at that scope during judgment
+        and prerequisite checks. Missing or
         conflicting attribution prevents acceptance. Before a coordinator
         merge, a different head observed on the bound PR (even if closed) or
         recorded for the same development branch fences the old approval durably. A conditional merge

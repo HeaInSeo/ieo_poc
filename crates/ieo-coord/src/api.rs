@@ -4136,7 +4136,7 @@ fn latest_external_reviews(
              AND ($3::bigint IS NULL OR body->>'pull_request' = $3::bigint::text)
            ORDER BY body->>'reviewer', seq DESC
          )
-         SELECT evidence_id,state FROM latest WHERE state<>'approved' OR $3::bigint IS NULL
+         SELECT evidence_id,state FROM latest WHERE state<>'approved'
             OR seq>coalesce(review_renewal_floor($1,$4,$5,$2,$3,NULL),0)
          ORDER BY reviewer",
         &[&repo, &head_sha, &pull_request, &sprint, &task],

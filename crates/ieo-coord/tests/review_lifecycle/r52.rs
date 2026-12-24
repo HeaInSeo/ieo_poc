@@ -229,3 +229,6 @@ fn p07_r52_2_refused_merge_tracks_only_already_open_same_pr() {
         println!("P07 R52-2 mode={mode} issue=201 submit=201");
     }
 }
+
+#[path = "r53.rs"]
+mod r53;
