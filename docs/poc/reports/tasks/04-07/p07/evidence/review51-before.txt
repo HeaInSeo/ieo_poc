@@ -1,0 +1,49 @@
+running 5 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_1_keep_objection_across_return_and_second_move ... P07 R51-1 again=true legacy=false boot=0 outcome="accepted" completed=(2, 2) next=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_1_keep_objection_across_return_and_second_move' (6716) panicked at crates/ieo-coord/tests/review_lifecycle/r51.rs:52:17:
+assertion `left == right` failed
+  left: (201, String("accepted"), (2, 2), 201)
+ right: (201, String("not_accepted"), (1, 1), 409)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_preissue_pr_head_beats_unrelated_old_ref ... P07 R51-2 preissue mismatch=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_preissue_pr_head_beats_unrelated_old_ref' (6743) panicked at crates/ieo-coord/tests/review_lifecycle/r46.rs:398:13:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("8bcaa99d95beae15095ee8fc0c2f3b5993ad7f9d"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_watch_pr_ref_and_existing_scope_before_submit ... P07 R51-2 mode=returned boots=0 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_watch_pr_ref_and_existing_scope_before_submit' (6827) panicked at crates/ieo-coord/tests/review_lifecycle/r51.rs:165:25:
+assertion `left == right` failed
+  left: (0, 0, 0, Bool(true), 202, 201)
+ right: (1, 1, 0, Bool(false), 409, 409)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_watch_pr_ref_through_review_and_restore ... P07 R51-2 after restore=false pass=0 flags=0 valid=true outcome="accepted"
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_watch_pr_ref_through_review_and_restore' (6882) panicked at crates/ieo-coord/tests/review_lifecycle/r51.rs:221:21:
+assertion `left == right` failed
+  left: (0, Bool(true), true, String("accepted"))
+ right: (1, Bool(false), false, String("not_accepted"))
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_3_late_development_revision_cannot_hide_current ... P07 R51-3 older=false phase=start event="dev-1" revision=1 generation=0
+P07 R51-3 older=false phase=late event=null revision=null generation=null
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_3_late_development_revision_cannot_hide_current' (6935) panicked at crates/ieo-coord/tests/review_lifecycle/r51.rs:264:13:
+assertion `left == right` failed
+  left: Array []
+ right: Array [Object {"actor": Object {"name": String("fixture-developer"), "role": String("development")}, "affected_tasks": Array [], "assignment_id": String("A1"), "body": Object {"blocked_reason": Null, "change_summary": String("설명용 변경"), "internal_checks": Array [Object {"evidence": Array [], "name": String("fixture-check"), "result": String("NOT_RUN")}], "sha_unavailable_reason": Null, "stage": String("개발"), "target_sha": String("1111111111111111111111111111111111111111")}, "channel": String("agent_to_coordinator"), "contract_revision": Number(4), "decision": Object {"deadline_at": Null, "default_action": String("현재 승인 범위 유지"), "options": Array [], "question": Null, "recommendation": Null, "required": Bool(false)}, "event_id": String("dev-1"), "event_revision": Number(1), "evidence": Array [], "evidence_level": String("claim"), "generation": Number(0), "next_action": String("설명용 다음 행동"), "next_check_at": Null, "next_owner": String("fixture-owner"), "observed_at": String("2026-11-12T00:00:00+09:00"), "operational_state": String("작업 중"), "phase": String("개발"), "reason_code": Null, "repo_id": String("repo-a"), "report_type": String("development_progress"), "resume_condition": Null, "schedule": Object {"affected_tasks": Array [], "deadline_at": Null, "deadline_state": String("undecided"), "delay_reasons": Array [], "forecast": Object {"completion_range": Null, "evidence": Array [], "reason": String("과거 실측 없음"), "state": String("unestimated")}, "remaining_reason": String("설명용 표본"), "remaining_tasks": Null, "status": String("unassessed")}, "schema_version": String("console.report.v0"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "task_id": String("01-01"), "unknown_facts": Array [String("설명용 fixture이며 실제 실행 증거가 아니다.")]}]
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_1_keep_objection_across_return_and_second_move
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_preissue_pr_head_beats_unrelated_old_ref
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_watch_pr_ref_and_existing_scope_before_submit
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_2_watch_pr_ref_through_review_and_restore
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::p07_r51_3_late_development_revision_cannot_hide_current
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 210 filtered out; finished in 3.24s
