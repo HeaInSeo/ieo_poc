@@ -225,3 +225,6 @@ fn p07_r55_2_migrated_departure_is_scoped_to_the_delivered_submission() {
         );
     }
 }
+
+#[path = "r56.rs"]
+mod r56;

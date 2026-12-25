@@ -1017,6 +1017,9 @@ paths:
         On upgrade, apply a restored departure only to its own submission.
         When the review phase alone prevents delivery, use the same rejection
         format and identify the phase restriction in the message and correction.
+        If the final check detects either restriction after admission, record
+        a 201 not_called receipt with the fence message and correction in
+        result.reasons. Replaying the key returns that same result with 200.
         Shape: (1) the request is recorded (`verified`, transaction 1) when `assignment_id`/`generation` are the
         current head (else 409 `STALE_ASSIGNMENT`; no head → 404 `NO_CURRENT_ASSIGNMENT`; an `attempt_id` used
         by another delivery, or one the budget ledger already holds → 409 `ATTEMPT_ID_CONFLICT`); (2) the resume
@@ -2026,6 +2029,9 @@ paths:
         head. Preserve the PR for prerequisite review checks. For older
         external verdicts under configured checks, recover the PR from
         the actual merge and approval inputs of the stored judgment.
+        Apply that attribution to the post-transfer renewal boundary too.
+        An earlier acceptance of a different PR does not require a fresh
+        approval on the first submission of this PR at the same head.
         Do not rewrite the judgment or infer its PR from later evidence.
         Without configured checks, keep SHA-only external scope. Apply the
         same post-transfer approval boundary at that scope during judgment

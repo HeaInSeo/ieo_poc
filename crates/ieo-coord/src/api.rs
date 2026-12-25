@@ -4216,15 +4216,8 @@ pub(crate) fn acceptance_still_supported(
         // the same SHA. No unambiguous attribution means no new issuance.
         pr = tx
             .query_one(
-                "SELECT CASE WHEN count(*)=count(e.body->>'pull_request')
-                        AND count(DISTINCT e.body->>'pull_request')=1
-                        AND bool_or(e.kind='merge' AND e.body->>'merged_sha'=j.merged_sha)
-                        AND bool_or(e.kind='review' AND e.body->>'state'='approved'
-                                    AND e.body->>'author'<>e.body->>'reviewer')
-                     THEN min((e.body->>'pull_request')::bigint) END
-             FROM judgments j JOIN evidence e ON e.repo_id=j.repo_id AND e.sha=j.head_sha
-               AND e.kind IN ('merge','review') AND j.facts->'inputs' ? ('evidence:'||e.evidence_id)
-             WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=($1,$2,$3,$4)",
+                "SELECT review_input_pr(j) FROM judgments j
+                 WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=($1,$2,$3,$4)",
                 &[&repo, &sprint, &task, &verdict_seq],
             )?
             .get(0);
@@ -4242,16 +4235,7 @@ pub(crate) fn acceptance_still_supported(
 
 // Only required PR checks need a fallback binding. Do not infer a PR
 // from a vote or check, or choose the last of conflicting merge receipts.
-fn external_judgment_pr(
-    tx: &mut Transaction,
-    ctx: &Ctx,
-    repo: &str,
-    sha: &str,
-) -> Result<Option<i64>, Resp> {
-    if crate::github_write::judgment_checks(tx, ctx, repo, sha, None)? {
-        // No configured PR checks. Preserve the original SHA-only path.
-        return Ok(None);
-    }
+fn external_judgment_pr(tx: &mut Transaction, repo: &str, sha: &str) -> Result<Option<i64>, Resp> {
     Ok(tx
         .query_one(
             "SELECT CASE WHEN count(*)=count(body->>'pull_request')
@@ -4370,9 +4354,13 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     };
     let mut used = Vec::new();
     let internal_pr = crate::review_store::pull_request(tx, &repo, &sprint_id, &task_id)?;
-    let external_pr = match internal_pr {
-        Some(_) => None,
-        None => external_judgment_pr(tx, ctx, &repo, &head_sha)?,
+    // With no PR, judgment_checks only asks whether this repo requires
+    // PR checks. Use that same policy when interpreting legacy inputs.
+    let pr_checks = !crate::github_write::judgment_checks(tx, ctx, &repo, &head_sha, None)?;
+    let external_pr = if internal_pr.is_none() && pr_checks {
+        external_judgment_pr(tx, &repo, &head_sha)?
+    } else {
+        None
     };
     let pull_request = internal_pr.or(external_pr);
     let ci = ci_ok(
@@ -4392,8 +4380,15 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // Guardrail objections still block regardless of the boundary.
     let renewal_floor: Option<i64> = tx
         .query_one(
-            "SELECT review_renewal_floor($1,$2,$3,$4,$5,NULL)",
-            &[&repo, &sprint_id, &task_id, &head_sha, &pull_request],
+            "SELECT review_renewal_floor($1,$2,$3,$4,$5,NULL,$6)",
+            &[
+                &repo,
+                &sprint_id,
+                &task_id,
+                &head_sha,
+                &pull_request,
+                &pr_checks,
+            ],
         )?
         .get(0);
     let lifecycle_blocked = crate::review_store::blocks_rejudgment(
@@ -4694,6 +4689,10 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     let approval_seq: Option<i64> = cuts.get(1);
     let mut receipt = json!({"judgment_id": jid, "repo_id": repo, "sprint_id": sprint_id, "task_id": task_id,
                 "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut, "approval_seq":approval_seq});
+    if pr_checks {
+        // Handoff replay must interpret legacy inputs as this judgment did.
+        receipt["pr_checks"] = json!(true);
+    }
     if let Some(pr) = external_pr {
         // Preserve the exact review scope for prerequisite and handoff replay.
         receipt["external_pr"] = json!(pr);

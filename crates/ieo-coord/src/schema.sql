@@ -1405,6 +1405,20 @@ CREATE OR REPLACE FUNCTION review_guard_support(
                             c.generation,through_seq,(SELECT at FROM history WHERE seq=through_seq)) END)
 $$;
 
+-- Recover one PR only from the merge and independent approval used by
+-- this judgment. Evidence added later at the same head is not an input.
+CREATE OR REPLACE FUNCTION review_input_pr(j judgments)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN count(*)=count(e.body->>'pull_request')
+              AND count(DISTINCT e.body->>'pull_request')=1
+              AND bool_or(e.kind='merge' AND e.body->>'merged_sha'=j.merged_sha)
+              AND bool_or(e.kind='review' AND e.body->>'state'='approved'
+                          AND e.body->>'author'<>e.body->>'reviewer')
+           THEN min((e.body->>'pull_request')::bigint) END
+    FROM evidence e WHERE e.repo_id=j.repo_id AND e.sha=j.head_sha
+      AND e.kind IN ('merge','review') AND j.facts->'inputs' ? ('evidence:'||e.evidence_id)
+$$;
+
 -- G3 and the later G1 replay use the same approval floor. Keep each
 -- actual move away. Returning to the task cannot erase an objection
 -- after an earlier handoff, and a first issuance elsewhere is not a move.
@@ -1413,7 +1427,7 @@ $$;
 -- For external SHA-only verdicts a NULL PR widens the review scope to
 -- the repository and head. It must not turn off the renewal boundary.
 CREATE OR REPLACE FUNCTION review_renewal_floor(
-    repo text,sprint text,task text,target text,pr_no bigint,before_seq bigint
+    repo text,sprint text,task text,target text,pr_no bigint,before_seq bigint,pr_checks boolean
 ) RETURNS bigint LANGUAGE sql STABLE AS $$
     WITH guards AS (
         SELECT h.seq,(h.subject->>'sprint_id',h.subject->>'task_id')=(sprint,task) AS here,
@@ -1444,7 +1458,11 @@ CREATE OR REPLACE FUNCTION review_renewal_floor(
             AND coalesce(v.subject->>'sprint_id',sprint)=sprint
           WHERE (j.repo_id,j.sprint_id,j.task_id,j.head_sha)=(repo,sprint,task,target)
             AND j.outcome='accepted' AND v.seq<m.seq
-            AND (pr_no IS NULL OR coalesce((v.subject->>'external_pr')::bigint,pr_no)=pr_no)
+            -- Only a definite attribution to a different PR can exclude
+            -- the old acceptance. Keep SHA-only and ambiguous rows in scope.
+            AND (pr_no IS NULL OR coalesce((v.subject->>'external_pr')::bigint,
+                CASE WHEN pr_checks AND NOT (v.subject ? 'approval_seq')
+                     THEN review_input_pr(j) END, pr_no)=pr_no)
             AND (SELECT here FROM guards WHERE seq<v.seq ORDER BY seq DESC LIMIT 1))
 $$;
 
@@ -1466,6 +1484,7 @@ CREATE OR REPLACE FUNCTION review_support_at(
                        SELECT FROM review_transitions t
                        WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task))
                    THEN pr_no END) AS external_pr,
+               coalesce((v.subject->>'pr_checks')::boolean,false) AS pr_checks,
                (v.subject->>'review_cut')::bigint AS review_cut
         FROM judgments j JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=task
@@ -1498,7 +1517,7 @@ CREATE OR REPLACE FUNCTION review_support_at(
         -- as the external vote. It cannot replace a withdrawn renewal.
         CROSS JOIN LATERAL (
             SELECT review_renewal_floor(repo,sprint,task,v.head_sha,
-                        coalesce(v.external_pr,pr_no),v.seq) AS floor_seq
+                        coalesce(v.external_pr,pr_no),v.seq,v.pr_checks) AS floor_seq
         ) renewal
         WHERE NOT g.blocked AND NOT EXISTS (SELECT FROM reviews WHERE state='changes_requested' AND later)
           AND NOT EXISTS (SELECT FROM active WHERE state='changes_requested')

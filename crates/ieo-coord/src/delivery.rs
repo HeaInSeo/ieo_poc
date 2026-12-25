@@ -1142,12 +1142,18 @@ pub fn deliver(
         Err(refusal) => {
             let mut denied = base("not_called");
             denied.op = None;
-            denied.reasons = json!([format!(
-                "final delivery fence closed: {}",
-                refusal.body["message"]
-                    .as_str()
-                    .unwrap_or("database lock or approval failure")
-            )]);
+            // The final fence can return either a RejectionList from
+            // the review checks or a top-level problem from the caller.
+            let rejection = &refusal.body["rejections"][0];
+            let message = rejection["message"]
+                .as_str()
+                .or_else(|| refusal.body["message"].as_str())
+                .unwrap_or("database lock or approval failure");
+            let mut reasons = vec![format!("final delivery fence closed: {message}")];
+            if let Some(correction) = rejection["correction"].as_str() {
+                reasons.push(correction.to_owned());
+            }
+            denied.reasons = json!(reasons);
             return run_tx(db, guard, &|tx| {
                 record_result(tx, repo, role, &id, &denied, 201, None)
             });

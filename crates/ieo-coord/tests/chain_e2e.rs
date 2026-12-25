@@ -1453,6 +1453,110 @@ fn replacement(
         json!({"assignment_id":"G1","generation":generation,
         "attempt_id":name,"session_id":sid(name),"prompt":"synthetic review","new_session":true})
     };
+    if matches!(phase, "final_approved" | "final_departed") {
+        let report = common::report("guardrail", "before-fence", "G1", 0, "01-01", SHA1);
+        assert_eq!(post("gr", "/v0/agent/reports", None, &report).0, 202);
+        let key = "p07-final-check";
+        let body = request("final-check", 0);
+        let operator = tok("operator");
+        let send = body.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        *guard.pause_status.lock().unwrap() = Some(tx.clone());
+        let pending = std::thread::spawn(move || {
+            http(
+                port,
+                Some(&operator),
+                Some(key),
+                "POST",
+                "/v0/repos/repo-a/roles/guardrail/deliveries",
+                Some(&send),
+            )
+            .expect("delivery")
+        });
+        // Respond to first comparison, budget admission and second comparison.
+        // Hold the last status read before the coordinator locks the facts.
+        let status = || {
+            rx.recv_timeout(Duration::from_secs(5))
+                .expect("guard status")
+        };
+        for _ in 0..3 {
+            let req = status();
+            *guard.pause_status.lock().unwrap() = Some(tx.clone());
+            Role::respond(&guard.svc, req);
+        }
+        let last = status();
+        let delivery:String=db().query_one(
+            "SELECT delivery_id FROM role_deliveries d
+             WHERE request_id='p07-final-check' AND EXISTS (SELECT FROM history h
+                 WHERE h.action='guardrail.budget_admitted' AND h.subject->>'delivery_id'=d.delivery_id)
+               AND NOT EXISTS (SELECT FROM role_delivery_results r WHERE r.delivery_id=d.delivery_id)",&[]
+        ).unwrap().get(0);
+        let (reason, correction) = if phase == "final_approved" {
+            event["event_id"] = json!("close");
+            event["action"] = json!("approve");
+            event["report_id"] = json!("before-fence");
+            event["report_revision"] = json!(1);
+            let done = transition(&event);
+            assert_eq!(done.1["approved_head"], SHA1, "{done:?}");
+            (
+                "the current review phase does not authorize this delivery",
+                "check the review phase and target generation before delivery",
+            )
+        } else {
+            let branch = post(
+                "ingest",
+                "/v0/coordinator/evidence",
+                None,
+                &json!({
+                    "repo_id":"repo-a","kind":"branch_head","evidence_id":"departed",
+                    "ref":"refs/heads/feat/a1","sha":common::SHA2,"source_ref":"fixture/head"
+                }),
+            );
+            assert_eq!(branch.0, 201, "{branch:?}");
+            (
+                "a retired review generation cannot receive work",
+                "issue a new review generation before delivery",
+            )
+        };
+        Role::respond(&guard.svc, last);
+        let first = pending.join().unwrap();
+        assert_eq!(first.0, 201, "{first:?}");
+        assert_eq!(first.1["delivery_id"], delivery);
+        assert_eq!(first.1["result"]["outcome"], "not_called", "{first:?}");
+        assert!(
+            first.1["result"]["sent_sha256"].is_null() && first.1["result"]["supervisor"].is_null()
+        );
+        coord.stop();
+        coord.start();
+        let replay = deliver(key, &body);
+        assert_eq!(replay.0, 200, "{replay:?}");
+        assert_eq!(replay.1["delivery_id"], delivery);
+        assert_eq!(replay.1["result"], first.1["result"]);
+        let refused = deliver("p07-final-new", &request("separate-attempt", 0));
+        assert_eq!(refused.0, 409, "{refused:?}");
+        assert_eq!(
+            refused.1,
+            json!({"rejections":[{"code":"STALE_ASSIGNMENT","field":"generation",
+            "message":reason,"correction":correction,"retryable_after_edit":true}]})
+        );
+        let row=db().query_one("SELECT (SELECT count(*) FROM role_deliveries),
+              (SELECT count(*) FROM role_delivery_results), reasons FROM role_delivery_results WHERE delivery_id=$1", &[&delivery]).unwrap();
+        let starts = guard.starts.load(std::sync::atomic::Ordering::SeqCst);
+        let why = row.get::<_, Value>(2);
+        assert_eq!(
+            (row.get::<_, i64>(0), row.get::<_, i64>(1), starts),
+            (1, 1, 0)
+        );
+        assert_eq!(why, first.1["result"]["reasons"]);
+        println!(
+            "P07 R56-2 phase={phase} status=201 outcome=not_called replay=200 same_id=true new=409 rows=1 results=1 starts={starts} reasons={why}"
+        );
+        assert_eq!(
+            why,
+            json!([format!("final delivery fence closed: {reason}"), correction])
+        );
+        return;
+    }
     if phase == "pending_departed" {
         let mut responses = Vec::new();
         for (id, sha) in [
@@ -2281,4 +2385,14 @@ fn p07_r21_retired_before_open_never_reaches_the_supervisor() {
 #[test]
 fn p07_r54_2_submitted_departure_never_reaches_the_supervisor() {
     e2e("http", false, Some("pending_departed"));
+}
+
+#[test]
+fn p07_r56_2_final_approval_preserves_the_delivery_reason() {
+    e2e("http", false, Some("final_approved"));
+}
+
+#[test]
+fn p07_r56_2_final_departure_preserves_the_delivery_reason() {
+    e2e("http", false, Some("final_departed"));
 }
