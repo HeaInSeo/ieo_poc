@@ -2032,6 +2032,11 @@ paths:
         Apply that attribution to the post-transfer renewal boundary too.
         An earlier acceptance of a different PR does not require a fresh
         approval on the first submission of this PR at the same head.
+        This includes handoff and prerequisite checks when both judgments
+        predate migration. If the old verdict lacks its check policy, bind
+        the service's repository setting once when restoring that scope.
+        A standalone schema migration defers affected branch observations
+        until service startup can resolve them before accepting requests.
         Do not rewrite the judgment or infer its PR from later evidence.
         Without configured checks, keep SHA-only external scope. Apply the
         same post-transfer approval boundary at that scope during judgment

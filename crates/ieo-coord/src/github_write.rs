@@ -36,6 +36,18 @@ impl Config {
         })
     }
 
+    // Match judgment_checks, including a present but empty list. Migration
+    // consumes only repo IDs, never endpoints or credential locations.
+    pub(crate) fn pr_check_repos(&self) -> Vec<String> {
+        self.repos
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, settings)| settings.get("required_checks").is_some())
+            .map(|(repo, _)| repo.clone())
+            .collect()
+    }
+
     /// Test transport targets a disposable loopback HTTP fixture.
     pub fn loopback(port: u16, repos: Value, remote: PathBuf) -> Self {
         Self {

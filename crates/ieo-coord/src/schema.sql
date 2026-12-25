@@ -1419,6 +1419,42 @@ RETURNS bigint LANGUAGE sql STABLE AS $$
       AND e.kind IN ('merge','review') AND j.facts->'inputs' ? ('evidence:'||e.evidence_id)
 $$;
 
+-- Only pre-policy verdicts with an earlier acceptance on a different
+-- PR need the server's check policy during restoration. Bind it once,
+-- without updating either original verdict or its journal receipt.
+CREATE TABLE IF NOT EXISTS review_legacy_pr_scope (
+    repo_id text NOT NULL,
+    judgment_id text NOT NULL,
+    pr_checks boolean NOT NULL,
+    PRIMARY KEY (repo_id,judgment_id),
+    FOREIGN KEY (repo_id,judgment_id) REFERENCES judgments(repo_id,judgment_id)
+);
+CREATE OR REPLACE TRIGGER review_legacy_pr_scope_append_only
+    BEFORE UPDATE OR DELETE ON review_legacy_pr_scope
+    FOR EACH ROW EXECUTE FUNCTION forbid_change();
+
+CREATE OR REPLACE VIEW review_pending_pr_scope AS
+    SELECT j.repo_id,j.sprint_id,j.task_id,j.judgment_id
+    FROM judgments j
+    WHERE j.outcome='accepted' AND NOT EXISTS (
+        SELECT FROM review_legacy_pr_scope p
+        WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id))
+      AND EXISTS (
+        SELECT FROM history v WHERE v.action='verdict.recorded' AND v.at=j.judged_at
+          AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=j.task_id
+          AND coalesce(v.subject->>'repo_id',j.repo_id)=j.repo_id
+          AND coalesce(v.subject->>'sprint_id',j.sprint_id)=j.sprint_id
+          AND NOT (v.subject ? 'approval_seq'))
+      AND EXISTS (
+        SELECT FROM judgments earlier
+        WHERE (earlier.repo_id,earlier.sprint_id,earlier.task_id,earlier.head_sha)
+             =(j.repo_id,j.sprint_id,j.task_id,j.head_sha)
+          AND earlier.event_seq<j.event_seq AND earlier.outcome='accepted'
+          AND review_input_pr(earlier)<>(
+              SELECT (t.request->>'pull_request')::bigint FROM review_transitions t
+              WHERE (t.repo_id,t.sprint_id,t.task_id)=(j.repo_id,j.sprint_id,j.task_id)
+              ORDER BY t.seq LIMIT 1));
+
 -- G3 and the later G1 replay use the same approval floor. Keep each
 -- actual move away. Returning to the task cannot erase an objection
 -- after an earlier handoff, and a first issuance elsewhere is not a move.
@@ -1484,7 +1520,9 @@ CREATE OR REPLACE FUNCTION review_support_at(
                        SELECT FROM review_transitions t
                        WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task))
                    THEN pr_no END) AS external_pr,
-               coalesce((v.subject->>'pr_checks')::boolean,false) AS pr_checks,
+               coalesce((v.subject->>'pr_checks')::boolean,
+                   (SELECT p.pr_checks FROM review_legacy_pr_scope p
+                    WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id)),false) AS pr_checks,
                (v.subject->>'review_cut')::bigint AS review_cut
         FROM judgments j JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=task
@@ -1922,11 +1960,9 @@ RETURNS void LANGUAGE sql AS $$
              s.seq,d.observed,d.seq LIMIT 1;
 $$;
 
-SELECT restore_review_observations(repo_id,sprint_id,task_id) FROM (
-    SELECT repo_id,sprint_id,task_id FROM review_transitions
-    UNION
-    SELECT repo_id,sprint_id,task_id FROM assignments WHERE role='guardrail'
-) scopes;
+-- Migration calls restore_review_observations after binding legacy PR scope.
+-- A schema-only process must not append an irreversible departure while
+-- the effective check policy of that task is still unknown.
 
 -- 02-06: additive migration, preserving older queued requests and their IDs.
 ALTER TABLE repro_requests ADD COLUMN IF NOT EXISTS run_key text;

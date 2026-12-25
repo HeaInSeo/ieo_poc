@@ -20,7 +20,7 @@ fn count(e: &Env, query: &str) -> i64 {
 
 fn restart(e: &mut Env, github: Option<&ieo_coord::github_write::Config>) {
     drop(e.http_server.take());
-    ieo_coord::api::migrate(&mut e.db()).unwrap();
+    ieo_coord::api::migrate_for_service(&mut e.db(), github).unwrap();
     e.reopen_server(github.cloned());
 }
 

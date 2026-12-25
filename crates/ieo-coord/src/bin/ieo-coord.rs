@@ -95,9 +95,13 @@ fn run() -> Result<(), String> {
                 .and_then(|w| w.parse().ok())
                 .unwrap_or(4);
             let listen = need("--listen")?;
+            let github_writes = arg(&args, "--github-writes")
+                .map(|path| read_json(&path).and_then(ieo_coord::github_write::Config::github))
+                .transpose()?;
             {
                 let mut db = cfg.connect(NoTls).map_err(|e| format!("db connect: {e}"))?;
-                migrate(&mut db).map_err(|e| format!("migrate: {e}"))?;
+                ieo_coord::api::migrate_for_service(&mut db, github_writes.as_ref())
+                    .map_err(|e| format!("migrate: {e}"))?;
                 // startup check (X-01 U3, 02-05 C2): a binding's sprint_id is neither an imported
                 // test id, nor another repo's sprint, nor named by two bindings
                 ieo_coord::api::check_bindings(&mut db, &bindings)?;
@@ -113,9 +117,7 @@ fn run() -> Result<(), String> {
                     manifest,
                     bindings,
                     roles,
-                    github_writes: arg(&args, "--github-writes")
-                        .map(|path| read_json(&path).and_then(ieo_coord::github_write::Config::github))
-                        .transpose()? ,
+                    github_writes,
                 },
                 creds,
             };

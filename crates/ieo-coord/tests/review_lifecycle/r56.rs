@@ -147,3 +147,6 @@ fn p07_r56_1_recover_original_pr_before_applying_renewal() {
         "unexpected renewal for {mismatches:?}"
     );
 }
+
+#[path = "r57.rs"]
+mod r57;

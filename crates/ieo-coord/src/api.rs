@@ -6481,12 +6481,48 @@ fn report_session_status(
     ok(201, receipt(&r))
 }
 
-/// Apply the schema and restore missing terminal notifications atomically.
+/// Standalone migration and repro workers have no service policy.
 pub fn migrate(
     db: &mut impl GenericClient,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    migrate_inner(db, None)
+}
+
+/// Serve knows the effective policy, including a deliberately unconfigured
+/// repo. Resolve historical scope before restoring departures or serving.
+pub fn migrate_for_service(
+    db: &mut impl GenericClient,
+    github: Option<&crate::github_write::Config>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let repos = github.map(|cfg| cfg.pr_check_repos()).unwrap_or_default();
+    migrate_inner(db, Some(&repos))
+}
+
+fn migrate_inner(
+    db: &mut impl GenericClient,
+    checked_repos: Option<&[String]>,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut tx = db.transaction()?;
     tx.batch_execute(include_str!("schema.sql"))?;
+    if let Some(repos) = checked_repos {
+        tx.execute(
+            "INSERT INTO review_legacy_pr_scope(repo_id,judgment_id,pr_checks)
+             SELECT repo_id,judgment_id,repo_id=ANY($1::text[]) FROM review_pending_pr_scope
+             ON CONFLICT (repo_id,judgment_id) DO NOTHING",
+            &[&repos],
+        )?;
+    }
+    // Standalone migration can run before serve. Defer only tasks that
+    // still need a scope, not other tasks sharing their repo or head.
+    tx.batch_execute(
+        "SELECT restore_review_observations(repo_id,sprint_id,task_id) FROM (
+             SELECT repo_id,sprint_id,task_id FROM review_transitions
+             UNION
+             SELECT repo_id,sprint_id,task_id FROM assignments WHERE role='guardrail'
+             EXCEPT
+             SELECT repo_id,sprint_id,task_id FROM review_pending_pr_scope
+         ) scopes",
+    )?;
     // Pre-notification releases stored the terminal transition and its
     // owner but did not attach a decision. Use the normal decision and
     // outbox writer once. Never change the immutable original response.
