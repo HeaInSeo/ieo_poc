@@ -4396,11 +4396,25 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
             &[&repo, &sprint_id, &task_id, &head_sha, &pull_request],
         )?
         .get(0);
-    if let Some(r) = crate::review_store::current_claim(tx, &repo, &sprint_id, &task_id)?
-        && ((external_pr.is_none() && renewal_floor.is_none()) || r.get::<_, &str>(1) != "approve")
-    {
-        reviews.push((r.get(0), r.get(1)));
-        used.push(format!("claim:{}", r.get::<_, String>(2)));
+    let lifecycle_blocked = crate::review_store::blocks_rejudgment(
+        tx,
+        &repo,
+        &sprint_id,
+        &task_id,
+        &head_sha,
+        &ctx.policy.digest,
+    )?;
+    if let Some(r) = crate::review_store::current_claim(tx, &repo, &sprint_id, &task_id)? {
+        let counts_as_vote =
+            r.get::<_, &str>(1) != "approve" || (external_pr.is_none() && renewal_floor.is_none());
+        if counts_as_vote {
+            reviews.push((r.get(0), r.get(1)));
+        }
+        // The formal PR approval is also an input to reviewer release.
+        // Retain its claim without counting it as the independent renewal.
+        if counts_as_vote || (internal_pr.is_some() && !lifecycle_blocked) {
+            used.push(format!("claim:{}", r.get::<_, String>(2)));
+        }
     }
     // GitHub reviews (review 1e98f17 F2): per independent reviewer, the latest
     // state-changing review *at the head SHA*. A later COMMENTED review does not clear a
@@ -4427,14 +4441,6 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     )? {
         reviews.push((r.get(0), "approve".to_string()));
     }
-    let lifecycle_blocked = crate::review_store::blocks_rejudgment(
-        tx,
-        &repo,
-        &sprint_id,
-        &task_id,
-        &head_sha,
-        &ctx.policy.digest,
-    )?;
     let write_unresolved = match pull_request {
         Some(pr) => crate::github_write::has_unresolved(tx, &repo, pr)?,
         None => false,

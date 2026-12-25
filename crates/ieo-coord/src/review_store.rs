@@ -2172,20 +2172,17 @@ pub(crate) fn check_delivery(
             "issue a new review generation before delivery",
         )
     };
-    // Both admission and the last pre-send check run here. Before
-    // opening a PR there can already be a retired, CAS-only pointer.
+    // Use the report fence at both admission and the last pre-send check.
+    // It includes departures restored against the submitted review's
+    // sequence as well as retirements before a PR was opened.
     if role == "guardrail"
-        && guard_retired(
+        && claim_retired(
             tx,
             repo,
+            sprint,
+            task,
             str_field(target, "assignment_id", 128)?,
-            target["generation"].as_i64().ok_or_else(|| {
-                problem(
-                    409,
-                    "REVIEW_DELIVERY_DENIED",
-                    "a delivery requires a recorded assignment generation",
-                )
-            })?,
+            target["generation"].as_i64().ok_or_else(retired)?,
         )?
     {
         return Err(retired());
@@ -2211,10 +2208,12 @@ pub(crate) fn check_delivery(
                 )
         };
         if !allowed {
-            return Err(problem(
+            return Err(crate::api::one(
                 409,
-                "REVIEW_DELIVERY_DENIED",
+                "STALE_ASSIGNMENT",
+                "generation",
                 "the current review phase does not authorize this delivery",
+                "check the review phase and target generation before delivery",
             ));
         }
     }

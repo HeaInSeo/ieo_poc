@@ -1014,6 +1014,9 @@ paths:
         even before PR opening. A submitted review whose head departed also stays
         fenced after a return to the same SHA. Reject either generation with
         409 `STALE_ASSIGNMENT` on `generation` in a RejectionList.
+        On upgrade, apply a restored departure only to its own submission.
+        When the review phase alone prevents delivery, use the same rejection
+        format and identify the phase restriction in the message and correction.
         Shape: (1) the request is recorded (`verified`, transaction 1) when `assignment_id`/`generation` are the
         current head (else 409 `STALE_ASSIGNMENT`; no head → 404 `NO_CURRENT_ASSIGNMENT`; an `attempt_id` used
         by another delivery, or one the budget ledger already holds → 409 `ATTEMPT_ID_CONFLICT`); (2) the resume
@@ -1830,6 +1833,9 @@ paths:
         the latest objection. Returning to the task or transferring away
         again cannot reset this requirement. A returning Guardrail's report
         cannot substitute for this external renewal, even at SHA-only scope.
+        When the returning Guardrail formally approves the submitted PR,
+        record the current claim alongside the independent renewal in the
+        accepted judgment's inputs so handoff can verify both.
         Continued credit for that judgment requires
         at least one of its post-objection approvals to remain effective.
         An earlier approval or an approval added after judgment cannot
