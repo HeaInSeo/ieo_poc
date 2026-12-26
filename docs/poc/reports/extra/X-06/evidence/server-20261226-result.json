@@ -1,0 +1,52 @@
+{
+  "product_commit": "57fa7cba563f66135a2e3dbc90ca519c0aa3a5b7",
+  "trial_commit": "43215657471c22896ac02dbc5fb32118963b1e50",
+  "bundle_sha256": "a4ce02ceac25b3ba4e6c106ffc22d6727a8c907d8035809a3e22c9ced3770467",
+  "host": {
+    "cgroup_version": "v1",
+    "podman_rootless": true,
+    "stage": "ROOTLESS_CGROUPS",
+    "created_clusters": 0,
+    "verdict": "INCONCLUSIVE",
+    "original_running_vms_before": 3,
+    "original_running_vms_after": 3
+  },
+  "trial": {
+    "date_kst": "2026-12-26",
+    "runtime": "temporary unprivileged QEMU/KVM guest",
+    "os": "Ubuntu 24.04.5 LTS",
+    "cloud_image_sha256": "8b30889c4dd7210ebb9a875fb57ea0a678064afcbeea2c73fc921352dacf8757",
+    "vcpu": 6,
+    "memory_mib": 12288,
+    "kind": "0.31.0",
+    "kubectl": "1.35.0",
+    "podman": "4.9.3",
+    "rootless": true,
+    "cgroup_version": "v2",
+    "delegated": [
+      "cpu",
+      "memory",
+      "pids"
+    ],
+    "assignment_conflict": 409,
+    "assignment_replay": 200,
+    "checkpoint_head_after_rollback": 4,
+    "committed_repro_rows": 1,
+    "comparison_ms": 11227,
+    "endpoint_matches": 1,
+    "explicit_replays_after_confirmation": 1,
+    "kindnet_ready": 3,
+    "max_recorded_rpc_ms": 146,
+    "nodes_ready": 3,
+    "paired_cases": 157,
+    "prepare_seconds": 16,
+    "driver_seconds": 13.77,
+    "verdict": "PASS",
+    "cleanup": "OK",
+    "rc": 0,
+    "remaining_kind_nodes": 0,
+    "guest_stopped": true,
+    "raw_archive_sha256": "781cc9183451e269a5fa42dd79d9e16cd2391f5b77f193cf18ab8f79b0b4f63f",
+    "recheck": "matched"
+  }
+}
