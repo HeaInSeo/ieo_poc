@@ -8995,3 +8995,70 @@ fn p07_r24_7_new_preopen_scope_does_not_inherit_old_ref() {
 
 #[path = "review_lifecycle/r26.rs"]
 mod r26;
+
+#[test]
+fn p07_r60_1_terminal_timeout_fences_the_same_head_after_invalidation() {
+    let Some(mut e) = start() else { return };
+    r10_start(&e, 3);
+    age_all_reviews(&e);
+    let first = r10_event("first", "timeout", SHA1, 0);
+    assert_eq!(e.post("assigner", REVIEW, &first).0, 201);
+    assert_eq!(
+        assign(&e, "guardrail", "G2", 0, "01-01", SHA1, json!(null)).0,
+        201
+    );
+    age_all_reviews(&e);
+    let mut last = r10_event("last", "timeout", SHA1, 0);
+    last["assignment_id"] = json!("G2");
+    let (status, stop) = e.post("assigner", REVIEW, &last);
+    assert_eq!(status, 201, "{stop}");
+    assert_eq!(stop["phase"], "Blocked");
+    let id = stop["decision_event_id"].as_str().unwrap();
+    let decision = r10_decision(&e, id);
+
+    let mut invalidate = r10_event("move", "invalidate", SHA2, 0);
+    invalidate["assignment_id"] = json!("G2");
+    for (generation, sha) in [(1, SHA2), (2, SHA1)] {
+        let prior = json!({"assignment_id":"D1","generation":generation-1});
+        assert_eq!(
+            assign(&e, "development", "D1", generation, "01-01", sha, prior).0,
+            201
+        );
+        if sha == SHA2 {
+            assert_eq!(e.post("assigner", REVIEW, &invalidate).0, 201);
+        }
+    }
+    invalidate["head_sha"] = json!(SHA1);
+    invalidate["event_id"] = json!("return");
+    for restarted in [false, true] {
+        if restarted {
+            e.reopen_server(None);
+        }
+        let change = e.post("assigner", REVIEW, &invalidate);
+        let issue = assign(&e, "guardrail", "G3", 0, "01-01", SHA1, json!(null));
+        println!(
+            "P07 R60-1 restart={restarted} invalidate={} issue={}",
+            change.0, issue.0
+        );
+        assert_eq!((change.0, issue.0), (409, 409), "{change:?} {issue:?}");
+        assert_eq!(code(&change.1), "REVIEW_TRANSITION_DENIED");
+        assert_eq!(code(&issue.1), "OWNERSHIP_CONFLICT");
+        assert_eq!(e.post("assigner", REVIEW, &last), (200, stop.clone()));
+        assert_eq!(r10_decision(&e, id), decision);
+        let row = e.db().query_one(
+            "SELECT issued,
+             (SELECT count(*) FROM assignment_heads WHERE role='guardrail'),
+             (SELECT count(*) FROM review_transitions WHERE request->>'action'='replace'),
+             (SELECT count(*) FROM review_transitions WHERE request->>'action'
+                IN ('submit','replace','reassign','head_changed') AND response->>'outcome'='recorded'),
+             (SELECT count(*) FROM events WHERE report_type='decision_request')
+             FROM task_attempts WHERE role='guardrail'", &[]).unwrap();
+        assert_eq!(
+            (0..5).map(|i| row.get::<_, i64>(i)).collect::<Vec<_>>(),
+            [2, 0, 1, 2, 1]
+        );
+        println!(
+            "P07 R60-1 restart={restarted} issued=2 active=0 replace=1 reviews=2 stop=1 outbox=1"
+        );
+    }
+}

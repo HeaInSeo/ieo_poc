@@ -41,6 +41,14 @@ pub enum ReviewTimeout {
     Blocked(ReviewActivity),
 }
 
+// Invalidation moves either timeout to Blocked. Preserve the decision
+// made at expiry so replay cannot mistake a final stop for a lost head.
+#[derive(Debug, Eq, PartialEq)]
+enum Expiry {
+    Replaceable,
+    Terminal,
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct ReviewLifecycle {
     phase: ReviewPhase,
@@ -55,7 +63,7 @@ pub struct ReviewLifecycle {
     // A departure discovered before submission retires the assignee,
     // but does not count as a change during review.
     pre_submission_only: bool,
-    expired: bool,
+    expiry: Option<Expiry>,
     invalidated_for: Option<String>,
 }
 
@@ -70,7 +78,7 @@ impl Default for ReviewLifecycle {
             unauthorized_head_change: false,
             head_departed: false,
             pre_submission_only: false,
-            expired: false,
+            expiry: None,
             invalidated_for: None,
         }
     }
@@ -159,13 +167,15 @@ impl ReviewLifecycle {
     }
 
     pub(crate) fn invalidate_head(&mut self, head: &str) -> Result<(), ReviewError> {
-        if !self.expired
+        if self.expiry.is_none()
             && self.invalidated_for.is_none()
             && !matches!(self.phase, ReviewPhase::Pending | ReviewPhase::Approved)
         {
             return Err(ReviewError::WrongPhase);
         }
-        if self.invalidated_for.as_deref() == Some(head) {
+        if self.invalidated_for.as_deref() == Some(head)
+            || (self.candidate.as_deref() == Some(head) && self.expiry == Some(Expiry::Terminal))
+        {
             return Err(ReviewError::WrongCandidate);
         }
         if self.candidate.as_deref() == Some(head) && !self.head_departed {
@@ -196,7 +206,9 @@ impl ReviewLifecycle {
         if self.phase != ReviewPhase::Blocked || !self.invalidated() {
             return Err(ReviewError::WrongPhase);
         }
-        if self.candidate.as_deref() == Some(head) && !self.head_departed {
+        if self.candidate.as_deref() == Some(head)
+            && (!self.head_departed || self.expiry == Some(Expiry::Terminal))
+        {
             return Err(ReviewError::WrongCandidate);
         }
         self.start_review(head, generation)
@@ -230,7 +242,7 @@ impl ReviewLifecycle {
     }
 
     pub(crate) fn timeout_blocks_replacement(&self) -> bool {
-        self.expired && self.phase == ReviewPhase::Blocked
+        self.expiry.is_some() && self.phase == ReviewPhase::Blocked
     }
 
     pub(crate) fn expire(&mut self, head: &str, can_replace: bool) -> Result<(), ReviewError> {
@@ -240,12 +252,13 @@ impl ReviewLifecycle {
         if self.candidate.as_deref() != Some(head) {
             return Err(ReviewError::WrongCandidate);
         }
-        self.expired = true;
-        self.phase = if can_replace {
-            ReviewPhase::TimedOut
+        let (expiry, phase) = if can_replace {
+            (Expiry::Replaceable, ReviewPhase::TimedOut)
         } else {
-            ReviewPhase::Blocked
+            (Expiry::Terminal, ReviewPhase::Blocked)
         };
+        self.expiry = Some(expiry);
+        self.phase = phase;
         Ok(())
     }
 
@@ -348,7 +361,7 @@ impl ReviewLifecycle {
         self.head_departed = false;
         self.pre_submission_only = false;
         self.invalidated_for = None;
-        self.expired = false;
+        self.expiry = None;
         self.candidate = Some(head.to_owned());
         self.generation = Some(generation);
         self.phase = ReviewPhase::Pending;
