@@ -611,14 +611,12 @@ fn p07_r26_8_reassignment_is_stable_across_upgrade() {
     }
 }
 
-#[test]
-fn p07_r26_9_preserve_invalidation_and_restore_successor() {
-    let Some(mut e) = start() else { return };
-    if !old(&mut e, "INVALID") {
-        invalidate(&e);
-        omit_departure(&e);
+fn legacy_invalidation(e: &mut Env) {
+    if !old(e, "INVALID") {
+        invalidate(e);
+        omit_departure(e);
         legacy_shape(
-            &e,
+            e,
             "review_transitions",
             "UPDATE review_transitions SET history_cut=NULL,evidence_cut=NULL,response=response-'revoked_assignment' WHERE event_id='stop'",
             &[],
@@ -630,6 +628,12 @@ fn p07_r26_9_preserve_invalidation_and_restore_successor() {
             )
             .unwrap();
     }
+}
+
+#[test]
+fn p07_r26_9_preserve_invalidation_and_restore_successor() {
+    let Some(mut e) = start() else { return };
+    legacy_invalidation(&mut e);
     for pass in 1..=2 {
         restart(&mut e, None);
         let late = e.post(
@@ -669,3 +673,91 @@ pub(super) mod r27;
 
 #[path = "r28.rs"]
 mod r28;
+
+// R58-1: older coordinators recorded invalidate(B) without development_changed.
+#[test]
+fn p07_r59_1_return_after_legacy_invalidation() {
+    returned_candidate(true);
+}
+
+#[test]
+fn p07_r59_1_return_after_current_invalidation() {
+    returned_candidate(false);
+}
+
+fn returned_candidate(legacy: bool) {
+    let Some(mut e) = start() else { return };
+    if legacy {
+        legacy_invalidation(&mut e);
+    } else {
+        invalidate(&e);
+    }
+    restart(&mut e, None);
+    let owners = "SELECT count(*) FROM assignment_heads WHERE role='guardrail'";
+    assert_eq!(count(&e, owners), 0);
+    r11_develop(&e, 2, SHA1);
+    r19_branch(&e, "back-a", SHA1);
+    let successor = |e: &Env| assign(e, "guardrail", "G1", 1, "01-01", SHA1, json!(null));
+    let stop = r10_event("again-a", "invalidate", SHA1, 0);
+    let next = r10_event("new-a", "reassign", SHA1, 1);
+    let denied = successor(&e);
+    assert_eq!(denied.0, 409, "{denied:?}");
+    let blocked = e.post("assigner", REVIEW, &stop);
+    println!(
+        "P07 R59-1 legacy={legacy} before_match={} invalidate={}",
+        denied.0, blocked.0
+    );
+    assert_eq!(blocked.0, 201, "{blocked:?}");
+    assert_eq!(blocked.1["phase"], "Blocked");
+    assert_eq!(blocked.1["unauthorized_head_change"], true);
+    assert_eq!(blocked.1["approved_head"], Value::Null);
+    restart(&mut e, None);
+    assert_eq!(e.post("assigner", REVIEW, &stop), (200, blocked.1));
+    r19_branch(&e, "away-at-issue", SHA2);
+    assert_eq!(successor(&e).0, 409);
+    assert_eq!(count(&e, owners), 0);
+    r19_branch(&e, "return-at-issue", SHA1);
+    let issued = successor(&e);
+    assert_eq!(issued.0, 201, "{issued:?}");
+    r19_branch(&e, "away-at-review", SHA2);
+    assert_eq!(e.post("assigner", REVIEW, &next).0, 409);
+    r19_branch(&e, "return-at-review", SHA1);
+    let fresh = e.post("assigner", REVIEW, &next);
+    assert_eq!(fresh.0, 201, "{fresh:?}");
+    assert_eq!(fresh.1["phase"], "Pending");
+    assert_eq!(fresh.1["unauthorized_head_change"], true);
+    assert_eq!(fresh.1["approved_head"], Value::Null);
+    restart(&mut e, None);
+    assert_eq!(successor(&e).0, 200);
+    assert_eq!(e.post("assigner", REVIEW, &next), (200, fresh.1));
+    let late = r10_verdict(&e, "late-zero", SHA1, 0, false);
+    assert_eq!(late["outcome"], "preserved_late");
+    assert_eq!(late["phase"], "Pending");
+    assert_eq!(late["approved_head"], Value::Null);
+    assert_eq!(late["unauthorized_head_change"], true);
+    assert_eq!(count(&e, owners), 1);
+    assert_eq!(
+        count(
+            &e,
+            "SELECT count(*) FROM assignment_heads WHERE assignment_id='G1' AND generation=1"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &e,
+            "SELECT count(*) FROM history WHERE action='assignment.issued' AND subject->>'assignment_id'='G1' AND subject->>'generation'='1'"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &e,
+            "SELECT count(*) FROM review_transitions WHERE request->>'action'='reassign' AND response->>'outcome'='recorded'"
+        ),
+        1
+    );
+    println!(
+        "P07 R59-1 legacy={legacy} mismatch=409x2 issue=201 reassign=201 replay=200x3 successor=1 transition=1 stale=preserved_late phase=Pending violation=true approved=null"
+    );
+}

@@ -165,10 +165,17 @@ impl ReviewLifecycle {
         {
             return Err(ReviewError::WrongPhase);
         }
-        if (self.candidate.as_deref() == Some(head) && !self.head_departed)
-            || self.invalidated_for.as_deref() == Some(head)
-        {
+        if self.invalidated_for.as_deref() == Some(head) {
             return Err(ReviewError::WrongCandidate);
+        }
+        if self.candidate.as_deref() == Some(head) && !self.head_departed {
+            // Older logs can have submit(A), invalidate(B) without a
+            // development_changed event. Only an explicit return to A
+            // after a different invalidation proves that missing departure.
+            if self.invalidated_for.is_none() {
+                return Err(ReviewError::WrongCandidate);
+            }
+            self.head_departed = true;
         }
         // Further development changes can arrive before the next assignment.
         // Retain the old candidate, its expiry and the review count until a
