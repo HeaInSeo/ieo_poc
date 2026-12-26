@@ -1530,7 +1530,8 @@ CREATE OR REPLACE FUNCTION review_support_at(
                    THEN pr_no END) AS external_pr,
                coalesce((v.subject->>'pr_checks')::boolean,
                    (SELECT p.pr_checks FROM review_legacy_pr_scope p
-                    WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id)),false) AS pr_checks,
+                    WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id))) AS pr_checks,
+               NOT (v.subject ? 'approval_seq') AS legacy,
                (v.subject->>'review_cut')::bigint AS review_cut
         FROM judgments j JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=task
@@ -1562,8 +1563,14 @@ CREATE OR REPLACE FUNCTION review_support_at(
         -- Older judgments may list a returning guard's approval as well
         -- as the external vote. It cannot replace a withdrawn renewal.
         CROSS JOIN LATERAL (
+            -- With no internal binding to restore, G1 recovered the
+            -- legacy external PR only because this repo requires PR checks.
+            -- Compare earlier inputs at that same scope. A recorded policy
+            -- (including false) takes precedence. A bare internal PR or a
+            -- modern SHA-only receipt cannot establish this fallback.
             SELECT review_renewal_floor(repo,sprint,task,v.head_sha,
-                        coalesce(v.external_pr,pr_no),v.seq,v.pr_checks) AS floor_seq
+                        coalesce(v.external_pr,pr_no),v.seq,
+                        coalesce(v.pr_checks,v.legacy AND v.external_pr IS NOT NULL)) AS floor_seq
         ) renewal
         WHERE NOT g.blocked AND NOT EXISTS (SELECT FROM reviews WHERE state='changes_requested' AND later)
           AND NOT EXISTS (SELECT FROM active WHERE state='changes_requested')

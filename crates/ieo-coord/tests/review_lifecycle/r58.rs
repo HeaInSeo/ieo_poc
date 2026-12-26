@@ -354,3 +354,150 @@ fn p07_r61_1_first_pr_after_migration_keeps_external_verdicts_resolved() {
         }
     }
 }
+
+// Single-checkout CI recreates the two old receipts. Upgrade runs instead
+// import the original HTTP judgments, including their exact evidence lists.
+fn external_pair(e: &mut Env, tag: &str, pr: u64) -> Value {
+    if !old(e, tag) {
+        external_start(e, false, None);
+        assert_eq!(transfer(e).0, 201);
+        if pr == 8 {
+            let merged = evidence(
+                e,
+                "eight",
+                "merge",
+                json!({"head_sha":SHA1,"merged_sha":MERGE,"pull_request":8,"source_ref":"pull/8"}),
+            );
+            assert_eq!(merged.0, 201);
+            for id in ["build", "check"] {
+                let ci = evidence(
+                    e,
+                    &format!("{id}8"),
+                    "ci_run",
+                    json!({"sha":SHA1,"pull_request":8,"source_ref":format!("fixture/{id}"),"conclusion":"success"}),
+                );
+                assert_eq!(ci.0, 201);
+            }
+        }
+        review(e, pr, "x", "peer", "approved");
+        if tag != "CLEAR" {
+            review(e, pr, "no", "q", "changes_requested");
+            review(e, pr, "clear", "q", "dismissed");
+        }
+        // As in R57, emulate the pre-renewal judge only while building J2.
+        legacy_shape(
+            e,
+            "history",
+            "UPDATE history SET action='fixture.first' WHERE action='verdict.recorded'",
+            &[],
+        );
+        let accepted = judge(e, "J2", "01-01");
+        assert_eq!(accepted.1["outcome"], "accepted", "{accepted:?}");
+        legacy_shape(e,"history",
+            "UPDATE history SET action='verdict.recorded',
+              subject=subject-'pr_checks'-'external_pr'-'approval_seq'-'repo_id'-'sprint_id'-'review_cut'
+             WHERE action IN ('fixture.first','verdict.recorded')",&[]);
+        legacy_shape(
+            e,
+            "history",
+            "UPDATE history SET subject=subject-'departing_branch'-'review_cut'-'evidence_cut'
+             WHERE action='assignment.issued'",
+            &[],
+        );
+    }
+    let original = external_receipts(e);
+    assert_eq!(original.as_array().unwrap().len(), 2);
+    for (i, vote) in ["evidence:yes", "evidence:x"].into_iter().enumerate() {
+        let inputs = original[i][0]["facts"]["inputs"].as_array().unwrap();
+        assert!(inputs.contains(&json!(vote)));
+        assert!(original[i][1]["subject"].get("pr_checks").is_none());
+    }
+    assert_eq!(count(e, "SELECT count(*) FROM review_transitions"), 0);
+    original
+}
+
+#[test]
+fn p07_r62_1_legacy_external_pr_scope_survives_handoff_and_restart() {
+    let (cfg, _dir, _api) = checks();
+    let mut unexpected = Vec::new();
+    for standalone in [false, true] {
+        for (tag, configured, withdraw) in [
+            ("CLEAR", true, false),
+            ("CLEAR", false, false),
+            ("SAME", true, false),
+            ("SAME", false, false),
+            ("DIFF", false, false),
+            ("DIFF", true, true),
+            ("DIFF", true, false),
+        ] {
+            let Some(mut e) = start() else { return };
+            let pr = if tag == "SAME" { 7 } else { 8 };
+            let original = external_pair(&mut e, tag, pr);
+            drop(e.http_server.take());
+            if standalone {
+                ieo_coord::api::migrate(&mut e.db()).unwrap();
+            }
+            let github = configured.then_some(&cfg);
+            restart(&mut e, github);
+            let inputs: Value = e
+                .db()
+                .query_one(
+                    "SELECT jsonb_agg(review_input_pr(j) ORDER BY j.event_seq) FROM judgments j",
+                    &[],
+                )
+                .unwrap()
+                .get(0);
+            assert_eq!(inputs, json!([7, pr]));
+            if withdraw {
+                review(&e, pr, "withdraw", "peer", "dismissed");
+            }
+            let renew = tag != "CLEAR" && (pr == 7 || !configured);
+            let case = format!(
+                "tag={tag} configured={configured} withdraw={withdraw} standalone={standalone}"
+            );
+            for boot in 0..2 {
+                if boot > 0 {
+                    restart(&mut e, github);
+                }
+                let got = r13_next(&e, false);
+                let allow = !withdraw && !renew;
+                println!(
+                    "P07 R62-1 {case} inputs={inputs} boot={boot} next={}",
+                    got.0
+                );
+                assert_eq!(external_receipts(&e), original);
+                assert_eq!(count(&e, "SELECT count(*) FROM review_transitions"), 0);
+                if got.0 != expected(boot, allow) {
+                    unexpected.push((case.clone(), boot, got));
+                    continue;
+                }
+                if !allow {
+                    r17_prerequisite_denied(got);
+                }
+                issued_once(&e, allow);
+            }
+            if renew {
+                review(&e, pr, "fresh", "z", "approved");
+                r17_prerequisite_denied(r13_next(&e, false));
+                issued_once(&e, false);
+                let j = judge(&e, "J3", "01-01");
+                assert_eq!(j.1["outcome"], "accepted", "{j:?}");
+                assert!(
+                    j.1["facts"]["inputs"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("evidence:fresh"))
+                );
+                assert_eq!(r13_next(&e, false).0, 201);
+                restart(&mut e, github);
+                assert_eq!(r13_next(&e, false).0, 200);
+                issued_once(&e, true);
+                assert_eq!(external_receipts(&e), original);
+                println!(
+                    "P07 R62-1 {case} approval_only=409 renewed=201 replay=200 issued=1 attempts=1"
+                );
+            }
+        }
+    }
+    assert!(unexpected.is_empty(), "{unexpected:?}");
+}
