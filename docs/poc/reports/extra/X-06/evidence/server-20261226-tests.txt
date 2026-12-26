@@ -1,0 +1,16 @@
+test_driver_mutations (test_check_evidence.EvidenceTest.test_driver_mutations) ... ok
+test_previous_failures (test_check_evidence.EvidenceTest.test_previous_failures) ... ok
+test_previous_pass (test_check_evidence.EvidenceTest.test_previous_pass) ... ok
+test_wrong_endpoint (test_check_evidence.EvidenceTest.test_wrong_endpoint) ... ok
+test_cleanup_error (test_server_trial.TrialTest.test_cleanup_error) ... ok
+test_create_error (test_server_trial.TrialTest.test_create_error) ... ok
+test_load_error (test_server_trial.TrialTest.test_load_error) ... ok
+test_missing_cpu (test_server_trial.TrialTest.test_missing_cpu) ... ok
+test_occupied (test_server_trial.TrialTest.test_occupied) ... ok
+test_pass (test_server_trial.TrialTest.test_pass) ... ok
+test_product_error (test_server_trial.TrialTest.test_product_error) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.488s
+
+OK
