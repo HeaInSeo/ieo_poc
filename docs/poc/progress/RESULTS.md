@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review61-correction-20261226` · 원장 SHA-256 `88315e065cf2741b0ea112742caa76365eb9dffb0ef9dcf14764ba75143a3da4`
+계획 v1.3.3 · snapshot `p07-review62-correction-20261226` · 원장 SHA-256 `26559b98d51411aeba51a5c8410be2a2a2bdfc5061b57b8b81dbfabaf0fcf4af`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW61.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW62.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1584,6 +1584,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW61.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW61.md","reports/tasks/04-07/p07/evidence/review61-after.txt","reports/tasks/04-07/p07/evidence/review61-regression.json"] |
+
+#### 회차 P07-REVIEW62-REPRO-20262226 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW62-REPRO-20262226 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | fec13db 교정 전. 구버전 인계 후 외부 PR 8 최초 수용이 PR 7의 재승인으로 처리돼 서비스 직접 이관과 단독 이관 뒤 기동 모두 정상 배정이 재기동 전후 409로 거절됐다. |
+| candidate_sha | fec13db673a3d52f51bfed6d07e04911318f9e42 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW62.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW62.md","reports/tasks/04-07/p07/evidence/review62-before.txt"] |
+
+#### 회차 P07-REVIEW62-FIX-20262226 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW62-FIX-20262226 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 제61차 반려 뒤 추가 교정. fec13db에서 내부 전이 없이 인계 전 PR 7과 인계 뒤 PR 8을 외부 수용한 구버전 DB 이관 시 정상 종속 배정 409를 재현했다. 47e0760에서 두 기동 순서 모두 최초 201·재기동 뒤 200·배정과 시도 각 1건이다. 같은 PR과 필수 검사 미설정에서는 새 승인과 판정까지 409를 유지했다. 통합 398건·단위 14건 통과. 다른 SHA로 수행한 X-06 두 건 제외. 이전 DB 165개, 새 관측 34개와 과거 1,099개 대조. P07 결과 색인 111건. |
+| candidate_sha | 47e0760d82012ce4daf1acaed19ef0119a6db4e2 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW62.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW62.md","reports/tasks/04-07/p07/evidence/review62-after.txt","reports/tasks/04-07/p07/evidence/review62-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
