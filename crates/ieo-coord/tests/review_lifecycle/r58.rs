@@ -67,6 +67,18 @@ fn verify(e: &Env, id: &str, aid: &str, sha: &str, status: &str) {
     assert_eq!(read, post);
 }
 
+fn track_starts(e: &Env) {
+    e.db()
+        .batch_execute(
+            "CREATE TABLE repro_starts(id text, key text);
+      CREATE FUNCTION track_start() RETURNS trigger LANGUAGE plpgsql AS
+      $$ BEGIN INSERT INTO repro_starts VALUES (NEW.request_id,NEW.run_key); RETURN NEW; END; $$;
+      CREATE TRIGGER track_start AFTER UPDATE ON repro_requests FOR EACH ROW
+      WHEN(OLD.state='queued' AND NEW.state='running') EXECUTE FUNCTION track_start()",
+        )
+        .unwrap();
+}
+
 fn queue_case(case: &str) {
     let (cfg, _dir, _api) = checks();
     let mut bad = Vec::new();
@@ -108,11 +120,7 @@ fn queue_case(case: &str) {
             image,
         )
         .unwrap();
-        e.db().batch_execute("CREATE TABLE repro_starts(id text, key text);
-          CREATE FUNCTION track_start() RETURNS trigger LANGUAGE plpgsql AS
-          $$ BEGIN INSERT INTO repro_starts VALUES (NEW.request_id,NEW.run_key); RETURN NEW; END; $$;
-          CREATE TRIGGER track_start AFTER UPDATE ON repro_requests FOR EACH ROW
-          WHEN(OLD.state='queued' AND NEW.state='running') EXECUTE FUNCTION track_start()").unwrap();
+        track_starts(&e);
         let keys = || count(&e, "SELECT count(*) FROM repro_starts");
         if first == "worker" {
             worker(&e, &runner);
@@ -227,4 +235,122 @@ fn p07_r58_1_valid_request_waits_for_service() {
 #[test]
 fn p07_r58_1_same_repo_other_task_can_progress() {
     queue_case("QUEUEOTHER");
+}
+
+// Two external acceptances of PR 7 were already on disk when the service
+// migrated. A first internal submit must not turn either into pending work.
+fn external_receipts(e: &Env) -> Value {
+    e.db()
+        .query_one(
+            "SELECT jsonb_agg(jsonb_build_array(to_jsonb(j),to_jsonb(v)) ORDER BY j.event_seq)
+         FROM judgments j JOIN history v ON v.action='verdict.recorded'
+           AND v.subject->>'judgment_id'=j.judgment_id
+         WHERE j.outcome='accepted' AND NOT (v.subject ? 'approval_seq')",
+            &[],
+        )
+        .unwrap()
+        .get(0)
+}
+
+#[test]
+fn p07_r61_1_first_pr_after_migration_keeps_external_verdicts_resolved() {
+    let (cfg, _dir, _api) = checks();
+    let ids = ["before-submit", "after-submit"];
+    for pr in [7, 8] {
+        let Some(mut e) = start_with_github(Some(cfg.clone())) else {
+            return;
+        };
+        if !old(&mut e, "EXTERNALDOUBLE") {
+            external_start(&mut e, false, Some(&cfg));
+            assert_eq!(judge(&e, "J2", "01-01").1["outcome"], "accepted");
+            legacy_shape(&e, "history",
+                "UPDATE history SET subject=subject-'pr_checks'-'external_pr'-'approval_seq'-'repo_id'-'sprint_id'-'review_cut'
+                 WHERE action='verdict.recorded'", &[]);
+        }
+        let original = external_receipts(&e);
+        assert_eq!(original.as_array().unwrap().len(), 2);
+        assert_eq!(count(&e, "SELECT count(*) FROM review_transitions"), 0);
+        restart(&mut e, Some(&cfg));
+        let pending = |e: &Env| count(e, "SELECT count(*) FROM review_pending_pr_scope");
+        assert_eq!(pending(&e), 0);
+        assert_eq!(
+            count(
+                &e,
+                "SELECT count(*) FROM judgments j WHERE review_input_pr(j)=7"
+            ),
+            2
+        );
+        let post = |e: &Env, id: &str| e.post("gr-a", REPRO, &request(id, "G1", SHA1));
+        assert_eq!(post(&e, ids[0]).0, 202);
+        let mut event = r10_event("first-submit", "submit", SHA1, 0);
+        event["pull_request"] = json!(pr);
+        assert_eq!(e.post("assigner", REVIEW, &event).0, 201);
+        let after = pending(&e);
+        let digest: String = e
+            .db()
+            .query_one(
+                "SELECT digest FROM sprint_revisions WHERE sprint_id='POC-01' AND revision=5",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+        let take = r13_takeover(&e, &digest, 1, "G1", SHA1, "takeover");
+        let late = post(&e, ids[1]);
+        let dir = tempfile::tempdir().unwrap();
+        let runner = Runner::new(
+            dir.path(),
+            dir.path(),
+            dir.path(),
+            format!("sha256:{}", "1".repeat(64)),
+        )
+        .unwrap();
+        track_starts(&e);
+        for _ in ids {
+            worker(&e, &runner);
+        }
+        let keys = count(&e, "SELECT count(*) FROM repro_starts");
+        println!(
+            "P07 R61-1 pr={pr} accepted=2 before=0 submit=201 after={after} takeover={} new={} keys={keys}",
+            take.0, late.0
+        );
+        assert_eq!(
+            (after, take.0, late.0, keys),
+            (0, 201, 202, 2),
+            "{take:?} {late:?}"
+        );
+        let jobs = |e: &Env| ids.map(|id| row(e, id));
+        let initial = jobs(&e);
+        assert_ne!(initial[0]["run_key"], initial[1]["run_key"]);
+        for boot in 0..2 {
+            if boot > 0 {
+                restart(&mut e, Some(&cfg));
+            }
+            for id in ids {
+                verify(&e, id, "G1", SHA1, "runner_failed");
+            }
+            worker(&e, &runner);
+            assert_eq!(jobs(&e), initial);
+            assert_eq!(count(&e, "SELECT count(*) FROM repro_starts"), 2);
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(DISTINCT q.request_id) FROM repro_requests q
+                JOIN repro_starts s ON (s.id,s.key)=(q.request_id,q.run_key)"
+                ),
+                2
+            );
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(*) FROM role_takeovers WHERE assignment_id='G1' AND generation=0"
+                ),
+                1
+            );
+            assert_eq!(pending(&e), 0);
+            assert_eq!(external_receipts(&e), original);
+            println!(
+                "P07 R61-1 pr={pr} boot={boot} pending=0 takeovers=1 replay=200x2 keys=2 immutable=true"
+            );
+        }
+    }
 }

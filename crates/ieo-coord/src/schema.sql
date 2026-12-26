@@ -1440,20 +1440,28 @@ CREATE OR REPLACE VIEW review_pending_pr_scope AS
         SELECT FROM review_legacy_pr_scope p
         WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id))
       AND EXISTS (
-        SELECT FROM history v WHERE v.action='verdict.recorded' AND v.at=j.judged_at
+        SELECT FROM history v
+        CROSS JOIN LATERAL (
+            SELECT t.history_cut,(t.request->>'pull_request')::bigint AS pr
+            FROM review_transitions t
+            WHERE (t.repo_id,t.sprint_id,t.task_id)=(j.repo_id,j.sprint_id,j.task_id)
+            ORDER BY t.seq LIMIT 1
+        ) first_pr
+        WHERE v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=j.task_id
           AND coalesce(v.subject->>'repo_id',j.repo_id)=j.repo_id
           AND coalesce(v.subject->>'sprint_id',j.sprint_id)=j.sprint_id
-          AND NOT (v.subject ? 'approval_seq'))
-      AND EXISTS (
-        SELECT FROM judgments earlier
-        WHERE (earlier.repo_id,earlier.sprint_id,earlier.task_id,earlier.head_sha)
-             =(j.repo_id,j.sprint_id,j.task_id,j.head_sha)
-          AND earlier.event_seq<j.event_seq AND earlier.outcome='accepted'
-          AND review_input_pr(earlier)<>(
-              SELECT (t.request->>'pull_request')::bigint FROM review_transitions t
-              WHERE (t.repo_id,t.sprint_id,t.task_id)=(j.repo_id,j.sprint_id,j.task_id)
-              ORDER BY t.seq LIMIT 1));
+          AND NOT (v.subject ? 'approval_seq')
+          -- A first binding that already saw this verdict cannot change
+          -- its restoration scope. Keep the conservative service hold
+          -- for legacy bindings without a serialized journal position.
+          AND (first_pr.history_cut IS NULL OR first_pr.history_cut<v.seq)
+          AND EXISTS (
+              SELECT FROM judgments earlier
+              WHERE (earlier.repo_id,earlier.sprint_id,earlier.task_id,earlier.head_sha)
+                   =(j.repo_id,j.sprint_id,j.task_id,j.head_sha)
+                AND earlier.event_seq<j.event_seq AND earlier.outcome='accepted'
+                AND review_input_pr(earlier)<>first_pr.pr));
 
 -- G3 and the later G1 replay use the same approval floor. Keep each
 -- actual move away. Returning to the task cannot erase an objection
