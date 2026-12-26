@@ -15,3 +15,13 @@
 5. `kind delete cluster --name ieo-x06 --kubeconfig 전용-kubeconfig`로 시험 클러스터와 임시 DB를 정리한다.
 
 전송 손실은 시험 드라이버의 TCP 릴레이가 한 연결의 응답을 차단해 만들고, 독립 DB 관측과 정상 제품 채널의 조회를 거쳐 같은 키를 명시적으로 한 번 재요청한다. 롤백 시험은 전용 PostgreSQL의 자문 잠금을 사용한다.
+
+## 테스트 서버 추가 실행
+
+[2026-12-26 실측과 전달본 구성](../../docs/poc/reports/extra/X-06/server-20261226.md)에서 기존 클러스터를 건드리지 않고 별도 KVM 게스트에 cgroup v2를 적용한 결과를 확인할 수 있다. [실행 스크립트](server-trial.sh)는 검증된 전달본 안에서 실행한다. 루트리스 실행의 [사전 조건](https://kind.sigs.k8s.io/docs/user/rootless/)과 이름 충돌을 먼저 검사한다.
+
+저장소 루트에서 아래 명령으로 기존 성공·실패 자료, 변형한 관측과 정리 절차를 클러스터 없이 대조할 수 있다.
+
+```bash
+python3.11 -B -m unittest discover -v -s probes/x06-kind-coord -p 'test_*.py'
+```

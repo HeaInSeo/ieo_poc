@@ -9,7 +9,12 @@
     "created_clusters": 0,
     "verdict": "INCONCLUSIVE",
     "original_running_vms_before": 3,
-    "original_running_vms_after": 3
+    "original_running_vms_after": 3,
+    "kind_user_install": "0.31.0",
+    "kind_binary_sha256": "eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa",
+    "existing_nodes_after": 3,
+    "existing_nodes_ready_after": 3,
+    "running_vms_autostart_enabled_after": 3
   },
   "trial": {
     "date_kst": "2026-12-26",
