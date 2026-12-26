@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review57-correction-20261225` · 원장 SHA-256 `092a8b63d17c102c04a7cc5bbc870a6094f932bfba5e734721383d20eaf7bbb0`
+계획 v1.3.3 · snapshot `p07-review58-correction-20261226` · 원장 SHA-256 `c5fd02845d8706a7dc2189098e964df8e79f87fe619c157ef771ad2f3532e9ca`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW57.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW58.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1472,6 +1472,34 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW57.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW57.md","reports/tasks/04-07/p07/evidence/review57-after.txt","reports/tasks/04-07/p07/evidence/review57-regression.json"] |
+
+#### 회차 P07-REVIEW58-REPRO-20261226 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW58-REPRO-20261226 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | FAIL |
+| checks | d8855bd 교정 전. 구버전 두 판정의 이관과 서비스 기동 사이 이탈 건을 예약·실행했고 정상 요청을 조기 처리했다. 같은 저장소의 다른 작업은 뒤로 밀렸다. 세 시험 모두 실패. |
+| candidate_sha | d8855bdfcd3cf2d70cbbc849844ed1a8dc0e859e |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW58.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW58.md","reports/tasks/04-07/p07/evidence/review58-before.txt"] |
+
+#### 회차 P07-REVIEW58-FIX-20261226 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW58-FIX-20261226 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | PASS |
+| checks | 04-07 PR #140 제57차 반려 후 추가 교정. d8855bd에서 이탈 복원 전 재현 작업자를 기동하면 옛 요청이 실행됨을 확인. 4258f5c에서 해당 작업의 예약·시작을 보류해 이탈 건은 실행 0회, 정상 건은 복원 뒤 1회, 무관 작업은 대기 중에도 진행. 통합 393건·단위 14건 통과, 별도 환경 X-06 두 건 제외. 이전 DB 161개. 새 관측 15개와 이전 1,070개 대조. P07 결과 색인 103건. |
+| candidate_sha | 4258f5c7f5a7eff482f5591e6a25f9ec5f8dacc4 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW58.md) |
+| verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW58.md","reports/tasks/04-07/p07/evidence/review58-after.txt","reports/tasks/04-07/p07/evidence/review58-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
