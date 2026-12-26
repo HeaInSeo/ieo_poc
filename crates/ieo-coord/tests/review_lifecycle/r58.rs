@@ -1,0 +1,230 @@
+//! Standalone repro workers can start before the service knows a legacy PR's scope.
+use super::*;
+use ieo_supervisor::repro::Runner;
+
+const REPRO: &str = "/v0/agent/repro-requests";
+const G4: &str = "request-g4";
+const G6: &str = "request-g6";
+
+fn request(id: &str, assignment: &str, sha: &str) -> serde_json::Value {
+    json!({"request_id":id,"repo_id":"repo-a","assignment_id":assignment,"generation":0,
+           "target_sha":sha,"bundle_digest":"c2cbacb579cac11f3ede30cd31db1e5cf2de144705444f7c63f6a21a8dcf2be8",
+           "command":["/bin/echo",id],"expected":"fixture","timeout_seconds":15})
+}
+
+fn fixture(e: &mut Env, cfg: &ieo_coord::github_write::Config, case: &str) -> &'static str {
+    if old(e, case) {
+        // Fixed empty Git commit used by the isolated rootless runner as well.
+        return "0229478dc883352745b6631faff3b7da5a26c860";
+    }
+    prepare(e, cfg, "NEW");
+    assert_eq!(e.post("gr-a", REPRO, &request(G4, "G4", SHA1)).0, 202);
+    match case {
+        "QUEUEAWAY" => {
+            r19_branch(e, "queue-away", SHA2);
+            // Main collected the branch evidence without retiring the review.
+            legacy_shape(
+                e,
+                "review_transitions",
+                "DELETE FROM review_transitions WHERE request->>'action' IN ('development_changed','prior_violation')",
+                &[],
+            );
+        }
+        "QUEUEOTHER" => {
+            assert_eq!(
+                assign(e, "guardrail", "G6", 0, "01-03", SHA1, previous("G4")).0,
+                201
+            );
+            assert_eq!(e.post("gr-a", REPRO, &request(G6, "G6", SHA1)).0, 202);
+        }
+        _ => assert_eq!(case, "QUEUEOK"),
+    }
+    pre_policy(e);
+    SHA1
+}
+
+fn row(e: &Env, id: &str) -> Value {
+    e.db()
+        .query_one(
+            "SELECT to_jsonb(q) FROM repro_requests q WHERE repo_id='repo-a' AND request_id=$1",
+            &[&id],
+        )
+        .unwrap()
+        .get(0)
+}
+
+fn worker(e: &Env, runner: &Runner) {
+    let mut db = e.db();
+    ieo_coord::api::migrate(&mut db).unwrap();
+    ieo_coord::repro::tick(&mut db, "repo-a", runner).unwrap();
+}
+
+fn verify(e: &Env, id: &str, aid: &str, sha: &str, status: &str) {
+    let post = e.post("gr-a", REPRO, &request(id, aid, sha));
+    assert_eq!(post.0, 200, "{post:?}");
+    assert_eq!(post.1["state"], status);
+    let read = e.get("gr-a", &format!("{REPRO}/{id}"));
+    assert_eq!(read, post);
+}
+
+fn queue_case(case: &str) {
+    let (cfg, _dir, _api) = checks();
+    let mut bad = Vec::new();
+    for first in ["service", "worker"] {
+        let Some(mut e) = start_with_github(Some(cfg.clone())) else {
+            return;
+        };
+        let sha = fixture(&mut e, &cfg, case);
+        drop(e.http_server.take());
+        let original = receipts(&e);
+        let q = row(&e, G4);
+        assert_eq!(q["state"], "queued");
+        assert_eq!(q["body"], request(G4, "G4", sha));
+        let other = case == "QUEUEOTHER";
+        let away = case == "QUEUEAWAY";
+        let active = if other { G6 } else { G4 };
+        let dir = tempfile::tempdir().unwrap();
+        // Without a pinned image, an attempted prepare hits an intentionally
+        // missing bundle. In the isolated container test use the same requests
+        // with the actual Git object and bundle, and reconcile the echo output.
+        let repo = std::env::var_os("IEO_TEST_P07_REPRO_REPO").map(std::path::PathBuf::from);
+        let live = repo.is_some();
+        let image = if live {
+            assert_ne!(sha, SHA1);
+            std::fs::write(
+                dir.path()
+                    .join(q["body"]["bundle_digest"].as_str().unwrap()),
+                b"r58",
+            )
+            .unwrap();
+            std::env::var("IEO_TEST_REPRO_IMAGE").unwrap()
+        } else {
+            format!("sha256:{}", "1".repeat(64))
+        };
+        let runner = Runner::new(
+            repo.as_deref().unwrap_or(dir.path()),
+            dir.path(),
+            dir.path(),
+            image,
+        )
+        .unwrap();
+        e.db().batch_execute("CREATE TABLE repro_starts(id text, key text);
+          CREATE FUNCTION track_start() RETURNS trigger LANGUAGE plpgsql AS
+          $$ BEGIN INSERT INTO repro_starts VALUES (NEW.request_id,NEW.run_key); RETURN NEW; END; $$;
+          CREATE TRIGGER track_start AFTER UPDATE ON repro_requests FOR EACH ROW
+          WHEN(OLD.state='queued' AND NEW.state='running') EXECUTE FUNCTION track_start()").unwrap();
+        let keys = || count(&e, "SELECT count(*) FROM repro_starts");
+        if first == "worker" {
+            worker(&e, &runner);
+            assert_eq!(count(&e, "SELECT count(*) FROM review_pending_pr_scope"), 1);
+            assert_eq!(changes(&e), (0, 0));
+            let held = row(&e, G4) == q;
+            let progressed = other && !row(&e, G6)["run_key"].is_null();
+            println!(
+                "P07 R58-1 case={case} pre held={held} other_reserved={progressed} keys={}",
+                keys()
+            );
+            if !held || progressed != other || keys() != i64::from(other) {
+                bad.push((first, "before service"));
+            }
+            // Relaunch while still unresolved. A running job is only observed.
+            worker(&e, &runner);
+            if row(&e, G4) != q || keys() != i64::from(other) {
+                bad.push((first, "second worker"));
+            }
+        }
+        restart(&mut e, Some(&cfg));
+        assert_eq!(count(&e, "SELECT count(*) FROM review_pending_pr_scope"), 0);
+        assert_eq!(changes(&e).0, i64::from(away));
+        worker(&e, &runner);
+        if other {
+            worker(&e, &runner);
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while count(
+            &e,
+            "SELECT count(*) FROM repro_requests WHERE state='running'",
+        ) > 0
+        {
+            assert!(std::time::Instant::now() < until);
+            std::thread::sleep(std::time::Duration::from_millis(130));
+            ieo_coord::repro::tick(&mut e.db(), "repo-a", &runner).unwrap();
+        }
+        let state = if live { "finished" } else { "runner_failed" };
+        let expected = if away || other {
+            "rejected_stale_generation"
+        } else {
+            state
+        };
+        let after = row(&e, G4);
+        let job = row(&e, active);
+        let n = count(&e, "SELECT count(*) FROM repro_starts");
+        println!(
+            "P07 R58-1 case={case} first={first} restored={} q4={} active={} keys={n}",
+            changes(&e).0,
+            after["state"],
+            job["state"]
+        );
+        if after["state"] != expected || n != i64::from(!away) {
+            bad.push((first, "restored"));
+            continue;
+        }
+        if away || other {
+            assert!(after["run_key"].is_null() && after["runner_image"].is_null());
+        }
+        if !away {
+            let key = job["run_key"].as_str().unwrap();
+            assert_eq!(
+                e.db()
+                    .query_one("SELECT key FROM repro_starts WHERE id=$1", &[&active])
+                    .unwrap()
+                    .get::<_, String>(0),
+                key
+            );
+            if live {
+                assert_eq!(job["result"]["exit_code"], 0);
+                assert_eq!(job["result"]["stdout"], hex::encode(format!("{active}\n")));
+            } else {
+                assert!(
+                    job["result"]["reason"]
+                        .as_str()
+                        .unwrap()
+                        .contains("os error 2")
+                );
+            }
+        }
+        for boot in 0..2 {
+            if boot == 1 {
+                restart(&mut e, Some(&cfg));
+            }
+            verify(&e, G4, "G4", sha, expected);
+            if other {
+                verify(&e, G6, "G6", sha, state);
+            }
+            worker(&e, &runner);
+            assert_eq!(row(&e, G4), after);
+            assert_eq!(row(&e, active), job);
+            assert_eq!(receipts(&e), original);
+            assert_eq!(count(&e, "SELECT count(*) FROM repro_starts"), n);
+        }
+        println!(
+            "P07 R58-1 case={case} first={first} replay=200 restart=200 unchanged=true rootless={live}"
+        );
+    }
+    assert!(bad.is_empty(), "{case} {bad:?}");
+}
+
+#[test]
+fn p07_r58_1_old_departure_never_reserves() {
+    queue_case("QUEUEAWAY");
+}
+
+#[test]
+fn p07_r58_1_valid_request_waits_for_service() {
+    queue_case("QUEUEOK");
+}
+
+#[test]
+fn p07_r58_1_same_repo_other_task_can_progress() {
+    queue_case("QUEUEOTHER");
+}

@@ -82,16 +82,7 @@ fn prepare(e: &mut Env, cfg: &ieo_coord::github_write::Config, tag: &str) -> Val
             r19_branch(e, "later-ref", SHA2);
         }
         if imported {
-            no_old_cursors(e);
-            legacy_shape(e,"history",
-                "UPDATE history SET subject=subject-'pr_checks'-'external_pr'-'approval_seq'-'repo_id'-'sprint_id'-'review_cut'
-                 WHERE action='verdict.recorded'",&[]);
-            legacy_shape(
-                e,
-                "history",
-                "UPDATE history SET subject=subject-'departing_branch'-'review_cut' WHERE action='assignment.issued'",
-                &[],
-            );
+            pre_policy(e);
         }
     }
     let before = receipts(e);
@@ -259,3 +250,19 @@ fn p07_r57_1_legacy_same_pr_or_sha_requires_new_vote_and_verdict() {
         }
     }
 }
+
+fn pre_policy(e: &Env) {
+    no_old_cursors(e);
+    legacy_shape(e,"history",
+    "UPDATE history SET subject=subject-'pr_checks'-'external_pr'-'approval_seq'-'repo_id'-'sprint_id'-'review_cut'
+     WHERE action='verdict.recorded'",&[]);
+    legacy_shape(
+        e,
+        "history",
+        "UPDATE history SET subject=subject-'departing_branch'-'review_cut' WHERE action='assignment.issued'",
+        &[],
+    );
+}
+
+#[path = "r58.rs"]
+mod r58;

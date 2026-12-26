@@ -561,7 +561,10 @@ paths:
         (from the coordinator DB), else 409 `STALE_ASSIGNMENT`: a new stale request would start new work.
         A stopped review or an observed departure from the review candidate blocks
         new takeovers and reproductions even before formal invalidation. The queue checks eligibility at reservation and
-        again at start. A stale queued request becomes `rejected_stale_generation`. An admitted
+        again at start. While a legacy task awaits service restoration of its PR scope and branch
+        observations, keep its requests queued with no run key, preparation or start. Other tasks
+        remain eligible, and already running jobs are reconciled using their original keys.
+        A stale queued request becomes `rejected_stale_generation`. An admitted
         attempt can still report its terminal checkpoint, and the prior receipt remains readable.
         The coordinator runs the bundle on a coordinator-owned, credential-less, single-use runner at
         `target_sha` (network blocked by default, time/resource caps) and returns raw logs to the
