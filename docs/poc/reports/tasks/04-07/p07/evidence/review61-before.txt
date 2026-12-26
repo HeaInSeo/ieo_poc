@@ -1,0 +1,21 @@
+running 1 test
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r61_1_first_pr_after_migration_keeps_external_verdicts_resolved ... P07 prior DB EXTERNALDOUBLE
+P07 R61-1 pr=7 accepted=2 before=0 submit=201 after=0 takeover=201 new=202 keys=2
+P07 R61-1 pr=7 boot=0 pending=0 takeovers=1 replay=200x2 keys=2 immutable=true
+P07 R61-1 pr=7 boot=1 pending=0 takeovers=1 replay=200x2 keys=2 immutable=true
+P07 prior DB EXTERNALDOUBLE
+P07 R61-1 pr=8 accepted=2 before=0 submit=201 after=1 takeover=409 new=409 keys=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r61_1_first_pr_after_migration_keeps_external_verdicts_resolved' (58) panicked at crates/ieo-coord/tests/review_lifecycle/r58.rs:316:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("STALE_ASSIGNMENT"), "correction": String("use the current review assignment and candidate"), "field": String("checkpoint_json.target_sha"), "message": String("the review candidate has changed"), "retryable_after_edit": Bool(true)}]}) (409, Object {"rejections": Array [Object {"code": String("STALE_ASSIGNMENT"), "correction": String("use the current review assignment and candidate"), "field": String("target_sha"), "message": String("the review candidate has changed"), "retryable_after_edit": Bool(true)}]})
+  left: (1, 409, 409, 0)
+ right: (0, 201, 202, 2)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r61_1_first_pr_after_migration_keeps_external_verdicts_resolved
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 234 filtered out; finished in 1.90s
