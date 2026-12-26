@@ -1,0 +1,16 @@
+running 1 test
+test p07_r60_1_terminal_timeout_fences_the_same_head_after_invalidation ... P07 R60-1 restart=false invalidate=201 issue=201
+
+thread 'p07_r60_1_terminal_timeout_fences_the_same_head_after_invalidation' (204) panicked at crates/ieo-coord/tests/review_lifecycle.rs:9043:9:
+assertion `left == right` failed: (201, Object {"approved_head": Null, "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Blocked"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(true)}) (201, Object {"assignment_id": String("G3"), "attempts_issued": Number(3), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("1111111111111111111111111111111111111111"), "task_id": String("01-01")})
+  left: (201, 201)
+ right: (409, 409)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    p07_r60_1_terminal_timeout_fences_the_same_head_after_invalidation
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 233 filtered out; finished in 0.63s
