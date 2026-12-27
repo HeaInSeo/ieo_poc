@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review63-times-20261227` · 원장 SHA-256 `c87f5081660c6ecf68fa803cd33873547bbfb0d84b9ef0fc0bc42fc1f09d728a`
+계획 v1.3.3 · snapshot `p07-review63-correction-20261227` · 원장 SHA-256 `428787463292fb829bf2caadb69740f48f0c8ff3198d022f9f7c8cc33085de27`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW62.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW63.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1836,6 +1836,38 @@
 | observed_at | 미확인 |
 | observed_at_reason | 04-07-P07-REVIEW62-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 | run_id_note | 회차 번호 치환으로 날짜 부분도 변경됨. 원 ID를 유지한다. 연결 사건 날짜는 2026-12-26이며 관측 시각은 미확인. |
+
+#### 회차 P07-REVIEW63-REPRO-20261227 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW63-REPRO-20261227 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-27T09:12:12+09:00 |
+| observed_at_source | review63-regression.json · run_observations.P07-REVIEW63-REPRO-20261227 · pre-confirmed |
+| verdict | FAIL |
+| checks | 같은 DB에서 필수 검사 설정 변경만으로 409 뒤 201, 반대 순서는 최초 발급 409. 두 기동 순서와 CI용 DB에서 재현. |
+| candidate_sha | 1f2107560f8dd2075c6efbb71461daa4e134d09f |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW63.md) |
+| verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW63.md","reports/tasks/04-07/p07/evidence/review63-before.txt","reports/tasks/04-07/p07/evidence/review63-regression.json"] |
+
+#### 회차 P07-REVIEW63-FIX-20261227 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW63-FIX-20261227 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-27T09:24:12+09:00 |
+| observed_at_source | review63-regression.json · run_observations.P07-REVIEW63-FIX-20261227 · regression-confirmed |
+| verdict | PASS |
+| checks | 04-07 PR #140 제62차 반려 뒤 두 항목 교정. 1f21075에서 최초 검사 설정이 재기동 때 바뀌면서 같은 DB의 배정이 잘못 허용되거나 거절됐다. 802f04b에서 최초 미설정은 새 승인·수용 전 409, 최초 설정은 전환 뒤 첫 201·재조회 200, 철회 뒤 409였다. 기존 P07 111건의 시각 7건과 미확인 사유 104건, 원 ID 오류 2건의 주석을 대조했다. 이번 두 건의 시각은 개별 기록했다. P07 총 113건. 통합 399건·단위 14건 통과, X-06 두 건 제외. 원장 57건, 이전 DB 165개, 신규 16개 및 과거 1,133개 관측 대조. |
+| candidate_sha | 802f04bad0257c354f6fbb4dd5e0d2053c554fbb |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW63.md) |
+| verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW63.md","reports/tasks/04-07/p07/evidence/review63-after.txt","reports/tasks/04-07/p07/evidence/review63-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
