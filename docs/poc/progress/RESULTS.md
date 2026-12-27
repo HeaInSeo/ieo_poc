@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review65-correction-20261227` · 원장 SHA-256 `d0ce3a471492b646c1b1bb7b2b5906ff10fbb6bd8001357afb594b74642a73f9`
+계획 v1.3.3 · snapshot `p07-review65-correction-20261227` · 원장 SHA-256 `1295857ef3fd9a8a86a968fc7cad53528a85a6b74646aa21862304662ea264ec`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -1911,7 +1911,7 @@
 | observed_at | 2026-12-27T19:47:43+09:00 |
 | observed_at_source | review65-regression.json · run_observations.P07-REVIEW65-REPRO-20261227 · pre-confirmed |
 | verdict | FAIL |
-| checks | eb96516의 SHA 범위 판정에서 재기동 뒤 409→201, 인계 전 이관 판정에서 설정 변경 양방향 모두 재승인 조건이 역전됐다. main 생성 DB와 CI 형태에서 두 결함을 재현했다. |
+| checks | faa4af2에서 4회차 일반·대체 검토가 만료됐을 때 최초 결정과 누락 결정 복원 모두 독립 검토 한도 소진과 검토 정책 변경의 별도 승인·반영 필요성을 안내하지 않았다. 2회 사용 대조군은 최초·복원 안내가 모두 정확했다. 새 후보 배정은 2회 사용 시 201, 4회 소진 시 각각 409였다. |
 | candidate_sha | faa4af283f3816d7f402b8904fd52ed91fa45d3b |
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW65.md) |
 | verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |

@@ -1,6 +1,6 @@
 # 중단·재개 기록
 
-계획 v1.3.3 · snapshot `p07-review65-correction-20261227` · 원장 SHA-256 `d0ce3a471492b646c1b1bb7b2b5906ff10fbb6bd8001357afb594b74642a73f9`
+계획 v1.3.3 · snapshot `p07-review65-correction-20261227` · 원장 SHA-256 `1295857ef3fd9a8a86a968fc7cad53528a85a6b74646aa21862304662ea264ec`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
