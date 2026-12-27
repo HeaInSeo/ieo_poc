@@ -469,28 +469,32 @@ fn p07_r26_5_unordered_is_not_a_departure() {
     }
 }
 
+fn remove_stop_notice(e: &Env) {
+    // Drop the fixture notification too, as the original version
+    // had only the stop receipt. Rebuild it once on startup.
+    legacy_shape(e,"outbox","DELETE FROM outbox WHERE (sprint_id,sprint_seq) IN
+        (SELECT sprint_id,sprint_seq FROM events WHERE report->'evidence' ? 'review-transition:stop')",&[]);
+    legacy_shape(
+        e,
+        "events",
+        "DELETE FROM events WHERE report->'evidence' ? 'review-transition:stop'",
+        &[],
+    );
+    legacy_shape(
+        e,
+        "review_transitions",
+        "UPDATE review_transitions SET history_cut=NULL,evidence_cut=NULL,response=response-'decision_event_id'-'next_owner'-'resume_condition' WHERE event_id='stop'",
+        &[],
+    );
+}
+
 #[test]
 fn p07_r26_6_terminal_owner_handoff() {
     for timeout in [false, true] {
         let Some(mut e) = start() else { return };
         if !old(&mut e, if timeout { "TIMEOUT" } else { "FOURTH" }) {
             stopped(&e, timeout);
-            // Drop the fixture notification too, as the original version
-            // had only the stop receipt. Rebuild it once on startup.
-            legacy_shape(&e,"outbox","DELETE FROM outbox WHERE (sprint_id,sprint_seq) IN
-                (SELECT sprint_id,sprint_seq FROM events WHERE report->'evidence' ? 'review-transition:stop')",&[]);
-            legacy_shape(
-                &e,
-                "events",
-                "DELETE FROM events WHERE report->'evidence' ? 'review-transition:stop'",
-                &[],
-            );
-            legacy_shape(
-                &e,
-                "review_transitions",
-                "UPDATE review_transitions SET history_cut=NULL,evidence_cut=NULL,response=response-'decision_event_id'-'next_owner'-'resume_condition' WHERE event_id='stop'",
-                &[],
-            );
+            remove_stop_notice(&e);
         }
         let original = |e: &Env| {
             e.db()
@@ -760,4 +764,200 @@ fn returned_candidate(legacy: bool) {
     println!(
         "P07 R59-1 legacy={legacy} mismatch=409x2 issue=201 reassign=201 replay=200x3 successor=1 transition=1 stale=preserved_late phase=Pending violation=true approved=null"
     );
+}
+
+// Compare the first timeout notice before a later assignment can emit G5.
+// The verified document also backs the client outbox (r10_decision).
+fn timeout_advice_matches(report: &Value, spent: u64) -> bool {
+    let resume = report["resume_condition"].as_str().unwrap();
+    let choice = &report["body"]["options"][1];
+    let impact = choice["impact"].as_str().unwrap();
+    assert_eq!(report["decision"]["default_action"], "정지 유지");
+    assert_eq!(report["decision"]["recommendation"], "정지 유지");
+    assert_eq!(report["next_owner"], "user");
+    assert_eq!(
+        report["decision"]["options"][1],
+        format!("{}: {impact}", choice["label"].as_str().unwrap())
+    );
+    if spent == 4 {
+        [
+            "독립 검토 4회",
+            "소진",
+            "새 SHA",
+            "배정 상한",
+            "만으로",
+            "검토 정책 변경",
+            "별도 승인",
+            "정책 반영",
+        ]
+        .iter()
+        .all(|term| resume.contains(term) && impact.contains(term))
+            && resume.contains("재개할 수 없다")
+            && choice["label"] == "검토 정책 재결정"
+    } else {
+        assert_eq!(spent, 2);
+        ["동일 후보", "개발 head", "무효화", "예산"]
+            .iter()
+            .all(|term| resume.contains(term))
+            && !resume.contains("독립 검토 4회")
+            && !impact.contains("독립 검토 4회")
+            && impact.contains("후속 후보")
+    }
+}
+
+fn finish_replacement(e: &Env, spent: u64) -> Value {
+    let heads = [SHA1, SHA2, SHA3];
+    let n = spent - 1;
+    r11_replacement(e, 4, &heads[..n as usize]);
+    age_all_reviews(e);
+    r10_event("stop", "timeout", heads[n as usize - 1], n)
+}
+
+#[test]
+fn p07_r65_1_first_timeout_decision_precedes_any_assignment_limit() {
+    let mut wrong = Vec::new();
+    for (regular, spent) in [(false, 2), (true, 4), (false, 4)] {
+        let Some(mut e) = start() else { return };
+        let n = spent - 1;
+        let stop = if regular {
+            review_four_rounds(&e, false, 3);
+            age_all_reviews(&e);
+            r10_event("stop", "timeout", R16_LAST, n)
+        } else {
+            finish_replacement(&e, spent)
+        };
+        let (status, receipt) = e.post("assigner", REVIEW, &stop);
+        assert_eq!(status, 201, "{receipt:?}");
+        assert_eq!(receipt["phase"], "Blocked");
+        assert_eq!(receipt["replacement_candidate"], false);
+        let id = receipt["decision_event_id"].as_str().unwrap();
+        let notice = r10_decision(&e, id);
+        assert_eq!(receipt["resume_condition"], notice["resume_condition"]);
+        let advice = timeout_advice_matches(&notice, spent);
+        if !advice {
+            wrong.push((regular, spent));
+        }
+        r11_check_decision_counts(&e, spent as i64);
+        restart(&mut e, None);
+        assert_eq!(e.post("assigner", REVIEW, &stop), (200, receipt.clone()));
+        assert_eq!(r10_decision(&e, id), notice);
+        r11_check_decision_counts(&e, spent as i64);
+
+        let next = "4444444444444444444444444444444444444444";
+        r11_develop(&e, if regular { spent } else { n }, next);
+        let inv = e.post(
+            "assigner",
+            REVIEW,
+            &r10_event("changed", "invalidate", next, n),
+        );
+        assert_eq!(inv.0, 201, "{inv:?}");
+        let req = assign(&e, "guardrail", "G1", spent, "01-01", next, json!(null));
+        let issued = if spent == 2 { 201 } else { 409 };
+        assert_eq!(req.0, issued, "{req:?}");
+        if spent == 4 {
+            assert_eq!(code(&req.1), "OWNERSHIP_CONFLICT");
+            r11_check_decision_counts(&e, 4);
+        }
+        println!(
+            "P07 R65-1 live regular={regular} spent={spent} advice={advice} decision=1 client=1 replay=200 changed=201 new={issued}"
+        );
+    }
+    assert!(wrong.is_empty(), "incorrect first notice: {wrong:?}");
+}
+
+#[test]
+fn p07_r65_1_restore_timeout_decision_at_original_round() {
+    let mut wrong = Vec::new();
+    for (regular, spent) in [(false, 2), (true, 4), (false, 4)] {
+        let Some(mut e) = start() else { return };
+        if !(regular && old(&mut e, "TIMEOUT")) {
+            if regular {
+                stopped(&e, true);
+            } else {
+                let stop = finish_replacement(&e, spent);
+                assert_eq!(e.post("assigner", REVIEW, &stop).1["phase"], "Blocked");
+                if spent == 2 {
+                    // The task has already reached four reviews at migration,
+                    // but the missing notice belongs to its second round.
+                    r11_develop(&e, 1, SHA2);
+                    assert_eq!(
+                        e.post(
+                            "assigner",
+                            REVIEW,
+                            &r10_event("move", "invalidate", SHA2, 1)
+                        )
+                        .0,
+                        201
+                    );
+                    assert_eq!(
+                        assign(&e, "guardrail", "G1", 2, "01-01", SHA2, json!(null)).0,
+                        201
+                    );
+                    assert_eq!(
+                        e.post("assigner", REVIEW, &r10_event("back", "reassign", SHA2, 2))
+                            .1["phase"],
+                        "Pending"
+                    );
+                    assert_eq!(
+                        r10_verdict(&e, "changes", SHA2, 2, true)["phase"],
+                        "Correction"
+                    );
+                    r11_develop(&e, 2, SHA3);
+                    assert_eq!(r19_guard(&e, 3, SHA3).0, 201);
+                    submit(&e, 3, SHA3);
+                }
+            }
+            remove_stop_notice(&e);
+        }
+        let row = e
+            .db()
+            .query_one(
+                "SELECT request,response FROM review_transitions WHERE event_id='stop'",
+                &[],
+            )
+            .unwrap();
+        let request: Value = row.get(0);
+        let original: Value = row.get(1);
+        assert!(original.get("decision_event_id").is_none());
+        assert_eq!(
+            count(
+                &e,
+                "SELECT count(*) FROM review_transitions WHERE request->>'action' IN ('submit','replace','reassign','head_changed') AND response->>'outcome'='recorded'"
+            ),
+            4
+        );
+        let mut first = None;
+        for _ in 0..2 {
+            restart(&mut e, None);
+            assert_eq!(
+                e.post("assigner", REVIEW, &request),
+                (200, original.clone())
+            );
+            let id: String = e.db().query_one("SELECT event_id FROM events WHERE report_type='decision_request' AND report->'evidence' ? 'review-transition:stop'", &[]).unwrap().get(0);
+            let notice = r10_decision(&e, &id);
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(*) FROM history WHERE action='review.stop_restored'"
+                ),
+                1
+            );
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(*) FROM events JOIN outbox USING(sprint_id,sprint_seq) WHERE report_type='decision_request' AND destination='client'"
+                ),
+                1
+            );
+            assert_eq!(first.get_or_insert_with(|| notice.clone()), &notice);
+        }
+        let advice = timeout_advice_matches(&first.unwrap(), spent);
+        if !advice {
+            wrong.push((regular, spent));
+        }
+        println!(
+            "P07 R65-1 restored regular={regular} spent={spent} at_migration=4 advice={advice} decision=1 client=1 link=1 replay=200x2 original=true"
+        );
+    }
+    assert!(wrong.is_empty(), "incorrect restored notice: {wrong:?}");
 }

@@ -3617,7 +3617,11 @@ fn decision_report(
 
 /// Owned by the transition transaction, so a replay returns the original decision
 /// and cannot enqueue a second notification or reset a PR's replacement count.
-pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Result<Value, Resp> {
+pub(crate) fn review_stop_decision(
+    tx: &mut Transaction,
+    request: &Value,
+    exhausted_review_limit: Option<u8>,
+) -> Result<Value, Resp> {
     let repo = str_field(request, "repo_id", 256)?;
     let sprint = str_field(request, "sprint_id", 256)?;
     let task = str_field(request, "task_id", 32)?;
@@ -3694,25 +3698,39 @@ pub(crate) fn review_stop_decision(tx: &mut Transaction, request: &Value) -> Res
         )?
     } else {
         r["event_id"] = json!(format!("review-timeout-{key}"));
-        r["resume_condition"] = json!(
-            "동일 후보의 자동 대체는 중단한다. 새 개발 head의 변경 확인과 이전 검토 무효화 후 남은 예산 안에서만 새 후보를 배정한다. 상한 변경은 별도 승인과 정책 반영이 필요하다."
-        );
-        let question = format!(
-            "{task} PR #{}의 독립 검토가 만료됐고 자동 대체가 불가능합니다. 정지를 유지할까요?",
-            request["pull_request"]
-        );
+        // A terminal timeout can spend only the PR replacement or also
+        // the task's final review. A later G5 report may never be issued.
+        let (choice, resume, reason) = if let Some(limit) = exhausted_review_limit {
+            (
+                "검토 정책 재결정",
+                format!(
+                    "독립 검토 {limit}회 한도를 소진했다. 새 SHA 제출이나 배정 상한 변경만으로는 재개할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다. 이후 새 개발 head, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다."
+                ),
+                "독립 검토 한도를 소진했다. 남은 배정 예산으로 검토 횟수를 늘릴 수 없다.",
+            )
+        } else {
+            (
+                "후속 후보 검토",
+                "동일 후보의 자동 대체는 중단한다. 후속 후보는 개발 head 변경과 이전 검토 무효화 후 배정 자격과 남은 검토 횟수·예산을 확인해 배정한다. 상한 변경에는 별도 승인과 정책 반영이 필요하다.".to_owned(),
+                "검토 기한이 만료됐고 이 PR의 자동 대체 기회를 사용했다.",
+            )
+        };
+        r["resume_condition"] = json!(resume);
         decision_report(
             r,
             task,
-            question,
+            format!(
+                "{task} PR #{}의 독립 검토가 만료됐고 자동 대체가 불가능합니다. 정지를 유지할까요?",
+                request["pull_request"]
+            ),
             [
-                ("정지 유지", "현 후보의 추가 검토 배정과 승인을 보류한다."),
                 (
-                    "검토 계획 재결정",
-                    "후속 후보 또는 상한 변경을 검토한다. 결정만으로 실행 권한을 발급하지 않는다.",
+                    "정지 유지",
+                    "만료된 검토 권한을 회수했다. 동일 후보에 추가 검토자를 배정하지 않는다.",
                 ),
+                (choice, &resume),
             ],
-            "검토 기한이 만료됐고 PR의 대체 또는 검토 한도가 소진됐다.",
+            reason,
         )?
     };
     let seq = insert_event(
@@ -6495,13 +6513,16 @@ fn migrate_inner(
     // Pre-notification releases stored the terminal transition and its
     // owner but did not attach a decision. Use the normal decision and
     // outbox writer once. Never change the immutable original response.
+    let review_limit = crate::review_lifecycle::ReviewLifecycle::REVIEW_LIMIT;
     let stops = tx.query(
-        "SELECT t.seq,owned.request,e.event_id FROM review_transitions t
+        "SELECT t.seq,owned.request,e.event_id,started.rounds >= $1 FROM review_transitions t
          -- A legacy head_changed at the limit names the proposed
          -- successor. Notify the last actual reviewer, retaining the
          -- original event ID and changed head in the evidence.
          JOIN LATERAL (
-             SELECT r.request FROM review_transitions r
+             -- Count actual starts at this stop, before selecting the owner.
+             -- Later reviews of the task cannot change the missing notice.
+             SELECT r.request,count(*) OVER () AS rounds FROM review_transitions r
              WHERE (r.repo_id,r.sprint_id,r.task_id)=(t.repo_id,t.sprint_id,t.task_id)
                AND r.seq<t.seq AND r.response->>'outcome'='recorded'
                AND r.request->>'action' IN ('submit','head_changed','replace','reassign')
@@ -6528,18 +6549,19 @@ fn migrate_inner(
                   AND prior.seq<t.seq AND prior.response->>'outcome'<>'preserved_late'
                 ORDER BY prior.seq DESC LIMIT 1)<>'Blocked'
            AND NOT review_has_stop(t.seq,t.response)
-           AND (t.request->>'action'='timeout' OR 4=(SELECT count(*) FROM review_transitions s
-              WHERE (s.repo_id,s.sprint_id,s.task_id)=(t.repo_id,t.sprint_id,t.task_id)
-                AND s.seq<t.seq AND s.response->>'outcome'='recorded'
-                AND s.request->>'action' IN ('submit','head_changed','replace','reassign')))
-         ORDER BY t.seq", &[])?;
+           AND (t.request->>'action'='timeout' OR started.rounds=$1)
+         ORDER BY t.seq", &[&i64::from(review_limit)])?;
     for row in stops {
         let seq: i64 = row.get(0);
         let request: Value = row.get(1);
         let id = match row.get::<_, Option<String>>(2) {
             Some(existing) => json!(existing),
-            None => review_stop_decision(&mut tx, &request)
-                .map_err(|_| format!("could not restore terminal review {seq}"))?["event_id"]
+            None => review_stop_decision(
+                &mut tx,
+                &request,
+                row.get::<_, bool>(3).then_some(review_limit),
+            )
+            .map_err(|_| format!("could not restore terminal review {seq}"))?["event_id"]
                 .clone(),
         };
         let link = json!({

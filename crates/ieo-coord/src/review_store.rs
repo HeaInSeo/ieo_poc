@@ -1246,10 +1246,11 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
     }
     // The independent review cap may bind before the sprint assignment
     // ceiling. Do not wait for a fifth issuance (or a G5 request) to notify.
+    let exhausted = state.exhausted_review_limit();
     if state.phase() == ReviewPhase::Blocked
         && prior_phase != ReviewPhase::Blocked
         && response["outcome"] != "preserved_late"
-        && (action == "timeout" || state.exhausted_review_limit().is_some())
+        && (action == "timeout" || exhausted.is_some())
     {
         // A blocked head_changed describes an unused proposal. Keep the
         // submitted request and its changed SHA for replay, but issue the
@@ -1266,7 +1267,7 @@ fn record_inner(tx: &mut Transaction, who: &Caller, request: Value, issuing_assi
             stopped["assignment_id"] = json!(owner);
             stopped["generation"] = json!(last);
         }
-        let decision = crate::api::review_stop_decision(tx, &stopped)?;
+        let decision = crate::api::review_stop_decision(tx, &stopped, exhausted)?;
         response["decision_event_id"] = decision["event_id"].clone();
         response["next_owner"] = decision["next_owner"].clone();
         response["resume_condition"] = decision["resume_condition"].clone();

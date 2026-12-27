@@ -85,7 +85,7 @@ impl Default for ReviewLifecycle {
 }
 
 impl ReviewLifecycle {
-    const REVIEW_LIMIT: u8 = 4;
+    pub(crate) const REVIEW_LIMIT: u8 = 4;
     const CORRECTION_LIMIT: u8 = 3;
 
     pub fn phase(&self) -> ReviewPhase {
