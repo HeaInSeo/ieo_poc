@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review65-correction-20261227` · 원장 SHA-256 `1295857ef3fd9a8a86a968fc7cad53528a85a6b74646aa21862304662ea264ec`
+계획 v1.3.3 · snapshot `p07-review67-correction-20261227` · 원장 SHA-256 `fcb2277cae334c11665504eb5ce0a4cceef973c210b69d6ca14f62a82ca19c08`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW65.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW67.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1932,6 +1932,38 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW65.md) |
 | verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW65.md","reports/tasks/04-07/p07/evidence/review65-after.txt","reports/tasks/04-07/p07/evidence/review65-regression.json"] |
+
+#### 회차 P07-REVIEW67-REPRO-20261227 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW67-REPRO-20261227 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-27T20:51:12+09:00 |
+| observed_at_source | review67-r27-2.json · run_observations.P07-REVIEW67-REPRO-20261227 · GitHub 52103027282 / 161108191850 · test result |
+| verdict | FAIL |
+| checks | 20e4b43의 PR CI 52103027282에서 R27-2의 첫 재기동 후 이전 검토가 current=true로 남았다. 재현 202, 모의 병합 200·요청 2건, 판정 accepted로 240/241이었다. |
+| candidate_sha | 20e4b43ac3511881bb28eecf7363b4ed067ff498 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW67.md) |
+| verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW67.md","reports/tasks/04-07/p07/evidence/review67-before.txt","reports/tasks/04-07/p07/evidence/review67-r27-2.json"] |
+
+#### 회차 P07-REVIEW67-FIX-20261227 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW67-FIX-20261227 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-27T21:04:34+09:00 |
+| observed_at_source | review67-r27-2.json · run_observations.P07-REVIEW67-FIX-20261227 · last isolated suite checked |
+| verdict | PASS |
+| checks | 04-07 PR #140 부분 검증. 제66차 독립 승인 20e4b43의 CI 52103027282는 3/4였다. R27-2의 합성 이력에 남은 브랜치 확정 순번 상한 0이 구버전 DB와 다른 결과를 냈다. dafee85에서 시험만 교정했다. 격리 PostgreSQL의 CI 합성과 main 이관에서 검토 전이 시험 각 241/241, R27 관측 51개 일치. 두 번의 재기동 각각 이전 세대의 재현·모의 병합은 모두 409, 모의 요청 0건이었다. 정상 대조의 재현은 202와 재조회 200, 모의 병합은 모두 200과 둘째 추가 요청 0건이었다. P07 119건. |
+| candidate_sha | dafee85fad07fb65e0c44c117b04ba4225d140be |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW67.md) |
+| verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW67.md","reports/tasks/04-07/p07/evidence/review67-after.txt","reports/tasks/04-07/p07/evidence/review67-r27-2.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 

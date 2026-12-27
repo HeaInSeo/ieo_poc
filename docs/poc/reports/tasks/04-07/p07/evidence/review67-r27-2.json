@@ -1,0 +1,300 @@
+{
+  "previous": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+  "implementation": "dafee85fad07fb65e0c44c117b04ba4225d140be",
+  "changed_test": "crates/ieo-coord/tests/review_lifecycle/r27.rs",
+  "source_sha256": "05a57ddd60e80f6ba2409ba9d26bdec3cf6d60c5d7e70a1befcd8f390d0746ec",
+  "previous_source_sha256": "963b25cfea1aa8eed4529b3a4a34b4f4523f61c8fe05f5f72acfc330d12cce60",
+  "previous_ci": {
+    "base": "57fa7cba563f66135a2e3dbc90ca519c0aa3a5b7",
+    "head": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+    "run": 52103027282,
+    "attempt": 1,
+    "conclusion": "failure",
+    "jobs": [
+      {
+        "name": "proto buf lint and breaking",
+        "id": 161108191497,
+        "head_sha": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+        "status": "completed",
+        "conclusion": "success",
+        "completed_at": "2026-12-27T11:40:37Z"
+      },
+      {
+        "name": "rust fmt clippy test",
+        "id": 161108191850,
+        "head_sha": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+        "status": "completed",
+        "conclusion": "failure",
+        "completed_at": "2026-12-27T11:51:15Z"
+      },
+      {
+        "name": "docs/poc package and progress validation",
+        "id": 161108191940,
+        "head_sha": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+        "status": "completed",
+        "conclusion": "success",
+        "completed_at": "2026-12-27T11:40:49Z"
+      },
+      {
+        "name": "rust toolchain pin resolves",
+        "id": 161108192053,
+        "head_sha": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+        "status": "completed",
+        "conclusion": "success",
+        "completed_at": "2026-12-27T11:40:43Z"
+      }
+    ],
+    "failed_job_log_sha256": "416deea22dc0adb50311e8007a8255507807abeba0638d9e33d6416eb9a944d8",
+    "independent_review_sha256": "c42d4ae17a6a00bb9e156cd8aead1979cb4066a8c3cf2fe70ae3110a779fe1df"
+  },
+  "prior_local_runs": [
+    {
+      "label": "synthetic1",
+      "fixture": "synthetic CI",
+      "log_sha256": "a8282a466ab50f69a53f8f43fadb800f51fda7f04035e12c5c74607380676c2b",
+      "observations": [
+        "P07 R27-2 retired=true pass=1 current=true repro=202 merge=(200, 2) decision=\"accepted\""
+      ]
+    },
+    {
+      "label": "synthetic2",
+      "fixture": "synthetic CI",
+      "log_sha256": "de5862bfed26972ced5c85acb62515a8812f57233ccd7760c1ed90ff80bfc901",
+      "observations": [
+        "P07 R27-2 retired=true pass=1 current=true repro=202 merge=(200, 2) decision=\"accepted\""
+      ]
+    },
+    {
+      "label": "mainseed",
+      "fixture": "main OLDREF",
+      "log_sha256": "d1ff0ae445bfb3cd79b9de8c15428bbb8bc2a8d50c04ae484e5c70889d07bf17",
+      "observations": [
+        "P07 R27-2 retired=true pass=1 current=false repro=409 merge=(409, 0) decision=\"not_accepted\"",
+        "P07 R27-2 retired=true pass=2 current=false repro=409 merge=(409, 0) decision=\"not_accepted\"",
+        "P07 R27-2 retired=false pass=1 current=true repro=202 merge=(200, 2) decision=\"accepted\"",
+        "P07 R27-2 retired=false pass=2 current=true repro=200 merge=(200, 0) decision=\"accepted\""
+      ]
+    },
+    {
+      "label": "snapshot",
+      "fixture": "synthetic CI",
+      "log_sha256": "bb6f4cb0ed5ca848bc3103f8401b488f167c4ffcf79515feb7aa563e71dfea9d",
+      "observations": [
+        "P07 R27-2 retired=true pass=1 current=true repro=202 merge=(200, 2) decision=\"accepted\""
+      ]
+    },
+    {
+      "label": "seedcheck",
+      "fixture": "main OLDREF",
+      "log_sha256": "7a1c404df928cbae04459117f5f362abcf72f0ac263c9d7e9ef32ef21d7285f8",
+      "observations": [
+        "P07 R27-2 retired=true pass=1 current=false repro=409 merge=(409, 0) decision=\"not_accepted\"",
+        "P07 R27-2 retired=true pass=2 current=false repro=409 merge=(409, 0) decision=\"not_accepted\"",
+        "P07 R27-2 retired=false pass=1 current=true repro=202 merge=(200, 2) decision=\"accepted\"",
+        "P07 R27-2 retired=false pass=2 current=true repro=200 merge=(200, 0) decision=\"accepted\""
+      ]
+    }
+  ],
+  "seed_sha256": "70643056388012c5f8ba6200eb0724fda71e72eb1089cbeb028b1deca0d44595",
+  "previous_binary_sha256": "943169d34b0f03fdd3f4dccb75fa49dedbe5b031e1536a1b841162faaa0a1b4e",
+  "test_binary_sha256": "bc980c2db9e013d444ba85ac0b397e863cd8946d48e2f00f3ba2b997ec020da2",
+  "database": "PostgreSQL 17",
+  "model_calls": 0,
+  "remote_test_repo_writes": 0,
+  "expected_sha256": "b00351ee945841fb2b9c8b9f69c8c337bb5b384e8136000a7ae1fb623615c7af",
+  "observation_sql": "SELECT b.actor='coordinator-migration' AS migrated, b.subject->>'branch_ref',coalesce(b.subject->>'evidence_cut','null'),\n   (t.history_cut IS NULL AND t.evidence_cut IS NULL AND NOT (h.subject ? 'evidence_cut')),\n   ev.body->>'ref',ev.evidence_id,ev.seq,ev.stored_at>=a.issued_at AND ev.stored_at<=t.recorded_at,\n   ev.seq<=(b.subject->>'evidence_cut')::bigint,\n   review_observation_seq(ev.repo_id,ev.seq,true) IS NOT NULL,\n   (SELECT count(*) FROM review_changes('repo-a','POC-01','01-01','refs/heads/p07',a.target_sha,h.seq,NULL,a.issued_at)),\n   (SELECT count(*) FROM review_before_start(t,b.subject->>'branch_ref',h,a))\n FROM review_transitions t, history b, history h, assignments a, evidence ev\n WHERE t.request->>'action'='submit' AND b.action='review.branch_bound'\n   AND h.action='assignment.issued' AND h.subject->>'role'='guardrail'\n   AND a.role='guardrail' AND ev.evidence_id IN ('away','back')\n ORDER BY ev.seq;\n",
+  "fields": [
+    "migration",
+    "bound_ref",
+    "branch_evidence_cut",
+    "transition_assignment_cuts_absent",
+    "evidence_ref",
+    "evidence_id",
+    "evidence_seq",
+    "time_in_interval",
+    "seq_le_branch_evidence_cut",
+    "ingest_history_match",
+    "review_changes_count",
+    "review_before_start_count"
+  ],
+  "previous_observations": {
+    "snapshot": [
+      {
+        "migration": "f",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "0",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "away",
+        "evidence_seq": "8",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "f",
+        "ingest_history_match": "f",
+        "review_changes_count": "1",
+        "review_before_start_count": "0"
+      },
+      {
+        "migration": "f",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "0",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "back",
+        "evidence_seq": "9",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "f",
+        "ingest_history_match": "f",
+        "review_changes_count": "1",
+        "review_before_start_count": "0"
+      }
+    ],
+    "seedcheck": [
+      {
+        "migration": "t",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "null",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "away",
+        "evidence_seq": "1",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "",
+        "ingest_history_match": "t",
+        "review_changes_count": "1",
+        "review_before_start_count": "1"
+      },
+      {
+        "migration": "t",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "null",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "back",
+        "evidence_seq": "2",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "",
+        "ingest_history_match": "t",
+        "review_changes_count": "1",
+        "review_before_start_count": "1"
+      }
+    ]
+  },
+  "observed": {
+    "fresh": [
+      {
+        "migration": "t",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "null",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "away",
+        "evidence_seq": "1",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "",
+        "ingest_history_match": "t",
+        "review_changes_count": "1",
+        "review_before_start_count": "1"
+      },
+      {
+        "migration": "t",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "null",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "back",
+        "evidence_seq": "2",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "",
+        "ingest_history_match": "t",
+        "review_changes_count": "1",
+        "review_before_start_count": "1"
+      }
+    ],
+    "upgrade": [
+      {
+        "migration": "t",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "null",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "away",
+        "evidence_seq": "1",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "",
+        "ingest_history_match": "t",
+        "review_changes_count": "1",
+        "review_before_start_count": "1"
+      },
+      {
+        "migration": "t",
+        "bound_ref": "refs/heads/other",
+        "branch_evidence_cut": "null",
+        "transition_assignment_cuts_absent": "t",
+        "evidence_ref": "refs/heads/p07",
+        "evidence_id": "back",
+        "evidence_seq": "2",
+        "time_in_interval": "t",
+        "seq_le_branch_evidence_cut": "",
+        "ingest_history_match": "t",
+        "review_changes_count": "1",
+        "review_before_start_count": "1"
+      }
+    ]
+  },
+  "trials": {
+    "fresh": {
+      "mode": "CI synthetic",
+      "passed": 1,
+      "raw_sha256": "15f17922c0366b1f08e8aded506f510e0028b19226aa1fdc7f3e11a18fe77a82",
+      "r27_2_sha256": "b00351ee945841fb2b9c8b9f69c8c337bb5b384e8136000a7ae1fb623615c7af"
+    },
+    "upgrade": {
+      "mode": "main OLDREF",
+      "passed": 1,
+      "raw_sha256": "54f71f6f0e2102f2ab49b4a413fc25c4864a19357cf233a8a105ff092b40ff1b",
+      "r27_2_sha256": "b00351ee945841fb2b9c8b9f69c8c337bb5b384e8136000a7ae1fb623615c7af",
+      "seed_count": 165,
+      "seed_log_sha256": "58b6e0ade57bc2f7fae3c706bc4e03b2ab9df79244480ea08530df01ad0defd0"
+    },
+    "synthetic": {
+      "mode": "CI synthetic",
+      "passed": 241,
+      "raw_sha256": "1f7869c4957f58ffdd7681b357347b1f6695e9a474cc47ad4fddcb5fcd3b3b3a",
+      "r27_2_sha256": "b00351ee945841fb2b9c8b9f69c8c337bb5b384e8136000a7ae1fb623615c7af",
+      "r27": {
+        "matches": 51,
+        "sorted_observations_sha256": "b957a8f859caaead39fdc0ff15bbdc7d20baebcf47e06631391d4f3b59b12744"
+      },
+      "confirmed_at": "2026-12-27T21:04:11+09:00"
+    },
+    "mainseed": {
+      "mode": "main OLDREF",
+      "passed": 241,
+      "raw_sha256": "b316adc7f58c7bf21a2359fb591cf8aaefb0203eb53f85e126d5db480bb96314",
+      "r27_2_sha256": "b00351ee945841fb2b9c8b9f69c8c337bb5b384e8136000a7ae1fb623615c7af",
+      "r27": {
+        "matches": 51,
+        "sorted_observations_sha256": "b957a8f859caaead39fdc0ff15bbdc7d20baebcf47e06631391d4f3b59b12744"
+      },
+      "seed_count": 165,
+      "seed_log_sha256": "f8569284fc4f7c84b1df1b259b99e37b869ef501ac17ab7ccf0fe8ec0a8b25bf",
+      "confirmed_at": "2026-12-27T21:04:34+09:00"
+    }
+  },
+  "run_observations": {
+    "P07-REVIEW67-REPRO-20261227": {
+      "observed_at": "2026-12-27T20:51:12+09:00",
+      "source": "GitHub 52103027282 / 161108191850 · test result",
+      "verdict": "FAIL",
+      "candidate_sha": "20e4b43ac3511881bb28eecf7363b4ed067ff498",
+      "log_sha256": "63439d204225ec767459441b85065ce17b204a35675f0556bfdf38382799c88a"
+    },
+    "P07-REVIEW67-FIX-20261227": {
+      "observed_at": "2026-12-27T21:04:34+09:00",
+      "source": "last isolated suite checked",
+      "verdict": "PASS",
+      "candidate_sha": "dafee85fad07fb65e0c44c117b04ba4225d140be",
+      "log_sha256": "41b6d94009744985ecc0ba5317a0b7e7d462c9d25f3f99b19e10a9b326d2dc09"
+    }
+  }
+}
