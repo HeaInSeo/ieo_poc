@@ -1432,18 +1432,22 @@ CREATE OR REPLACE TRIGGER review_legacy_pr_scope_append_only
     BEFORE UPDATE OR DELETE ON review_legacy_pr_scope
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
 
--- External-only tasks can reach G1 without a single internal transition.
--- Pin them at service startup even when there is no branch observation
--- to defer. They must not block the standalone repro worker.
+-- Pin external verdicts even if an internal submission on a different
+-- PR already exists at migration. Only the observation cases below
+-- require a standalone repro worker to wait for service startup.
 CREATE OR REPLACE VIEW review_external_pr_scope_to_bind AS
     SELECT j.repo_id,j.judgment_id
     FROM judgments j
+    LEFT JOIN LATERAL (
+        SELECT (t.request->>'pull_request')::bigint AS pr
+        FROM review_transitions t
+        WHERE (t.repo_id,t.sprint_id,t.task_id)=(j.repo_id,j.sprint_id,j.task_id)
+        ORDER BY t.seq LIMIT 1
+    ) first_pr ON true
     WHERE j.outcome='accepted' AND NOT EXISTS (
         SELECT FROM review_legacy_pr_scope p
         WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id))
-      AND NOT EXISTS (
-        SELECT FROM review_transitions t
-        WHERE (t.repo_id,t.sprint_id,t.task_id)=(j.repo_id,j.sprint_id,j.task_id))
+      AND (first_pr.pr IS NULL OR review_input_pr(j)<>first_pr.pr)
       AND EXISTS (
         SELECT FROM history v
         WHERE v.action='verdict.recorded' AND v.at=j.judged_at
@@ -1482,6 +1486,15 @@ CREATE OR REPLACE VIEW review_pending_pr_scope AS
                 AND earlier.event_seq<j.event_seq AND earlier.outcome='accepted'
                 AND review_input_pr(earlier)<>first_pr.pr));
 
+-- A present approval_seq (even JSON null) marks a modern verdict.
+-- Absence of external_pr on that receipt does not authorize inference.
+-- Only pre-policy receipts can recover a PR from their original inputs.
+CREATE OR REPLACE FUNCTION review_external_pr(j judgments,receipt jsonb,pinned boolean)
+RETURNS bigint LANGUAGE sql STABLE AS $$
+    SELECT coalesce((receipt->>'external_pr')::bigint,
+        CASE WHEN pinned AND NOT (receipt ? 'approval_seq') THEN review_input_pr(j) END)
+$$;
+
 -- G3 and the later G1 replay use the same approval floor. Keep each
 -- actual move away. Returning to the task cannot erase an objection
 -- after an earlier handoff, and a first issuance elsewhere is not a move.
@@ -1490,7 +1503,7 @@ CREATE OR REPLACE VIEW review_pending_pr_scope AS
 -- For external SHA-only verdicts a NULL PR widens the review scope to
 -- the repository and head. It must not turn off the renewal boundary.
 CREATE OR REPLACE FUNCTION review_renewal_floor(
-    repo text,sprint text,task text,target text,pr_no bigint,before_seq bigint,pr_checks boolean
+    repo text,sprint text,task text,target text,pr_no bigint,before_seq bigint
 ) RETURNS bigint LANGUAGE sql STABLE AS $$
     WITH guards AS (
         SELECT h.seq,(h.subject->>'sprint_id',h.subject->>'task_id')=(sprint,task) AS here,
@@ -1519,13 +1532,15 @@ CREATE OR REPLACE FUNCTION review_renewal_floor(
             AND v.subject->>'judgment_id'=j.judgment_id AND v.at=j.judged_at
             AND v.subject->>'task_id'=task AND coalesce(v.subject->>'repo_id',repo)=repo
             AND coalesce(v.subject->>'sprint_id',sprint)=sprint
+          LEFT JOIN review_legacy_pr_scope p
+            ON (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id)
           WHERE (j.repo_id,j.sprint_id,j.task_id,j.head_sha)=(repo,sprint,task,target)
             AND j.outcome='accepted' AND v.seq<m.seq
             -- Only a definite attribution to a different PR can exclude
             -- the old acceptance. Keep SHA-only and ambiguous rows in scope.
-            AND (pr_no IS NULL OR coalesce((v.subject->>'external_pr')::bigint,
-                CASE WHEN pr_checks AND NOT (v.subject ? 'approval_seq')
-                     THEN review_input_pr(j) END, pr_no)=pr_no)
+            -- The prior verdict owns its policy, including a saved false.
+            -- Unbound legacy rows retain the conservative SHA-wide scope.
+            AND (pr_no IS NULL OR coalesce(review_external_pr(j,v.subject,p.pr_checks),pr_no)=pr_no)
             AND (SELECT here FROM guards WHERE seq<v.seq ORDER BY seq DESC LIMIT 1))
 $$;
 
@@ -1539,22 +1554,18 @@ CREATE OR REPLACE FUNCTION review_support_at(
 ) RETURNS boolean LANGUAGE sql STABLE AS $$
     WITH verdict AS (
         SELECT j.head_sha,j.judged_at,j.facts->'inputs' AS inputs,v.seq,
-               -- G1 may supply the unique external PR recovered from
-               -- the original inputs when there is no internal review.
-               -- An unbound guard vote cannot replace its withdrawn approval.
-               coalesce((v.subject->>'external_pr')::bigint,
-                   CASE WHEN pr_no IS NOT NULL AND NOT EXISTS (
-                       SELECT FROM review_transitions t
-                       WHERE (t.repo_id,t.sprint_id,t.task_id)=(repo,sprint,task))
-                   THEN pr_no END) AS external_pr,
-               coalesce((v.subject->>'pr_checks')::boolean,
-                   (SELECT p.pr_checks FROM review_legacy_pr_scope p
-                    WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id))) AS pr_checks,
-               NOT (v.subject ? 'approval_seq') AS legacy,
+               CASE WHEN pr_no IS NULL THEN review_external_pr(j,v.subject,p.pr_checks)
+                    ELSE (v.subject->>'external_pr')::bigint END AS external_pr,
+               -- Missing legacy policy or required PR attribution cannot
+               -- silently become a SHA-only approval.
+               pr_no IS NULL AND NOT (v.subject ? 'approval_seq')
+                   AND p.pr_checks IS NOT FALSE AS needs_pr,
                (v.subject->>'review_cut')::bigint AS review_cut
         FROM judgments j JOIN history v ON v.action='verdict.recorded' AND v.at=j.judged_at
           AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=task
           AND coalesce(v.subject->>'repo_id',repo)=repo AND coalesce(v.subject->>'sprint_id',sprint)=sprint
+        LEFT JOIN review_legacy_pr_scope p
+          ON (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id)
         WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=(repo,sprint,task,event_no)
           AND j.outcome='accepted'
     ), reviews AS (
@@ -1582,16 +1593,11 @@ CREATE OR REPLACE FUNCTION review_support_at(
         -- Older judgments may list a returning guard's approval as well
         -- as the external vote. It cannot replace a withdrawn renewal.
         CROSS JOIN LATERAL (
-            -- With no internal binding to restore, G1 recovered the
-            -- legacy external PR only because this repo requires PR checks.
-            -- Compare earlier inputs at that same scope. A recorded policy
-            -- (including false) takes precedence. A bare internal PR or a
-            -- modern SHA-only receipt cannot establish this fallback.
             SELECT review_renewal_floor(repo,sprint,task,v.head_sha,
-                        coalesce(v.external_pr,pr_no),v.seq,
-                        coalesce(v.pr_checks,v.legacy AND v.external_pr IS NOT NULL)) AS floor_seq
+                        coalesce(v.external_pr,pr_no),v.seq) AS floor_seq
         ) renewal
-        WHERE NOT g.blocked AND NOT EXISTS (SELECT FROM reviews WHERE state='changes_requested' AND later)
+        WHERE (NOT v.needs_pr OR v.external_pr IS NOT NULL)
+          AND NOT g.blocked AND NOT EXISTS (SELECT FROM reviews WHERE state='changes_requested' AND later)
           AND NOT EXISTS (SELECT FROM active WHERE state='changes_requested')
           AND (v.external_pr IS NULL OR pr_no IS NULL OR v.external_pr=pr_no)
           AND ((v.external_pr IS NULL AND renewal.floor_seq IS NULL AND g.supported)

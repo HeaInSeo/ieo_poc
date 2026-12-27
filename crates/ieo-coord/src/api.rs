@@ -3164,15 +3164,7 @@ pub(crate) fn issue_assignment(
         let met = match verdict {
             None => false,
             Some(_) if !need_accepted => true,
-            Some(j) => acceptance_still_supported(
-                tx,
-                j.get(0),
-                j.get(1),
-                pid,
-                j.get(2),
-                j.get(3),
-                Some(ctx),
-            )?,
+            Some(j) => acceptance_still_supported(tx, j.get(0), j.get(1), pid, j.get(2), j.get(3))?,
         };
         if !met {
             unmet.push(rej(
@@ -4183,7 +4175,6 @@ pub(crate) fn acceptance_still_supported(
     task: &str,
     head: &str,
     verdict_seq: i64,
-    prerequisite_ctx: Option<&Ctx>,
 ) -> Result<bool, Resp> {
     // G2 applies even to external-only approval without a review lifecycle.
     if development_head(tx, repo, sprint, task)?.is_none_or(|dev| dev.get::<_, &str>(0) != head) {
@@ -4203,30 +4194,9 @@ pub(crate) fn acceptance_still_supported(
     {
         return Ok(false);
     }
-    // Resolve claims, objections and external reviews at the same
-    // boundary used to restore completed handoffs. Keep the explicit
-    // PR lookup under both role locks.
-    let mut pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
-    if pr.is_none()
-        && let Some(ctx) = prerequisite_ctx
-    {
-        // Legacy external judgments have no internal PR binding. A saved
-        // false is a SHA-wide decision even if checks are enabled later.
-        // Use the same per-judgment policy as review_support_at.
-        let configured = !crate::github_write::judgment_checks(tx, ctx, repo, head, None)?;
-        let scope = tx.query_one(
-            "SELECT coalesce(p.pr_checks,$5),
-                    CASE WHEN coalesce(p.pr_checks,$5) THEN review_input_pr(j) END
-             FROM judgments j LEFT JOIN review_legacy_pr_scope p USING (repo_id,judgment_id)
-             WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=($1,$2,$3,$4)",
-            &[&repo, &sprint, &task, &verdict_seq, &configured],
-        )?;
-        pr = scope.get(1);
-        if scope.get::<_, bool>(0) && pr.is_none() {
-            // Required attribution cannot come from later PR evidence.
-            return Ok(false);
-        }
-    }
+    // Supply only the internal binding. SQL resolves the external scope
+    // from the verdict itself for G1, reviewer release and handoff replay.
+    let pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
     Ok(tx
         .query_one(
             "SELECT review_support_at($1,$2,$3,$4,NULL,$5)",
@@ -4357,7 +4327,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     let mut used = Vec::new();
     let internal_pr = crate::review_store::pull_request(tx, &repo, &sprint_id, &task_id)?;
     // With no PR, judgment_checks only asks whether this repo requires
-    // PR checks. Use that same policy when interpreting legacy inputs.
+    // PR checks. This setting belongs to the new judgment only.
     let pr_checks = !crate::github_write::judgment_checks(tx, ctx, &repo, &head_sha, None)?;
     let external_pr = if internal_pr.is_none() && pr_checks {
         external_judgment_pr(tx, &repo, &head_sha)?
@@ -4382,15 +4352,8 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     // Guardrail objections still block regardless of the boundary.
     let renewal_floor: Option<i64> = tx
         .query_one(
-            "SELECT review_renewal_floor($1,$2,$3,$4,$5,NULL,$6)",
-            &[
-                &repo,
-                &sprint_id,
-                &task_id,
-                &head_sha,
-                &pull_request,
-                &pr_checks,
-            ],
+            "SELECT review_renewal_floor($1,$2,$3,$4,$5,NULL)",
+            &[&repo, &sprint_id, &task_id, &head_sha, &pull_request],
         )?
         .get(0);
     let lifecycle_blocked = crate::review_store::blocks_rejudgment(
@@ -4692,7 +4655,7 @@ fn judge(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req) -> R {
     let mut receipt = json!({"judgment_id": jid, "repo_id": repo, "sprint_id": sprint_id, "task_id": task_id,
                 "outcome": outcome, "head_sha": head_sha, "review_cut":review_cut, "approval_seq":approval_seq});
     if pr_checks {
-        // Handoff replay must interpret legacy inputs as this judgment did.
+        // Preserve the policy in effect when this verdict was recorded.
         receipt["pr_checks"] = json!(true);
     }
     if let Some(pr) = external_pr {
@@ -6511,7 +6474,7 @@ fn migrate_inner(
             "INSERT INTO review_legacy_pr_scope(repo_id,judgment_id,pr_checks)
              SELECT repo_id,judgment_id,repo_id=ANY($1::text[]) FROM (
                  SELECT repo_id,judgment_id FROM review_pending_pr_scope
-                 UNION ALL
+                 UNION
                  SELECT repo_id,judgment_id FROM review_external_pr_scope_to_bind
              ) scopes
              ON CONFLICT (repo_id,judgment_id) DO NOTHING",

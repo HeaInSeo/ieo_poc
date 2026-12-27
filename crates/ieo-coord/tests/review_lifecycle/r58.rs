@@ -601,3 +601,153 @@ fn p07_r63_1_legacy_external_scope_is_fixed_before_first_issuance() {
     }
     assert!(unexpected.is_empty(), "{unexpected:?}");
 }
+
+fn prior_policy(e: &Env) -> Option<bool> {
+    e.db()
+        .query_one(
+            "SELECT (SELECT pr_checks FROM review_legacy_pr_scope
+         WHERE repo_id='repo-a' AND judgment_id='prior-external')",
+            &[],
+        )
+        .unwrap()
+        .get(0)
+}
+
+#[test]
+fn p07_r64_1_modern_external_scope_survives_policy_switch() {
+    let (cfg, _dir, _api) = checks();
+    let mut mismatches = Vec::new();
+    for (first, pr) in [(false, 8), (true, 8), (true, 7)] {
+        let Some(mut e) = start_with_github(first.then_some(cfg.clone())) else {
+            return;
+        };
+        r18_plan(&e, false);
+        external_evidence(&e, "configured");
+        assert_eq!(
+            judge(&e, "prior-external", "01-01").1["outcome"],
+            "accepted"
+        );
+        let original = prior_record(&e);
+        assert_eq!(original.1.get("approval_seq"), Some(&Value::Null));
+        assert_eq!(original.1["external_pr"].as_u64(), first.then_some(7));
+        review(&e, pr, "later", "q", "changes_requested");
+        let allow = first && pr == 8;
+        for boot in 0..3 {
+            if boot == 0 {
+                if allow {
+                    // Issue for the first time only after changing the policy.
+                    issued_once(&e, false);
+                    continue;
+                }
+            } else {
+                restart(&mut e, (!first).then_some(&cfg));
+            }
+            assert_eq!(prior_policy(&e), None);
+            assert_eq!(count(&e, "SELECT count(*) FROM review_transitions"), 0);
+            let next = r13_next(&e, false);
+            let issued = count(
+                &e,
+                "SELECT count(*) FROM assignments WHERE assignment_id='D2'",
+            );
+            let attempts = count(
+                &e,
+                "SELECT coalesce(sum(issued),0)::bigint FROM task_attempts WHERE task_id='01-02'",
+            );
+            println!(
+                "P07 R64-1 first={first} objection={pr} boot={boot} next={} issued={issued} attempts={attempts}",
+                next.0
+            );
+            assert_eq!(prior_record(&e), original);
+            if next.0 != expected(u64::from(boot == 2), allow) {
+                mismatches.push((first, pr, boot));
+                continue;
+            }
+            if !allow {
+                r17_prerequisite_denied(next);
+            }
+            issued_once(&e, allow);
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}
+
+#[test]
+fn p07_r64_2_handoff_uses_each_prior_verdict_scope() {
+    let (cfg, _dir, _api) = checks();
+    let mut mismatches = Vec::new();
+    for legacy in [false, true] {
+        for first in [false, true] {
+            let Some(mut e) = start_with_github(first.then_some(cfg.clone())) else {
+                return;
+            };
+            external_start(&mut e, legacy, first.then_some(&cfg));
+            let original = prior_record(&e);
+            let pin = legacy.then_some(first);
+            assert_eq!(prior_policy(&e), pin);
+            return_to_pr(&e, 8);
+            review(&e, 8, "x", "x", "approved");
+            review(&e, 8, "no", "q", "changes_requested");
+            review(&e, 8, "clear", "q", "dismissed");
+            let current = (!first).then_some(&cfg);
+            restart(&mut e, current);
+            assert_eq!(prior_policy(&e), pin);
+            let j = judge(&e, "J2", "01-01");
+            assert_eq!(j.0, 201, "{j:?}");
+            let used = j.1["facts"]["inputs"].as_array().unwrap();
+            assert!(used.contains(&json!("claim:returned-yes")));
+            let x = used.contains(&json!("evidence:x"));
+            let g = release(&e);
+            let d = r13_next(&e, false);
+            let case = format!("legacy={legacy} first={first}");
+            println!(
+                "P07 R64-2 {case} pin={pin:?} J2={} x={x} G6={} D2={}",
+                j.1["outcome"], g.0, d.0
+            );
+            assert_eq!(prior_record(&e), original);
+            let outcome = if first { "accepted" } else { "not_accepted" };
+            if j.1["outcome"] != outcome
+                || x != first
+                || (g.0, d.0) != (expected(0, first), expected(0, first))
+            {
+                mismatches.push(case);
+                continue;
+            }
+            issued_once(&e, first);
+            if !first {
+                retained(&e);
+                r17_prerequisite_denied(d);
+                review(&e, 8, "fresh", "z", "approved");
+                retained(&e);
+                r17_prerequisite_denied(r13_next(&e, false));
+                issued_once(&e, false);
+                let new = judge(&e, "J3", "01-01");
+                assert_eq!(new.1["outcome"], "accepted", "{new:?}");
+                let used = new.1["facts"]["inputs"].as_array().unwrap();
+                assert!(
+                    used.contains(&json!("evidence:fresh"))
+                        && used.contains(&json!("claim:returned-yes"))
+                        && !used.contains(&json!("evidence:x"))
+                );
+                assert_eq!((release(&e).0, r13_next(&e, false).0), (201, 201));
+                issued_once(&e, true);
+            }
+            restart(&mut e, current);
+            assert_eq!((release(&e).0, r13_next(&e, false).0), (200, 200));
+            assert_eq!(
+                count(
+                    &e,
+                    "SELECT count(*) FROM assignments WHERE assignment_id='G6' AND generation=0"
+                ),
+                1
+            );
+            issued_once(&e, true);
+            assert_eq!(prior_record(&e), original);
+            assert_eq!(prior_policy(&e), pin);
+            println!(
+                "P07 R64-2 {case} renewed={} G6=201/200 D2=201/200 issued=1 attempts=1",
+                !first
+            );
+        }
+    }
+    assert!(mismatches.is_empty(), "{mismatches:?}");
+}

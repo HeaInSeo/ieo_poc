@@ -1395,7 +1395,7 @@ fn completed_review(
     if verdict.get::<_, Option<bool>>(0) != Some(true) {
         return Ok(false);
     }
-    crate::api::acceptance_still_supported(tx, repo, sprint, task, head, verdict.get(1), None)
+    crate::api::acceptance_still_supported(tx, repo, sprint, task, head, verdict.get(1))
 }
 
 // A generation without a final receipt may still have run. Check the
