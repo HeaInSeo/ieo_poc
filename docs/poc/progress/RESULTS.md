@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review63-correction-20261227` · 원장 SHA-256 `428787463292fb829bf2caadb69740f48f0c8ff3198d022f9f7c8cc33085de27`
+계획 v1.3.3 · snapshot `p07-review64-correction-20261227` · 원장 SHA-256 `5479c822b3b0bf6b30dc97e986dda704093da1a472b19d3fb2570fb19916d2d7`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -58,7 +58,7 @@
 
 연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW63.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW64.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1868,6 +1868,38 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW63.md) |
 | verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW63.md","reports/tasks/04-07/p07/evidence/review63-after.txt","reports/tasks/04-07/p07/evidence/review63-regression.json"] |
+
+#### 회차 P07-REVIEW64-REPRO-20261227 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW64-REPRO-20261227 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-27T19:09:57+09:00 |
+| observed_at_source | review64-regression.json · run_observations.P07-REVIEW64-REPRO-20261227 · pre-confirmed |
+| verdict | FAIL |
+| checks | eb96416의 SHA 범위 판정에서 재기동 뒤 409→201, 인계 전 이관 판정에서 설정 변경 양방향 모두 재승인 조건이 역전됐다. main 생성 DB와 CI 형태에서 두 결함을 재현했다. |
+| candidate_sha | eb9641640b97eade1a2200c0544a44c9e84d66c4 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW64.md) |
+| verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW64.md","reports/tasks/04-07/p07/evidence/review64-before.txt","reports/tasks/04-07/p07/evidence/review64-regression.json"] |
+
+#### 회차 P07-REVIEW64-FIX-20261227 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-REVIEW64-FIX-20261227 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-27T19:22:57+09:00 |
+| observed_at_source | review64-regression.json · run_observations.P07-REVIEW64-FIX-20261227 · regression-confirmed |
+| verdict | PASS |
+| checks | 04-07 PR #140 제63차 반려 뒤 두 항목 교정. eb96416에서 설정만 바꿔도 D2가 발급되거나 이관 판정의 재승인 필요 여부가 뒤집혔다. 28bc492에서 SHA 범위의 이의 뒤 D2는 409 세 번, 배정·시도 0건이었다. 인계 후 신규와 이관 모두 J1 미설정이면 이의 해소 뒤 새 승인과 J3 수용까지 G6·D2 각 409, 최초 설정이면 다른 PR에서 J2 수용. 진행 시 각 201·재조회 200과 단일 배정을 확인했다. 통합 401건·단위 14건 통과, 별도 X-06 두 건 제외. 이전 DB 165개, 신규 16개 및 이전 1,149개 관측 대조. P07 115건. |
+| candidate_sha | 28bc492be78c0a965c917b6195a366361c6a7099 |
+| latest_report | [보고](../reports/tasks/04-07/p07/REVIEW64.md) |
+| verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
+| evidence | ["reports/tasks/04-07/p07/REVIEW64.md","reports/tasks/04-07/p07/evidence/review64-after.txt","reports/tasks/04-07/p07/evidence/review64-regression.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
