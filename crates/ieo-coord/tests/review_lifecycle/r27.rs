@@ -120,9 +120,7 @@ fn p07_r27_1_timed_out_round_still_counts() {
     }
 }
 
-// Place two observations inside a previous release's interval. The
-// timestamp (not the late insertion order) locates pre-cursor evidence.
-fn prior_turn(e: &Env, begin: &str) {
+fn clear_old_review_cuts(e: &Env) {
     legacy_shape(
         e,
         "review_transitions",
@@ -135,6 +133,12 @@ fn prior_turn(e: &Env, begin: &str) {
         "UPDATE history SET subject=subject-'evidence_cut' WHERE action='assignment.issued'",
         &[],
     );
+}
+
+// Place two observations inside a previous release's interval. The
+// timestamp (not the late insertion order) locates pre-cursor evidence.
+fn prior_turn(e: &Env, begin: &str) {
+    clear_old_review_cuts(e);
     for (k, sha) in [("away", SHA2), ("back", SHA1)] {
         let sql = format!(
             "INSERT INTO evidence(repo_id,evidence_id,kind,sha,body,ingested_by,stored_at)
@@ -155,6 +159,89 @@ fn prior_turn(e: &Env, begin: &str) {
         );
     }
 }
+
+// Recreate main's OLDREF input in a single checkout. Record the old ref's
+// departure and return between reissue and submit, including the ingest
+// journal. Stage them until approval so the current live gate cannot
+// retire the reviewer while we are still constructing the old database.
+fn legacy_old_ref(e: &Env) {
+    ready_sprint(e, 4);
+    r11_develop(e, 0, SHA1);
+    assert_eq!(r19_guard(e, 0, SHA1).0, 201);
+    let claim = r10_claim("claim-ok", "G1", 0, SHA1, 1, false);
+    assert_eq!(e.post("gr-a", "/v0/agent/reports", &claim).0, 202);
+    r22_reissue(e, 1, true);
+
+    let mut db = e.db();
+    let mut observations = db.transaction().unwrap();
+    for (id, sha) in [("away", SHA2), ("back", SHA1)] {
+        let body = json!({"repo_id":"repo-a","evidence_id":id,"kind":"branch_head",
+            "sha":sha,"ref":"refs/heads/p07","source_ref":id});
+        let subject = json!({"evidence_id":id,"kind":"branch_head","sha":sha});
+        observations
+            .execute(
+                "INSERT INTO evidence(repo_id,evidence_id,kind,sha,body,ingested_by)
+                 VALUES ('repo-a',$1,'branch_head',$2,$3,'fixture')",
+                &[&id, &sha, &body],
+            )
+            .unwrap();
+        observations
+            .execute(
+                "INSERT INTO history(actor,action,subject)
+                 VALUES ('fixture','evidence.ingested',$1)",
+                &[&subject],
+            )
+            .unwrap();
+    }
+    submit(e, 0, SHA1);
+    let mut event = r10_event("yes", "approve", SHA1, 0);
+    event["report_id"] = json!("claim-ok");
+    event["report_revision"] = json!(1);
+    assert_eq!(e.post("assigner", REVIEW, &event).1["approved_head"], SHA1);
+    observations.commit().unwrap();
+    r11_evidence(e, SHA1, "all");
+
+    // Main had neither cursors nor a branch binding. Let the actual
+    // migration reconstruct the binding instead of keeping today's cut.
+    clear_old_review_cuts(e);
+    legacy_shape(
+        e,
+        "history",
+        "DELETE FROM history WHERE action='review.branch_bound'",
+        &[],
+    );
+}
+
+fn check_old_ref_interval(e: &Env) {
+    // Both main's HTTP snapshot and the CI fixture must exercise the same
+    // pre-submission window on p07, with the final pin on other.
+    assert_eq!(
+        count(e, "SELECT count(*) FROM history
+                  WHERE action='review.branch_bound' AND actor='coordinator-migration'
+                    AND subject->>'branch_ref'='refs/heads/other' AND NOT (subject ? 'evidence_cut')"),
+        1
+    );
+    let rows = e.db().query(
+        "SELECT ev.evidence_id, ev.sha FROM evidence ev
+         JOIN history h ON h.seq=review_observation_seq(ev.repo_id,ev.seq,true)
+         JOIN history dev ON dev.action='assignment.issued'
+           AND dev.subject->>'role'='development' AND dev.subject->>'generation'='1'
+         JOIN history guard ON guard.action='assignment.issued' AND guard.subject->>'role'='guardrail'
+         JOIN review_transitions t ON t.request->>'action'='submit'
+         WHERE ev.body->>'ref'='refs/heads/p07' AND ev.evidence_id IN ('away','back')
+           AND guard.seq<dev.seq AND dev.seq<h.seq AND ev.stored_at<=t.recorded_at
+           AND t.history_cut IS NULL AND t.evidence_cut IS NULL
+           AND NOT (guard.subject ? 'evidence_cut')
+         ORDER BY h.seq",
+        &[],
+    ).unwrap();
+    let observed: Vec<_> = rows
+        .iter()
+        .map(|r| (r.get::<_, &str>(0), r.get::<_, &str>(1)))
+        .collect();
+    assert_eq!(observed, [("away", SHA2), ("back", SHA1)]);
+}
+
 #[test]
 fn p07_r27_2_preissue_ref_is_not_the_final_pin() {
     let Some((init, cfg, _dir, api)) = github_before_submit() else {
@@ -163,29 +250,25 @@ fn p07_r27_2_preissue_ref_is_not_the_final_pin() {
     drop(init);
     for retired in [true, false] {
         let mut e = start_with_github(Some(cfg.clone())).unwrap();
-        if !retired || !old(&mut e, "OLDREF") {
+        if retired {
+            if !old(&mut e, "OLDREF") {
+                legacy_old_ref(&e);
+            }
+        } else {
             ready_sprint(&e, 4);
             r11_develop(&e, 0, SHA1);
-            if retired {
-                assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
-            }
             r22_reissue(&e, 1, true);
-            if !retired {
-                turn(&e);
-                assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
-            }
+            turn(&e);
+            assert_eq!(r19_guard(&e, 0, SHA1).0, 201);
             submit(&e, 0, SHA1);
             r10_verdict(&e, "ok", SHA1, 0, false);
             r11_evidence(&e, SHA1, "all");
-            if retired {
-                prior_turn(
-                    &e,
-                    "SELECT issued_at FROM assignments WHERE role='guardrail'",
-                );
-            }
         }
         for pass in 1..=2 {
             restart(&mut e, Some(&cfg));
+            if retired {
+                check_old_ref_interval(&e);
+            }
             let current = e
                 .post(
                     "gr-a",
@@ -206,6 +289,7 @@ fn p07_r27_2_preissue_ref_is_not_the_final_pin() {
                 assert_eq!(repro, 409);
                 assert_eq!(decision, "not_accepted");
             } else {
+                assert_eq!(repro, if pass == 1 { 202 } else { 200 });
                 assert_eq!(merged, (200, if pass == 1 { 2 } else { 0 }));
                 assert_eq!(decision, "accepted");
             }
