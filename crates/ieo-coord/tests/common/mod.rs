@@ -63,7 +63,7 @@ pub struct TestHttpServer {
 }
 
 impl TestHttpServer {
-    fn start(app: Arc<App>, cfg: Config) -> (String, Self) {
+    pub(super) fn start(app: Arc<App>, cfg: Config) -> (String, Self) {
         let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").expect("bind"));
         let addr = server.server_addr().to_ip().expect("addr").to_string();
         let serving = Arc::clone(&server);
@@ -128,7 +128,7 @@ pub type PrincipalRow = (
     Option<&'static str>,
 );
 
-pub const PRINCIPALS: [PrincipalRow; 22] = [
+pub const PRINCIPALS: [PrincipalRow; 23] = [
     // role supervisors' checkpoint report credentials (02-04 decision item 9)
     (
         "sup-dev-a",
@@ -200,6 +200,13 @@ pub const PRINCIPALS: [PrincipalRow; 22] = [
         "user",
         &["review:semantic"],
         &["repo-b"],
+        None,
+    ),
+    (
+        "assign-user",
+        "user",
+        &["coordinator:assign"],
+        &["repo-a"],
         None,
     ),
     (

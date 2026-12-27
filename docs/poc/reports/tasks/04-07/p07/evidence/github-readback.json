@@ -1,0 +1,75 @@
+{
+  "repo": "HeaInSeo/ieo_poc_test",
+  "date_kst": "2026-12-14",
+  "method": "GET",
+  "protection": {
+    "admins": true,
+    "approvals": 0,
+    "checks": [
+      {
+        "app_id": 15368,
+        "context": "repository-smoke"
+      },
+      {
+        "app_id": 5977700,
+        "context": "ieo-independent-verdict"
+      }
+    ],
+    "strict": true
+  },
+  "actions": {
+    "allowed": [
+      "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+    ],
+    "github_owned": false,
+    "verified": false
+  },
+  "checks": [
+    {
+      "app_id": 5977700,
+      "conclusion": "success",
+      "head_sha": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+      "id": 144088132991,
+      "name": "ieo-independent-verdict"
+    },
+    {
+      "app_id": 15368,
+      "conclusion": "success",
+      "head_sha": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+      "id": 143963468557,
+      "name": "repository-smoke"
+    }
+  ],
+  "review": {
+    "commit_id": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+    "id": 6162951902,
+    "reviewer_id": 126678443,
+    "state": "APPROVED"
+  },
+  "pr": {
+    "author_id": 362672181,
+    "head": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+    "number": 3,
+    "state": "open"
+  },
+  "open_prs": [
+    {
+      "author_id": 362672181,
+      "head": "3b0c64046d49bb60dca8b98e872de8d7fcea7770",
+      "number": 3,
+      "state": "open"
+    },
+    {
+      "author_id": 362672181,
+      "head": "5dfd988447e8e02081575bc0e9eea753bcc3024e",
+      "number": 2,
+      "state": "open"
+    },
+    {
+      "author_id": 126678443,
+      "head": "93984e654d36117aece5bab778f7205be2fc5a9f",
+      "number": 1,
+      "state": "open"
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+running 6 tests
+test p07_r18_cross_repo_prerequisite_reads_one_review_state ... P07 R18-2 blocked=false concurrent=201
+
+thread 'p07_r18_cross_repo_prerequisite_reads_one_review_state' (3028317) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5563:5:
+(201, Object {"assignment_id": String("B1"), "attempts_issued": Number(1), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-b"), "role": String("development"), "sprint_id": String("P06-B"), "sprint_revision": Number(1), "target_sha": String("3333333333333333333333333333333333333333"), "task_id": String("00-02")})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r18_external_acceptance_requires_latest_development_sha ...
+thread 'p07_r18_external_acceptance_requires_latest_development_sha' (3028339) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5563:5:
+(201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("3333333333333333333333333333333333333333"), "task_id": String("01-02")})
+FAILED
+test p07_r18_first_push_binds_review_before_submit ...
+thread 'p07_r18_first_push_binds_review_before_submit' (3028368) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5990:9:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("d3ab7524e73b8943b7622fec103c341b66446be4"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+test p07_r18_historical_rejection_cannot_overrule_new_external_acceptance ...
+thread 'p07_r18_historical_rejection_cannot_overrule_new_external_acceptance' (3028529) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6234:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r18_refused_push_keeps_bound_pr_observation ...
+thread 'p07_r18_refused_push_keeps_bound_pr_observation' (3028557) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6094:5:
+assertion `left == right` failed: (201, Object {"approved_head": Null, "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Pending"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: 201
+ right: 409
+FAILED
+test p07_r18_unclaimed_replacement_retains_last_closed_checkpoint ... P07 R18-5 replacement=unclosed next=409
+P07 R18-5 replacement=accepted next=409
+P07 R18-5 replacement=none next=409
+
+thread 'p07_r18_unclaimed_replacement_retains_last_closed_checkpoint' (3028718) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6415:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    p07_r18_cross_repo_prerequisite_reads_one_review_state
+    p07_r18_external_acceptance_requires_latest_development_sha
+    p07_r18_first_push_binds_review_before_submit
+    p07_r18_historical_rejection_cannot_overrule_new_external_acceptance
+    p07_r18_refused_push_keeps_bound_pr_observation
+    p07_r18_unclaimed_replacement_retains_last_closed_checkpoint
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 63 filtered out; finished in 12.14s

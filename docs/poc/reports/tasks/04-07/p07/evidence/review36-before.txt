@@ -1,0 +1,49 @@
+running 5 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_1_renewal_requires_remaining_support ... P07 R36-1 keep=false pass=0 next=201 before=(3, 3) after=(4, 4)
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_1_renewal_requires_remaining_support' (2836) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5598:5:
+(201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_2_legacy_branch_order_across_review ... P07 prior DB BRWAIT
+P07 R36-2 tag=BRWAIT pass=0 reversed=true violations=0 judgment="accepted" merge=(200, 2) intents=1
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_2_legacy_branch_order_across_review' (2856) panicked at crates/ieo-coord/tests/review_lifecycle/r36.rs:154:13:
+assertion `left == right` failed
+  left: (0, String("accepted"), (200, 2), 1)
+ right: (1, String("not_accepted"), (409, 0), 0)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_3_objection_between_transfers ... P07 R36-3 dismissed=false pass=0 closed=true changes=0 violations=0 judgment="accepted" next=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_3_objection_between_transfers' (2912) panicked at crates/ieo-coord/tests/review_lifecycle/r36.rs:211:13:
+assertion `left == right` failed
+  left: (17, 17, 0, 0, String("accepted"))
+ right: (0, 0, 1, 1, String("not_accepted"))
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_4_explicit_open_before_replacement ... P07 prior DB OPENSWAP
+P07 R36-4 mode=OPENSWAP pass=0 current=true late="current" queue=202
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_4_explicit_open_before_replacement' (2932) panicked at crates/ieo-coord/tests/review_lifecycle/r30.rs:202:13:
+assertion `left == right` failed
+  left: (Bool(true), String("current"), 202, 0)
+ right: (Bool(false), String("preserved_late"), 409, 0)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_5_late_reference_uses_storage_order ... P07 R36-5 takeover_first=false reversed=true late=preserved_late replay=stable reference={"attempt_id":"D-t-r16-0","delivery_id":"D-t-r16-0","request_id":"D-t-r16-0","session_id":"r16-0","status":"matched_claim"}
+P07 R36-5 takeover_first=true reversed=true late=preserved_late replay=stable reference={"status":"unknown"}
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_5_late_reference_uses_storage_order' (2965) panicked at crates/ieo-coord/tests/review_lifecycle/r36.rs:316:5:
+assertion `left == right` failed
+  left: [Object {"attempt_id": String("D-t-r16-0"), "delivery_id": String("D-t-r16-0"), "request_id": String("D-t-r16-0"), "session_id": String("r16-0"), "status": String("matched_claim")}, Object {"status": String("unknown")}]
+ right: [Object {"status": String("unknown")}, Object {"attempt_id": String("D-t-r16-0"), "delivery_id": String("D-t-r16-0"), "request_id": String("D-t-r16-0"), "session_id": String("r16-0"), "status": String("matched_claim")}]
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_1_renewal_requires_remaining_support
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_2_legacy_branch_order_across_review
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_3_objection_between_transfers
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_4_explicit_open_before_replacement
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::p07_r36_5_late_reference_uses_storage_order
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 166 filtered out; finished in 2.62s

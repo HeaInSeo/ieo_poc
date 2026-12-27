@@ -1,0 +1,19 @@
+running 2 tests
+test p07_fourth_rejection_records_one_limit_decision ...
+thread 'p07_fourth_rejection_records_one_limit_decision' (657373) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2162:5:
+assertion `left == right` failed: {"rejections":[{"code":"OWNERSHIP_CONFLICT","correction":"check the review deadline, decision request and invalidation of the previous head","field":"target_sha","message":"the current review cannot grant new Guardrail authority for this candidate","retryable_after_edit":true}]}
+  left: 409
+ right: 202
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_timeout_serializes_delivery_result_and_activity ... P07 D2_not_called=before activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=after activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=concurrent activity=InProgress timeout=1 revoked=1 replay=200
+ok
+
+failures:
+
+failures:
+    p07_fourth_rejection_records_one_limit_decision
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 11 filtered out; finished in 9.66s

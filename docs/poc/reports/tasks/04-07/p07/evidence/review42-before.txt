@@ -1,0 +1,34 @@
+running 3 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_1_departure_before_invalidation ... P07 prior DB NOPINRETURN
+P07 R42-1 bind_first=false pass=0 violations=0 approved=true judgment="accepted" merge=(200, 2) intents=1
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_1_departure_before_invalidation' (4330) panicked at crates/ieo-coord/tests/review_lifecycle/r42.rs:50:13:
+assertion `left == right` failed
+  left: (0, true, String("accepted"), (200, 2), 1)
+ right: (1, false, String("not_accepted"), (409, 0), 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_2_vote_before_invalidation ... P07 R42-2 early=true reboot=false reported=true reuse=201 active=true recorded=2
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_2_vote_before_invalidation' (4386) panicked at crates/ieo-coord/tests/review_lifecycle/r42.rs:122:17:
+assertion `left == right` failed
+  left: (201, Bool(true), 2)
+ right: (409, Bool(false), 0)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_3_confirmation_before_import ... P07 prior DB PUSHSETTLED
+P07 R42-3 tag=PUSHSETTLED pass=0 next=409 attempts=0 violations=0 departures=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_3_confirmation_before_import' (4403) panicked at crates/ieo-coord/tests/review_lifecycle/r42.rs:199:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: (409, 0, 0, 0)
+ right: (201, 1, 0, 0)
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_1_departure_before_invalidation
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_2_vote_before_invalidation
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::p07_r42_3_confirmation_before_import
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 184 filtered out; finished in 1.62s

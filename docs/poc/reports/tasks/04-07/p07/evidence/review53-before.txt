@@ -1,0 +1,56 @@
+running 2 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::p07_r53_1_external_approval_must_postdate_objection_even_without_required_checks ... P07 R53-1 configured=false mode=early second="accepted" totals=(2, 2) next=201
+P07 R53-1 configured=false mode=live second="accepted" totals=(2, 2) next=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::p07_r53_1_external_approval_must_postdate_objection_even_without_required_checks' (6716) panicked at crates/ieo-coord/tests/review_lifecycle/r53.rs:45:13:
+assertion `left == right` failed
+  left: (String("accepted"), (2, 2), 201)
+ right: (String("not_accepted"), (1, 1), 409)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::p07_r53_2_delayed_handoff_uses_verdict_at_confirmation ... P07 R53-2 mode=none legacy=false pass=0 closed=true changes=0 violations=0
+P07 R53-2 mode=none legacy=false pass=1 closed=true changes=0 violations=0
+P07 R53-2 mode=none legacy=false pass=2 closed=true changes=0 violations=0
+P07 R53-2 mode=none legacy=true pass=0 closed=true changes=0 violations=0
+P07 R53-2 mode=none legacy=true pass=1 closed=true changes=0 violations=0
+P07 R53-2 mode=none legacy=true pass=2 closed=true changes=0 violations=0
+P07 R53-2 mode=after legacy=false pass=0 closed=true changes=0 violations=0
+P07 R53-2 mode=after legacy=false pass=1 closed=true changes=0 violations=0
+P07 R53-2 mode=after legacy=false pass=2 closed=true changes=0 violations=0
+P07 R53-2 mode=after legacy=true pass=0 closed=true changes=0 violations=0
+P07 R53-2 mode=after legacy=true pass=1 closed=true changes=0 violations=0
+P07 R53-2 mode=after legacy=true pass=2 closed=true changes=0 violations=0
+P07 R53-2 mode=before legacy=false pass=0 closed=true changes=0 violations=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::p07_r53_2_delayed_handoff_uses_verdict_at_confirmation' (6777) panicked at crates/ieo-coord/tests/review_lifecycle/r53.rs:172:17:
+assertion `left == right` failed
+  left: (true, true, 0, 0)
+ right: (false, true, 1, 1)
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::p07_r53_1_external_approval_must_postdate_objection_even_without_required_checks
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::p07_r53_2_delayed_handoff_uses_verdict_at_confirmation
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 218 filtered out; finished in 8.29s
+
+chain_e2e
+running 1 test
+test p07_r21_retired_before_open_never_reaches_the_supervisor ... P07 R21-4 status=409 result=null starts=0 deliveries=0
+P07 R53-3 response={"code":"REVIEW_DELIVERY_DENIED","message":"a retired review generation cannot receive work"}
+
+thread 'p07_r21_retired_before_open_never_reaches_the_supervisor' (710512) panicked at crates/ieo-coord/tests/chain_e2e.rs:1752:9:
+assertion `left == right` failed
+  left: Object {"code": String("REVIEW_DELIVERY_DENIED"), "message": String("a retired review generation cannot receive work")}
+ right: Object {"rejections": Array [Object {"code": String("STALE_ASSIGNMENT"), "correction": String("issue a new review generation before delivery"), "field": String("generation"), "message": String("a retired review generation cannot receive work"), "retryable_after_edit": Bool(true)}]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    p07_r21_retired_before_open_never_reaches_the_supervisor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.97s

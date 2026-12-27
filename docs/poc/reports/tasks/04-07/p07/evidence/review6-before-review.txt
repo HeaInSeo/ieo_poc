@@ -1,0 +1,25 @@
+running 2 tests
+test p07_fourth_rejection_records_one_limit_decision ...
+thread 'p07_fourth_rejection_records_one_limit_decision' (658948) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2162:5:
+assertion `left == right` failed: {"rejections":[{"code":"OWNERSHIP_CONFLICT","correction":"check the review deadline, decision request and invalidation of the previous head","field":"target_sha","message":"the current review cannot grant new Guardrail authority for this candidate","retryable_after_edit":true}]}
+  left: 409
+ right: 202
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_timeout_serializes_delivery_result_and_activity ... P07 D2_not_called=before activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=after activity=InProgress timeout=1 revoked=1 replay=200
+P07 concurrent_wait=activity_snapshot
+
+thread 'p07_timeout_serializes_delivery_result_and_activity' (659017) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2284:9:
+assertion `left == right` failed: order=concurrent {"approved_head":null,"developer_push_allowed":false,"outcome":"recorded","phase":"TimedOut","pull_request":7,"replacement_candidate":true,"review_activity":"Unclaimed","unauthorized_head_change":false}
+  left: String("Unclaimed")
+ right: "InProgress"
+FAILED
+
+failures:
+
+failures:
+    p07_fourth_rejection_records_one_limit_decision
+    p07_timeout_serializes_delivery_result_and_activity
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 11 filtered out; finished in 8.63s

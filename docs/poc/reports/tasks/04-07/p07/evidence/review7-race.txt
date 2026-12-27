@@ -1,0 +1,54 @@
+Run 1
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="Claimed" replay=200
+ok
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="InProgress" replay=200
+ok
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="Unclaimed" replay=200
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 6.42s
+
+Run 2
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="Claimed" replay=200
+ok
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="InProgress" replay=200
+ok
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="Unclaimed" replay=200
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 6.28s
+
+Run 3
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="Claimed" replay=200
+ok
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="InProgress" replay=200
+ok
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="Unclaimed" replay=200
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 7.66s
+
+Run 4
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="Claimed" replay=200
+ok
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="InProgress" replay=200
+ok
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="Unclaimed" replay=200
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 8.25s
+
+Run 5
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="Claimed" replay=200
+ok
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="InProgress" replay=200
+ok
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="Unclaimed" replay=200
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 7.15s

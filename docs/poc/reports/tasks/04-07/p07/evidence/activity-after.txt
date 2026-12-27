@@ -1,0 +1,18 @@
+
+running 1 test
+P07 activity=Unclaimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+
+thread 'p07_review_timeout_uses_current_takeover_and_first_action_across_restart' (1399755) panicked at crates/ieo-coord/tests/review_lifecycle.rs:264:13:
+assertion `left == right` failed: {"rejections":[{"code":"RECOVERY_REQUIRED","correction":"approve a recovery and deliver with it (approveRecovery)","field":"checkpoint_json.recovery_id","message":"the latest checkpoint 1 is an unfinished run: a takeover over it names the approval of that checkpoint its delivery used (none), not none","retryable_after_edit":true}]}
+  left: 409
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test p07_review_timeout_uses_current_takeover_and_first_action_across_restart ... FAILED
+
+failures:
+
+failures:
+    p07_review_timeout_uses_current_takeover_and_first_action_across_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 8 filtered out; finished in 3.10s
+

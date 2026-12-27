@@ -1,0 +1,8 @@
+running 5 tests
+test review_lifecycle::tests::correction_reopens_push_then_rechecks_the_new_candidate ... ok
+test review_lifecycle::tests::new_approval_does_not_erase_an_unauthorized_push ... ok
+test review_lifecycle::tests::timeout_classifies_boundaries_without_changing_review_state ... ok
+test review_lifecycle::tests::fourth_rejection_blocks_further_correction ... ok
+test review_lifecycle::tests::unauthorized_head_change_invalidates_approval_even_without_reassignment ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.00s

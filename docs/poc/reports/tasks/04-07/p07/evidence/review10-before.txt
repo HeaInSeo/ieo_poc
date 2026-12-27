@@ -1,0 +1,74 @@
+review_lifecycle
+
+running 6 tests
+test p07_pending_review_fences_fast_forward_and_forced_head_changes ...
+thread 'p07_pending_review_fences_fast_forward_and_forced_head_changes' (1674151) panicked at crates/ieo-coord/tests/review_lifecycle.rs:1074:9:
+assertion `left == right` failed: (201, Object {"approved_head": Null, "developer_push_allowed": Bool(true), "outcome": String("recorded"), "phase": String("Correction"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: String("recorded")
+ right: "preserved_late"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r10_approved_generation_survives_same_sha_issue ...
+thread 'p07_r10_approved_generation_survives_same_sha_issue' (1674263) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2399:5:
+assertion `left == right` failed
+  left: 201
+ right: 409
+FAILED
+test p07_r10_first_expiry_without_assignment_budget_reports_revocation ...
+thread 'p07_r10_first_expiry_without_assignment_budget_reports_revocation' (1674280) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2485:13:
+[{"impact":"추가 세대를 발급하지 않는다. 현재 담당은 유지된다.","label":"정지 유지"},{"impact":"사용자가 새 상한을 승인해 새 명세 revision으로 등록하면 재개한다.","label":"상한 변경 후 재개"}]
+FAILED
+test p07_r10_fourth_replacement_reject_notifies_once_with_budget_left ...
+thread 'p07_r10_fourth_replacement_reject_notifies_once_with_budget_left' (1674356) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2560:10:
+missing review limit decision
+FAILED
+test p07_r10_out_of_order_claim_cannot_restore_approval ...
+thread 'p07_r10_out_of_order_claim_cannot_restore_approval' (1674387) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2273:13:
+assertion `left == right` failed: r10-2-false
+  left: String("accepted")
+ right: "not_accepted"
+FAILED
+test p07_r10_rechecks_replacement_at_issue_for_the_whole_pr ...
+thread 'p07_r10_rechecks_replacement_at_issue_for_the_whole_pr' (1674428) panicked at crates/ieo-coord/tests/review_lifecycle.rs:2355:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("GB"), "attempts_issued": Number(2), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("1111111111111111111111111111111111111111"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+
+failures:
+
+failures:
+    p07_pending_review_fences_fast_forward_and_forced_head_changes
+    p07_r10_approved_generation_survives_same_sha_issue
+    p07_r10_first_expiry_without_assignment_budget_reports_revocation
+    p07_r10_fourth_replacement_reject_notifies_once_with_budget_left
+    p07_r10_out_of_order_claim_cannot_restore_approval
+    p07_r10_rechecks_replacement_at_issue_for_the_whole_pr
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 14 filtered out; finished in 7.20s
+
+
+chain_e2e
+
+running 2 tests
+test p07_r10_checkpoint_after_open ...
+thread 'p07_r10_checkpoint_after_open' (1674529) panicked at crates/ieo-coord/tests/chain_e2e.rs:1622:9:
+assertion `left == right` failed: post_open (201, Object {"assignment_id": String("G2"), "attempts_issued": Number(2), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("1111111111111111111111111111111111111111"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r10_checkpoint_before_open ...
+thread 'p07_r10_checkpoint_before_open' (1674633) panicked at crates/ieo-coord/tests/chain_e2e.rs:1622:9:
+assertion `left == right` failed: pre_open (201, Object {"assignment_id": String("G2"), "attempts_issued": Number(2), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("1111111111111111111111111111111111111111"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+
+failures:
+
+failures:
+    p07_r10_checkpoint_after_open
+    p07_r10_checkpoint_before_open
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 10 filtered out; finished in 3.55s

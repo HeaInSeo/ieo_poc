@@ -1,0 +1,25 @@
+running 2 tests
+test r26::p07_r65_1_first_timeout_decision_precedes_any_assignment_limit ... P07 R65-1 live regular=false spent=2 advice=true decision=1 client=1 replay=200 changed=201 new=201
+P07 R65-1 live regular=true spent=4 advice=false decision=1 client=1 replay=200 changed=201 new=409
+P07 R65-1 live regular=false spent=4 advice=false decision=1 client=1 replay=200 changed=201 new=409
+
+thread 'r26::p07_r65_1_first_timeout_decision_precedes_any_assignment_limit' (204) panicked at crates/ieo-coord/tests/review_lifecycle/r26.rs:865:5:
+incorrect first notice: [(true, 4), (false, 4)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::p07_r65_1_restore_timeout_decision_at_original_round ... P07 R65-1 restored regular=false spent=2 at_migration=4 advice=true decision=1 client=1 link=1 replay=200x2 original=true
+P07 prior DB TIMEOUT
+P07 R65-1 restored regular=true spent=4 at_migration=4 advice=false decision=1 client=1 link=1 replay=200x2 original=true
+P07 R65-1 restored regular=false spent=4 at_migration=4 advice=false decision=1 client=1 link=1 replay=200x2 original=true
+
+thread 'r26::p07_r65_1_restore_timeout_decision_at_original_round' (314) panicked at crates/ieo-coord/tests/review_lifecycle/r26.rs:962:5:
+incorrect restored notice: [(true, 4), (false, 4)]
+FAILED
+
+failures:
+
+failures:
+    r26::p07_r65_1_first_timeout_decision_precedes_any_assignment_limit
+    r26::p07_r65_1_restore_timeout_decision_at_original_round
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 239 filtered out; finished in 4.90s

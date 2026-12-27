@@ -1,0 +1,32 @@
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="InProgress" replay=200
+
+thread 'p07_timeout_uses_takeover_order_claimed' (690451) panicked at crates/ieo-coord/tests/chain_e2e.rs:1572:9:
+assertion `left == right` failed: [("requested-first", 3, false), ("requested-second", 1, true)]
+  left: String("InProgress")
+ right: "Claimed"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="Claimed" replay=200
+
+thread 'p07_timeout_uses_takeover_order_in_progress' (690551) panicked at crates/ieo-coord/tests/chain_e2e.rs:1572:9:
+assertion `left == right` failed: [("requested-first", 3, true), ("requested-second", 1, false)]
+  left: String("Claimed")
+ right: "InProgress"
+FAILED
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="InProgress" replay=200
+
+thread 'p07_timeout_uses_takeover_order_unclaimed' (690723) panicked at crates/ieo-coord/tests/chain_e2e.rs:1572:9:
+assertion `left == right` failed: [("requested-first", 0, false), ("requested-second", 1, true)]
+  left: String("InProgress")
+ right: "Unclaimed"
+FAILED
+
+failures:
+
+failures:
+    p07_timeout_uses_takeover_order_claimed
+    p07_timeout_uses_takeover_order_in_progress
+    p07_timeout_uses_takeover_order_unclaimed
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 7 filtered out; finished in 8.74s

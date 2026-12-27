@@ -1,0 +1,66 @@
+running 7 tests
+test p07_r14_bound_branch_departure_survives_a_return ... P07 R14-3 approved=true unrelated=0 departure=0
+
+thread 'p07_r14_bound_branch_departure_survives_a_return' (1847187) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4408:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r14_departed_claims_are_history_even_before_revocation ... P07 R14-7 restart=false previous=true late=true disposition="current" claims=1 outcome="not_accepted"
+
+thread 'p07_r14_departed_claims_are_history_even_before_revocation' (1847226) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4549:9:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+FAILED
+test p07_r14_first_timeout_and_g5_order ... P07 R14-6 before=None after=202 notice="만료된 검토 권한을 회수했다. 사용자가 승인한 배정 상한을 명세에 반영하고 현재 head와 배정 자격, PR별 대체 미사용과 남은 검토 횟수·예산을 재확인한다."
+P07 R14-6 before=Some(202) after=409 notice=null
+
+thread 'p07_r14_first_timeout_and_g5_order' (1847242) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4496:9:
+assertion `left == right` failed
+  left: Some(202)
+ right: Some(409)
+FAILED
+test p07_r14_invalidate_original_after_move_to_other_task ... P07 R14-5 invalidate=409 reverted=null foreign=409
+
+thread 'p07_r14_invalidate_original_after_move_to_other_task' (1847365) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4452:5:
+assertion `left == right` failed: (409, Object {"code": String("REVIEW_HEAD_MISMATCH"), "message": String("candidate is not the current development head")})
+  left: 409
+ right: 201
+FAILED
+test p07_r14_main_ci_and_followups_share_judgment_snapshot ... P07 R14-2 blocked=false concurrent="accepted" after="not_accepted" accepted/successor=(1, 1)
+
+thread 'p07_r14_main_ci_and_followups_share_judgment_snapshot' (1847393) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4341:5:
+assertion failed: blocked
+FAILED
+test p07_r14_rejected_merge_fences_future_requests_after_restart ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=e8088e4c4a2bd3ca37a81f3e47926a262c24547e 48727eeb873220134bcfbfab4c170170cff85585 refs/heads/topic/test
+P07 case=head-race approved_sha=48727eeb873220134bcfbfab4c170170cff85585 actual_head=e8088e4c4a2bd3ca37a81f3e47926a262c24547e successful_merges=0
+P07 R14-1 status=409 different_key=502 puts=2 departure=0 extra_intents=1 effect=true
+
+thread 'p07_r14_rejected_merge_fences_future_requests_after_restart' (1847428) panicked at crates/ieo-coord/tests/review_lifecycle.rs:1779:9:
+assertion `left == right` failed
+  left: (502, 2, 0, 1, true)
+ right: (409, 1, 1, 0, false)
+FAILED
+test p07_r14_replace_unclaimed_handoff ... P07 R14-4 replacement=409 after_unclaimed_expiry=true
+
+thread 'p07_r14_replace_unclaimed_handoff' (1847712) panicked at crates/ieo-coord/tests/review_lifecycle.rs:3997:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    p07_r14_bound_branch_departure_survives_a_return
+    p07_r14_departed_claims_are_history_even_before_revocation
+    p07_r14_first_timeout_and_g5_order
+    p07_r14_invalidate_original_after_move_to_other_task
+    p07_r14_main_ci_and_followups_share_judgment_snapshot
+    p07_r14_rejected_merge_fences_future_requests_after_restart
+    p07_r14_replace_unclaimed_handoff
+
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 38 filtered out; finished in 18.00s

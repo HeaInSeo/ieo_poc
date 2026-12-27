@@ -1,0 +1,22 @@
+running 2 tests
+test p07_g5_after_replacement_timeout_also_respects_the_four_review_limit ...
+thread 'p07_g5_after_replacement_timeout_also_respects_the_four_review_limit' (1162038) panicked at crates/ieo-coord/tests/review_lifecycle.rs:532:5:
+assertion `left == right` failed: (409, Object {"code": String("REVIEW_TIMEOUT_NOT_DUE"), "message": String("the pending review has not reached the timeout"), "review_activity": String("Unclaimed"), "warning": Bool(false)})
+  left: 409
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_g5_after_replacement_timeout_requires_a_new_candidate ... P07 R8 ceiling=1 expired=2 active=0 replacements=1 G5=202 replay=409 event=limit-POC-01-01-01-guardrail-c1 outbox=1 raised_same=409 options=["정지 유지: 추가 세대를 발급하지 않는다. 현재 담당은 유지된다.","상한 변경 후 재개: 사용자가 새 상한을 승인해 새 명세 revision으로 등록하면 재개한다."] resume=null
+P07 R8 new_before_invalidation=409 old_after_invalidation=409 new_after_invalidation=201
+
+thread 'p07_g5_after_replacement_timeout_requires_a_new_candidate' (1162056) panicked at crates/ieo-coord/tests/review_lifecycle.rs:670:9:
+정지 유지: 추가 세대를 발급하지 않는다. 현재 담당은 유지된다.
+FAILED
+
+failures:
+
+failures:
+    p07_g5_after_replacement_timeout_also_respects_the_four_review_limit
+    p07_g5_after_replacement_timeout_requires_a_new_candidate
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 13 filtered out; finished in 2.58s

@@ -1,0 +1,470 @@
+{
+  "base": "ade6afd83e48abe81f974fcae8f7a36e46be59b7",
+  "implementation": "cc212c06f27fd5c5e17c2cced8e21ec9d4a58e2f",
+  "source_sha256": {
+    "contracts/ieo-api-v0.openapi.yaml": "7fda220af858083b7e86292bd764c4b8f5840c75f254b78bee2852bb793d9217",
+    "crates/ieo-coord/src/api.rs": "b7deb52618b12b2f4369c4bdfb2db0518f4072c07041d8fd540cf0feda83ace6",
+    "crates/ieo-coord/src/github_write.rs": "defbc0e30bc1858d20b02198cbcce75a7d234d596ca325cc902975c283f888ab",
+    "crates/ieo-coord/src/review_lifecycle.rs": "49a1df2aac23287de28ef96d1dfc2619ad8a0b48ecfc5ab419ccb18ae3a931dc",
+    "crates/ieo-coord/src/review_store.rs": "ace058d6acbaf11c118f4fde8267174621f5b1c1dee97769bc2c14cc67df1904",
+    "crates/ieo-coord/tests/review_lifecycle.rs": "dc583537f89f064fd83504cac5ec3b6feb8b2d9bf9fe044a286f5a52bef43b69"
+  },
+  "mode": "isolated",
+  "db": "PostgreSQL 17",
+  "fixture_umask": "022",
+  "model_calls": 0,
+  "github_writes": 0,
+  "prior": {
+    "executable_sha256": "4a3487aee1f6842e0a7dbe2eb15ce40f96c529fc9c6b0451da1e72f0fab998a6",
+    "raw_sha256": "90314bf26faa3519637e378e89282d864278aafb6be10c72a2b1c2c3e22cade2",
+    "failed": 6,
+    "sha256": "361e6517f2ffebc512c5949e164d5328d6e3f880bdca58db44cdff1348977101"
+  },
+  "targets": [
+    {
+      "name": "review_lifecycle",
+      "passed": 51,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "bda5901bb9aed45229408810ec7db6ef1f402c7875b9d3cb77e358800859930a",
+      "executable_sha256": "77b2fb8d89b98adde0714a62ec73394d04e06cbdf1dd2a499bba606b6dbdab87",
+      "cases": [
+        "github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge",
+        "historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle",
+        "p07_fourth_rejection_records_one_limit_decision",
+        "p07_g5_after_replacement_timeout_also_respects_the_four_review_limit",
+        "p07_g5_after_replacement_timeout_requires_a_new_candidate",
+        "p07_only_current_unwithdrawn_independent_approval_allows_judgment",
+        "p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover",
+        "p07_pending_review_fences_fast_forward_and_forced_head_changes",
+        "p07_r10_approved_generation_survives_same_sha_issue",
+        "p07_r10_first_expiry_without_assignment_budget_reports_revocation",
+        "p07_r10_fourth_replacement_reject_notifies_once_with_budget_left",
+        "p07_r10_out_of_order_claim_cannot_restore_approval",
+        "p07_r10_rechecks_replacement_at_issue_for_the_whole_pr",
+        "p07_r11_development_returns_to_reviewed_sha",
+        "p07_r11_different_events_cannot_reopen_a_stale_verdict",
+        "p07_r11_fourth_invalidation_reports_review_exhaustion",
+        "p07_r11_g5_after_invalidation_reports_revocation",
+        "p07_r11_issuance_serializes_with_final_delivery_fence",
+        "p07_r11_latest_rejection_overrides_approval_once",
+        "p07_r11_new_task_cannot_strand_pending_review",
+        "p07_r11_replacement_requires_service_even_with_assign_scope",
+        "p07_r13_approval_protected_until_task_completion",
+        "p07_r13_closed_guardrail_handoff_to_next_task",
+        "p07_r13_departure_fences_takeover_and_repro_queue",
+        "p07_r13_g5_before_invalidation_cannot_leave_stale_advice",
+        "p07_r13_judgment_serializes_ci_and_review",
+        "p07_r13_late_revision_keeps_current_claim_and_receipt",
+        "p07_r13_merge_get_departure_survives_return_and_restart",
+        "p07_r13_pending_can_expire_after_developer_moves",
+        "p07_r13_replacement_caller_checked_before_g5",
+        "p07_r13_required_ci_cannot_be_substituted",
+        "p07_r14_bound_branch_departure_survives_a_return",
+        "p07_r14_departed_claims_are_history_even_before_revocation",
+        "p07_r14_first_timeout_and_g5_order",
+        "p07_r14_invalidate_original_after_move_to_other_task",
+        "p07_r14_main_ci_and_followups_share_judgment_snapshot",
+        "p07_r14_rejected_merge_fences_future_requests_after_restart",
+        "p07_r14_replace_unclaimed_handoff",
+        "p07_r15_approved_overflow_cannot_consume_revocation_notice",
+        "p07_r15_authorized_correction_retires_prior_claim_and_reproduction",
+        "p07_r15_closed_pull_preserves_only_bound_departures",
+        "p07_r15_judgment_and_reconciled_merge_use_one_snapshot",
+        "p07_r15_reassignment_needs_current_branch_at_issue_and_transition",
+        "p07_r15_stopped_review_can_handoff_only_after_matching_end",
+        "p07_review_revisions_are_local_to_the_candidate_and_generation",
+        "p07_review_timeout_uses_current_takeover_and_first_action_across_restart",
+        "p07_timeout_serializes_delivery_result_and_activity",
+        "pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded",
+        "review_transitions_use_current_assignments_and_preserve_late_reports",
+        "timed_out_review_can_invalidate_and_reassign_a_new_head",
+        "timeout_fences_the_old_assignment_and_replacement_is_spent_once"
+      ],
+      "sha256": "7fa2dae160935f0069ca2616fdeccc7ab48df395d786dcf2a9ada65879267319"
+    },
+    {
+      "name": "coordinator",
+      "passed": 86,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "787a17bf4fd649dfbf1fc039508738772ed26225f3ca4aa7311e1023cdf589c2",
+      "executable_sha256": "ad9140126fd239bbde32eb9e31f1879bec44ab6cfce1cd8588f230b445762e85",
+      "cases": [
+        "a_binding_sprint_id_is_reserved_against_imports",
+        "a_draft_revision_never_changes_a_running_execution",
+        "a_draft_with_unbound_limits_does_not_block_a_running_execution",
+        "a_failure_after_the_first_write_rolls_back_the_whole_request",
+        "a_lost_first_action_report_is_filled_from_the_run_checkpoint",
+        "a_pinned_continuation_obeys_the_latest_attempt_ceiling",
+        "a_raised_ceiling_reached_again_asks_again",
+        "a_repo_stop_keeps_its_report_when_the_pending_deliveries_cannot_be_read",
+        "a_running_assignment_stays_on_its_revision",
+        "a_sprint_cannot_be_moved_to_another_repo",
+        "a_takeover_is_stored_only_for_a_delivery_of_its_assignment_generation",
+        "a_test_id_cannot_take_over_an_existing_sprint_or_the_notion_id",
+        "an_http_statement_waits_at_most_the_statement_timeout",
+        "an_import_owned_sprint_changes_only_through_imports",
+        "an_import_replay_answers_only_within_its_repo",
+        "an_import_whose_url_names_another_page_is_refused",
+        "an_imported_draft_can_be_promoted_only_with_its_own_tasks_and_source",
+        "an_imported_draft_with_unresolved_reasons_cannot_execute",
+        "attempt_ceiling_is_cumulative_and_records_one_decision_request",
+        "authentication_and_scope_refusals_change_nothing",
+        "branch_heads_and_assignment_branches_are_checked_refs",
+        "c2_a_binding_sprint_id_is_reserved_for_its_repo",
+        "c2_a_copy_under_another_sprint_id_is_still_gated",
+        "c2_a_re_gating_import_stops_a_running_assignment",
+        "c2_a_trusted_release_and_review_allow_execution",
+        "c2_a_user_exception_applies_only_to_its_test_and_repo",
+        "c2_an_exception_covers_only_the_content_it_approved",
+        "c2_an_exception_does_not_lift_missing_inputs",
+        "c2_claimed_release_without_a_trusted_record_is_refused",
+        "c2_content_returning_to_a_gated_state_gates_again",
+        "c2_gated_import_cannot_execute_even_with_reasons_removed",
+        "c2_the_startup_check_refuses_a_binding_on_another_repos_sprint",
+        "central_checkpoints_keep_sequence_identity_and_tamper_reports",
+        "claims_are_kept_apart_from_the_completion_judgment",
+        "claims_late_duplicate_stale_and_mismatched",
+        "completed_evidence_stays_with_its_task_after_development_moves_on",
+        "concurrent_duplicates_and_competing_issuers",
+        "converting_a_sprint_again_is_a_new_revision_not_a_task_conflict",
+        "credentials_refuse_inconsistent_principals",
+        "development_and_guardrail_claims_race_into_one_ordered_stream",
+        "draft_and_superseded_revisions_are_not_assignable",
+        "event_pages_are_append_only_and_reads_change_nothing",
+        "every_emitted_code_is_declared_in_the_openapi_contract",
+        "g1_a_copy_with_a_relabelled_kind_or_another_digest_is_still_gated",
+        "g2_identical_content_on_two_pages_is_gated_and_excepted_per_page",
+        "g3_a_page_belongs_to_one_test_id",
+        "g4_migration_from_earlier_keys_keeps_a_page_imported_under_two_test_ids",
+        "github_reviews_count_only_at_the_head_and_comments_do_not_clear_changes_requested",
+        "h1_a_reference_rewritten_to_another_imported_page_does_not_hide_the_cited_content",
+        "h2_every_reader_takes_the_same_latest_import",
+        "h3_an_exception_recorded_without_a_page_never_matches",
+        "health_is_liveness_only_and_needs_no_credential",
+        "human_input_conversion_needs_an_approved_binding",
+        "i1_only_the_named_pages_latest_content_hides_the_cited_digest",
+        "i2_a_replay_matches_the_highest_revision_whatever_the_clock",
+        "i2_an_import_is_stamped_after_the_registry_lock",
+        "i2_the_gate_reads_the_highest_revision_whatever_the_clock",
+        "import_sprint_numbers_and_own_revisions_do_not_conflict",
+        "independent_repos_progress_separately",
+        "k1_a_page_imported_under_two_test_ids_fails_closed",
+        "l3_page_ids_are_accepted_only_in_canonical_form",
+        "label_and_estimate_changes_keep_a_prerequisite_verdict_but_definition_changes_void_it",
+        "n2_a_re_gated_page_keeps_an_unchanged_executable_copy_refused",
+        "notion_import_registers_a_draft_once_and_revises_on_change",
+        "one_assignment_id_raced_by_two_roles_never_errors",
+        "only_an_executable_reviewed_newer_revision_sets_a_pinned_ceiling",
+        "ownership_head_is_compare_and_swap",
+        "p04_judgment_revision_foreign_key_rejects_missing_revision",
+        "p04_registration_fences_stale_assignment_and_serializes_registry_across_repos",
+        "p04_repo_b_commits_while_repo_a_write_is_held",
+        "policy_is_pinned_and_fails_closed",
+        "prerequisites_need_a_verified_accepted_verdict",
+        "registration_is_format_intake_and_semantic_review_is_separate",
+        "repo_scope_role_control_needs_its_scope_and_reports_unreachable_roles",
+        "repro_requests_new_must_be_current_replays_are_not_requeued",
+        "resume_judgment_compares_local_central_and_assignment",
+        "review_inputs_are_current_independent_and_for_the_head",
+        "self_review_is_refused",
+        "the_assignment_chain_is_read_by_clients_of_its_repo_only",
+        "u2_an_imported_sprint_with_a_01_07_error_gets_the_01_07_code_first",
+        "u2_an_older_revision_of_an_imported_sprint_gets_the_revision_code_first",
+        "u2_ownership_covers_every_outcome_the_01_07_checks_accept",
+        "u2_the_import_gate_follows_the_01_07_checks_and_the_repo_rule",
+        "verdict_uses_github_and_run_evidence_for_the_recorded_sha_only",
+        "verdicts_judge_the_assigned_revision_and_a_changed_task_needs_a_new_verdict",
+        "whoever_registered_or_promoted_a_revision_cannot_review_it"
+      ]
+    },
+    {
+      "name": "chain_e2e",
+      "passed": 12,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "880404784a44a894e2c105d5100b50099ab570378f0a6ab08a9d5c9d80f81070",
+      "executable_sha256": "ea90e731276795ca48fcde9bba286435f8d90db183fff66a60bed5f9f0a064be",
+      "cases": [
+        "p02_supervisor_applies_the_approved_document_before_completion",
+        "p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage",
+        "p07_correction_keeps_the_guardrail_checkpoint_lineage",
+        "p07_guardrail_takeover_and_revocation_are_serialized",
+        "p07_r10_checkpoint_after_open",
+        "p07_r10_checkpoint_before_open",
+        "p07_replacement_reaches_the_supervisor_once",
+        "p07_timeout_uses_takeover_order_claimed",
+        "p07_timeout_uses_takeover_order_in_progress",
+        "p07_timeout_uses_takeover_order_unclaimed",
+        "the_chain_links_delivery_takeover_and_first_action",
+        "the_chain_links_delivery_takeover_and_first_action_over_grpc"
+      ]
+    },
+    {
+      "name": "delivery_e2e",
+      "passed": 4,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "3fa62779530a60bb30482d32a85745362fbf341f406359406d4463ab2796feae",
+      "executable_sha256": "9ac6d47a2fa6a5567697e02b984e05e3926fd2ae1f2db8bdc1288c2f056f548d",
+      "cases": [
+        "deliveries_go_through_compare_budget_and_the_supervisor",
+        "deliveries_go_through_compare_budget_and_the_supervisor_over_grpc",
+        "failover_delivery_competes_on_one_budget_lock",
+        "failover_delivery_shares_approval_checkpoint_and_restart_reconciliation"
+      ]
+    },
+    {
+      "name": "recovery_e2e",
+      "passed": 2,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "37d464d1c19a113722c4f82be7776f11688080adff4418806a7e5c08b7294609",
+      "executable_sha256": "3caa8924fdaa88c18de71a356f1aa768bea766289eea1c04c7fad8ffe078660f",
+      "cases": [
+        "a_person_approves_one_new_session_over_an_unfinished_checkpoint",
+        "a_person_approves_one_new_session_over_an_unfinished_checkpoint_over_grpc"
+      ]
+    },
+    {
+      "name": "version_reconcile",
+      "passed": 2,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "107f33c0b0a1613b48753c0dcc84ef3f7cb22d461347a800653b8a7b1787561e",
+      "executable_sha256": "932851a6d5ca591ef715aff53899b26967557aadf36b86a563fa7527fdf60dca",
+      "cases": [
+        "p02_coordinator_blocks_completion_without_document_application",
+        "p02_missed_delivery_and_source_change"
+      ]
+    },
+    {
+      "name": "repro_worker",
+      "passed": 1,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "72fa5d9f8665fe842abdfc6b565eccb0b54d267bac0a791457a7a73b527a6f63",
+      "executable_sha256": "6b4f8e4c6bbc4f880b5dee344d059b31ef3c9bebaeb778a04ebe5aa64d5d5c7a",
+      "cases": [
+        "queued_reproduction_is_isolated_and_reconciled_without_another_start"
+      ]
+    },
+    {
+      "name": "checkpoint_e2e",
+      "passed": 2,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "7d3960a50a86c3f8fc954a63430af587a5e44571406e186008f584797b01de07",
+      "executable_sha256": "389ca3b84050bc464cdde68bb690c7ddcdfa0305ae6387d3f089ce0e287dcb1e",
+      "cases": [
+        "checkpoints_are_reported_compared_and_judged_across_restarts",
+        "checkpoints_are_reported_compared_and_judged_across_restarts_over_grpc"
+      ]
+    },
+    {
+      "name": "design_gate",
+      "passed": 1,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "21c5f8983945b27e777d728b01a25a317fccb3daeece40ef714f45aaa93bc85c",
+      "executable_sha256": "e77cbd8ba7785bea653003e56570b89a597a0a717f7fcacc47b71076292f9ed7",
+      "cases": [
+        "p01_independent_design_verdicts_gate_implementation_assignments"
+      ]
+    },
+    {
+      "name": "followups",
+      "passed": 7,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "5b83d796ad25f8d020bd4a3788f74069a7eea2227ffdeb6f4a10fdfc71e6281a",
+      "executable_sha256": "be4496ad1be90cfd11b2b481f13b92a496b6e9e01ede03675298203a5545cf2a",
+      "cases": [
+        "accepted_verdict_assigns_without_a_periodic_tick",
+        "attempt_ceiling_stays_waiting_with_one_durable_decision_request",
+        "recorded_but_not_accepted_last_result_also_wakes_the_plan",
+        "responsive_watcher_distinguishes_stalled_delivery_from_waiting",
+        "restarted_watcher_recovers_a_missed_event_without_reissuing",
+        "the_last_required_verdict_wakes_a_waiting_plan_without_a_watcher",
+        "verdict_and_watcher_compete_on_one_durable_assignment"
+      ]
+    },
+    {
+      "name": "grpc",
+      "passed": 11,
+      "failed": 0,
+      "ignored": [
+        "kind::product_paths",
+        "kind::write_config"
+      ],
+      "raw_sha256": "cdec94b7348c9b8303cbb046b7306d24d856e7924f855c57e63268129da39b7a",
+      "executable_sha256": "c241514d0b3c03b14d6a7baf5984ffacd3935d8390e47e221f44ab16e385f043",
+      "cases": [
+        "a_call_cancelled_before_commit_rolls_back",
+        "a_call_in_progress_is_answered_across_the_stop",
+        "a_record_stored_over_one_transport_replays_over_the_other",
+        "a_statement_past_the_deadline_rolls_back_as_deadline_exceeded",
+        "a_transaction_guard_that_refuses_the_commit_leaves_nothing",
+        "an_answer_lost_after_commit_is_found_by_its_key_and_not_stored_twice",
+        "both_transports_give_the_same_answers_and_the_same_database",
+        "database_unavailable_is_unavailable_with_its_trailer_and_health_follows",
+        "supervisor_operations_answer_the_assignment_and_store_claims",
+        "the_client_pre_check_refusal_is_the_front_end_answer",
+        "transport_limits_and_utf8_refusals"
+      ]
+    },
+    {
+      "name": "limits_e2e",
+      "passed": 2,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "05abe074ea821a07e44109baf8556f9e53223861e42d27672b42b16172b087b7",
+      "executable_sha256": "3ca629540dc3d9e061c5fecb413db4967347fe0d27f5736f50ecffbc88cd4a1c",
+      "cases": [
+        "assignment_limits_bound_and_stop_deliveries",
+        "assignment_limits_bound_and_stop_deliveries_over_grpc"
+      ]
+    },
+    {
+      "name": "operations",
+      "passed": 1,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "81923381805229ead5e0b2193246ac5fb46b02b4eca27ff99d78e13e757d6628",
+      "executable_sha256": "d2186b6d974a8e77de8dab8cc5052331042289b707c9ceba433103e4267c2cfe",
+      "cases": [
+        "routes_resolve_to_their_operations_and_shapes"
+      ]
+    },
+    {
+      "name": "roles",
+      "passed": 8,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "a1afce8502fc1967677b7a5c598dccf3b3c50514d29df1a9697674b540aa2165",
+      "executable_sha256": "4377bdffe692fddf4c2ec620932d1f15b51b3a0489edc117b2663d06c5a2f4b1",
+      "cases": [
+        "a_refused_stop_is_reported_without_waiting",
+        "a_role_that_does_not_stop_in_time_or_is_unreachable_is_reported",
+        "a_shared_quota_group_carries_a_usage_limit_to_every_member",
+        "an_unreachable_role_is_not_waited_for",
+        "both_roles_get_their_stop_before_either_is_waited_for",
+        "pending_external_requests_are_reasons_and_untracked_children_keep_a_stop_unconfirmed",
+        "repo_stop_sends_a_role_stop_to_each_and_reports_each_role",
+        "status_reads_both_roles_with_the_adapter_token"
+      ]
+    },
+    {
+      "name": "runtime_failover",
+      "passed": 16,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "91f4d800e3ff53b1a49ddc2f991166605dc4ef4daf5f29c3cd6f5d58e026473c",
+      "executable_sha256": "676fc28fe3de13cf37efad7e06dbf1eb3b1101eebfa1f5d7fc997e16b350a5d4",
+      "cases": [
+        "a_changed_worktree_head_blocks_recovery",
+        "a_conflict_cancels_exhaustion_as_proof_of_same_runtime_recovery",
+        "a_verified_no_send_preserves_recovery_when_only_the_alternate_is_fresh",
+        "both_exhausted_wait_and_recovery_submits_once",
+        "budget_approval_and_role_constraints_override_alternate_capacity",
+        "concurrent_resume_requests_send_only_one_remaining_stage",
+        "confirmed_no_effect_requires_observed_recovery_and_charges_the_first_attempt",
+        "confirmed_per_run_time_breach_blocks_even_if_budget_has_room",
+        "exhausted_pair_can_resume_when_only_the_recovered_runtime_has_fresh_evidence",
+        "exhausted_time_or_tokens_block_even_with_an_available_alternate",
+        "old_and_conflicting_exhaustion_cannot_trigger_failover",
+        "revocation_during_quota_observation_blocks_submission",
+        "swaps_both_directions_and_only_sends_the_remaining_stage_in_a_new_session",
+        "unknown_and_billable_overage_fail_closed",
+        "unresolved_effect_blocks_after_restart_then_verified_effect_skips_the_stage",
+        "verified_not_sent_does_not_consume_the_only_run"
+      ]
+    },
+    {
+      "name": "shutdown",
+      "passed": 2,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "719383aefd2151e349d8fe7b29efd846f4b0dcda5139c3c92a2520cc26aa21f7",
+      "executable_sha256": "c49b46b89d2d0741a81e7d556ddace19930b74f71cc29756d7d7444bc630bae2",
+      "cases": [
+        "a_binding_on_an_imported_test_id_stops_the_start",
+        "sigterm_stops_the_coordinator_with_exit_zero"
+      ]
+    },
+    {
+      "name": "spare_e2e",
+      "passed": 1,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "62a608c0d0925acc232de99d5e733bdeaeaaec8f05bfedcb8b70596272bba8e2",
+      "executable_sha256": "09db6e158ac8fa959255770115cdba217d85e5a9b15a359e0ed7bb3245b938b8",
+      "cases": [
+        "a_person_attaches_the_0205_spare_through_deliver_assignment"
+      ]
+    },
+    {
+      "name": "ieo_coord",
+      "passed": 14,
+      "failed": 0,
+      "ignored": [],
+      "raw_sha256": "b94ef18d665b8049c8b69a32bc03238fe9131125338241ddacc6f6ddd7eb0b8f",
+      "executable_sha256": "4f7833a66461dfb2dc79c7a5939d521283da409ee512b1cefcd6d3d7efe140d7",
+      "cases": [
+        "api::tests::an_unfinished_run_of_an_older_generation_is_reconciliation",
+        "api::tests::legacy_reasons_split_fail_closed",
+        "api::tests::the_github_head_is_the_final_basis_of_a_development_resume",
+        "delivery::tests::a_start_session_is_a_lowercase_uuid",
+        "delivery::tests::delivery_bounds_keep_the_call_inside_the_in_flight_window",
+        "delivery::tests::the_shutdown_waits_count_from_the_stop",
+        "delivery::tests::the_shutdown_waits_for_the_runs_being_finished",
+        "delivery::tests::the_spare_names_the_person_who_attached_it",
+        "review_lifecycle::tests::correction_reopens_push_then_rechecks_the_new_candidate",
+        "review_lifecycle::tests::fourth_rejection_blocks_further_correction",
+        "review_lifecycle::tests::new_approval_does_not_erase_an_unauthorized_push",
+        "review_lifecycle::tests::replacement_timeout_survives_invalidation_until_a_new_review_starts",
+        "review_lifecycle::tests::timeout_classifies_boundaries_without_changing_review_state",
+        "review_lifecycle::tests::unauthorized_head_change_invalidates_approval_even_without_reassignment"
+      ]
+    }
+  ],
+  "integration_passed": 209,
+  "unit_passed": 14,
+  "excluded_attempts": [
+    {
+      "reason": "short request ID in first R15-3 fixture",
+      "raw_sha256": "fc923dfe1d39582c9920b7a90a4d947ca762b7b53ea34f0e8efa64c9ad59e31c"
+    },
+    {
+      "reason": "shared Cargo target reused baseline executable",
+      "raw_sha256": "54f8b905f03bed65e2afb0e2f15636c9b0a53f486c13d26917a62560f7cd4d86",
+      "executable_sha256": "4a3487aee1f6842e0a7dbe2eb15ce40f96c529fc9c6b0451da1e72f0fab998a6",
+      "passed": 45,
+      "failed": 6
+    },
+    {
+      "reason": "branch check also applied to ordinary supervisor comparison assignments",
+      "target": "delivery_e2e",
+      "raw_sha256": "5ec337e8828a4045ed0bf50cac4da122a6259d4bfd5996f6e14e476eaf2d6615",
+      "executable_sha256": "e39cec97c61b04e8e73155029e6c1e0ce6edfef928bb28e64308fd53cabd593a",
+      "failed": 2
+    },
+    {
+      "reason": "branch check also applied to ordinary supervisor comparison assignments",
+      "target": "recovery_e2e",
+      "raw_sha256": "f99108f01b8111018c63330a58500f3857230c7f4c217e009788ea3b29df804c",
+      "executable_sha256": "9f3b75b021ad1f34f00786b23bc383233042ee8e43321084730930599277a025",
+      "failed": 2
+    },
+    {
+      "reason": "missing local image binding, not counted",
+      "target": "repro_worker",
+      "raw_sha256": "9f26603d8aae6e70e42ed5d2186deb976c39e68d5aead18b3f83fdb8d36a3bd5"
+    }
+  ],
+  "repro_images": [
+    "sha256:018dbecf6a31cfed1f83c218b5e428a52ac389ad46e495f72831641db49d85a9",
+    "sha256:e8fa4af83754cf3fa7135fd4ea0f04ae50e7150c6784c28b7e5452c2e6866d85"
+  ]
+}

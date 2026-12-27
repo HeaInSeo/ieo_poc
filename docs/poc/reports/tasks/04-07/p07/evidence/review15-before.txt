@@ -1,0 +1,56 @@
+running 6 tests
+test p07_r15_approved_overflow_cannot_consume_revocation_notice ... P07 R15-6 early=202 after_revoke=409
+
+thread 'p07_r15_approved_overflow_cannot_consume_revocation_notice' (1909976) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5122:5:
+assertion `left == right` failed
+  left: (202, 409)
+ right: (409, 202)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r15_authorized_correction_retires_prior_claim_and_reproduction ... P07 R15-3 before_new_review queue=202 report="current" current=true
+
+thread 'p07_r15_authorized_correction_retires_prior_claim_and_reproduction' (1910007) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4756:5:
+assertion `left == right` failed
+  left: 202
+ right: 409
+FAILED
+test p07_r15_closed_pull_preserves_only_bound_departures ... P07 R15-1 closed=409 reopened=200 GET/PUT=(4, 1) departures=0
+
+thread 'p07_r15_closed_pull_preserves_only_bound_departures' (1910038) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4641:5:
+assertion `left == right` failed
+  left: (409, 200, (4, 1), 0)
+ right: (409, 409, (3, 0), 1)
+FAILED
+test p07_r15_judgment_and_reconciled_merge_use_one_snapshot ... P07 R15-4 waited=false during="not_accepted" receipt=true after="accepted" receipt=true
+
+thread 'p07_r15_judgment_and_reconciled_merge_use_one_snapshot' (1910090) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4953:5:
+assertion failed: during.1["merged_sha"].is_null() && !receipt(&during.1) && blocked
+FAILED
+test p07_r15_reassignment_needs_current_branch_at_issue_and_transition ... P07 R15-2 observed=B still_assigned=A issue=201
+
+thread 'p07_r15_reassignment_needs_current_branch_at_issue_and_transition' (1910117) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4693:9:
+assertion `left == right` failed
+  left: 201
+ right: 409
+FAILED
+test p07_r15_stopped_review_can_handoff_only_after_matching_end ... P07 R15-5 stopped=4 checkpoints=8 dependent=true next=409
+P07 R15-5 unfinished=held latest_delivery_unknown=409
+P07 R15-5 stopped=4 checkpoints=8 dependent=false next=409
+
+thread 'p07_r15_stopped_review_can_handoff_only_after_matching_end' (1910152) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5075:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    p07_r15_approved_overflow_cannot_consume_revocation_notice
+    p07_r15_authorized_correction_retires_prior_claim_and_reproduction
+    p07_r15_closed_pull_preserves_only_bound_departures
+    p07_r15_judgment_and_reconciled_merge_use_one_snapshot
+    p07_r15_reassignment_needs_current_branch_at_issue_and_transition
+    p07_r15_stopped_review_can_handoff_only_after_matching_end
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 45 filtered out; finished in 13.29s

@@ -1,0 +1,158 @@
+running 51 tests
+test github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=e8968130c77416b7f7055d00832107b61661b09f 3739e36524e0eaadb215da806de6798d3c3c23a2 refs/heads/topic/test
+P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event=verdict-repo-b-p06-b-done receiver={"head_sha":"3739e36524e0eaadb215da806de6798d3c3c23a2","merged_sha":"4444444444444444444444444444444444444444","pr":7}
+P06 timeline request=merge-lost proof_release_barrier=2026-12-20 14:03:19.414501+00 receipt_observed=2026-12-20 14:03:19.522999+00 elapsed_ms=353 takeover_count=1 takeover={"assigned_at":"2026-12-20 14:03:19.554357+00","assignment_id":"P06-A2","checkpoint_sha256":"0fa55538b489010827ef7998231bbb74cef3b2a288105f18210cc29e016bb9b1","delivery_id":"D-t-repo-a-development-P06-A2-0-1","generation":0,"reported_by":"sup-dev-a","seq":1,"session_id":"p06-resumed-role","taken_at":"2026-12-20 14:03:19.752807+00"}
+P06 request=merge-lost confirmed=true elapsed_ms=353 additional_writes=0 successor=1 driver=review_lifecycle_test_pid:1993962 admission=coordinator_event event="verdict-repo-a-merge-reconciled" receipt={"head_sha":"3739e36524e0eaadb215da806de6798d3c3c23a2","merged_sha":"4444444444444444444444444444444444444444","outcome":"merged","reconciled":true}
+ok
+test historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle ... ok
+test p07_fourth_rejection_records_one_limit_decision ... P07 G5 revised_ceiling=4 issuance=409 option="검토 정책 재결정" resume="명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
+P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3
+ok
+test p07_g5_after_replacement_timeout_also_respects_the_four_review_limit ... P07 R8 ceiling=3 expired=2 active=0 replacements=1 G5=202 replay=409 event=limit-POC-01-01-01-guardrail-c3 outbox=1 raised_same=409 options=["정지 유지: 만료된 검토 배정의 권한을 이미 회수했다. 동일 후보에 대체 검토자를 추가 배정하지 않는다.","새 후보의 검토 조건 재확인: 명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다. 독립 검토 4회 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다."] resume="명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다. 독립 검토 4회 한도도 소진되어 검토 정책 변경에 대한 별도 승인과 정책 반영이 필요하다."
+P07 R8 new_before_invalidation=409 old_after_invalidation=409 new_after_invalidation=409
+ok
+test p07_g5_after_replacement_timeout_requires_a_new_candidate ... P07 R8 ceiling=1 expired=2 active=0 replacements=1 G5=202 replay=409 event=limit-POC-01-01-01-guardrail-c1 outbox=1 raised_same=409 options=["정지 유지: 만료된 검토 배정의 권한을 이미 회수했다. 동일 후보에 대체 검토자를 추가 배정하지 않는다.","새 후보의 검토 조건 재확인: 명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다."] resume="명세의 배정 상한을 올려도 동일 후보의 자동 대체는 불가하다. 새 후보는 승인된 배정 상한, 개발 head 변경, 이전 검토 무효화, 배정 자격과 잔여 예산을 다시 확인한다."
+P07 R8 new_before_invalidation=409 old_after_invalidation=409 new_after_invalidation=201
+ok
+test p07_only_current_unwithdrawn_independent_approval_allows_judgment ... P07 case=p07-original-approved head=1111111111111111111111111111111111111111 verdict=accepted event="verdict-repo-a-p07-original-approved"
+P07 case=p07-old-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-old-approval"
+P07 case=p07-self-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-self-approval"
+P07 case=p07-current-approval head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-current-approval"
+P07 case=p07-withdrawn-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-withdrawn-approval"
+P07 case=p07-correction-approved head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-correction-approved"
+ok
+test p07_only_the_revoked_runs_terminal_checkpoint_can_close_its_takeover ... P07 timeout after_run successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout after_run successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout error successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 timeout error successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate after_run successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate after_run successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate error successor_issued=false closed_noncurrent=1 replay=200 old_takeovers=1
+P07 invalidate error successor_issued=true closed_noncurrent=1 replay=200 old_takeovers=1
+ok
+test p07_pending_review_fences_fast_forward_and_forced_head_changes ... P07 R10-1 force=false late=preserved_late gap_push=409 intents=0
+P07 invalidation gap force=false repro=409 previous_head=0 old_report=preserved_late
+P07 force=false before=fa6d2c3cdf5fdfbce5193473a8a3f59871ce0ad5 after=bd4f64b76d10b9b23ac6e1392598812065d98d69 push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+P07 R10-1 force=true late=preserved_late gap_push=409 intents=0
+P07 invalidation gap force=true repro=409 previous_head=0 old_report=preserved_late
+P07 force=true before=bf22fac29de63b48e62729b9ffdde1b40601f6f7 after=7ce0380da0e7eee59d33b46cc08ee4460d4cf8ac push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+ok
+test p07_r10_approved_generation_survives_same_sha_issue ... P07 R10-5 same=409 unrelated=409 approved=retained new_head=201
+ok
+test p07_r10_first_expiry_without_assignment_budget_reports_revocation ... P07 R10-6 G5=202 duplicate=409 revoked=1 notice=1
+ok
+test p07_r10_fourth_replacement_reject_notifies_once_with_budget_left ... P07 R10-7 replacement_rejected=4 replay=200 fifth=409 notice=1
+ok
+test p07_r10_out_of_order_claim_cannot_restore_approval ... P07 R10-2 revisions=1,3,2 accepted_then_blocked merge=409x4 intents=0
+ok
+test p07_r10_rechecks_replacement_at_issue_for_the_whole_pr ... P07 R10-3 candidates=2 replacement=1 second=409 issued_unchanged
+ok
+test p07_r11_development_returns_to_reviewed_sha ... P07 R11-2 approved=false A-B-A stored=1 merge=409 writes=0 revoked=G1
+P07 R11-2 approved=true A-B-A stored=1 merge=409 writes=0 revoked=G1
+ok
+test p07_r11_different_events_cannot_reopen_a_stale_verdict ... P07 R11-1 stale_reject=true blocked=409x2 writes=0
+P07 R11-1 stale_reject=false blocked=409x2 writes=0
+ok
+test p07_r11_fourth_invalidation_reports_review_exhaustion ... P07 R11-5 invalidated=4 issued=4 notice=1 outbox=1 fifth=409
+ok
+test p07_r11_g5_after_invalidation_reports_revocation ... P07 R11-6 invalidation G5=202 replay=409 heads=0 issued=2 notice=1 outbox=1
+ok
+test p07_r11_issuance_serializes_with_final_delivery_fence ... P07 R11-7 fence_commit=1 issuance=201 stale_cas=409 lock_failures=0
+ok
+test p07_r11_latest_rejection_overrides_approval_once ... P07 R11-4 approve-reject-correct replay=200 duplicate=409 merge_old=409 new=accepted
+ok
+test p07_r11_new_task_cannot_strand_pending_review ... P07 R11-3 other_task=409 prior_timeout=201 after_revocation=201
+ok
+test p07_r11_replacement_requires_service_even_with_assign_scope ... P07 R11-8 user_with_assign=403 no_effect=1 service=201
+ok
+test p07_r13_approval_protected_until_task_completion ... P07 R13-6 switch=409 unchanged=1 after_restart=Correction
+ok
+test p07_r13_closed_guardrail_handoff_to_next_task ... P07 R13-7 unfinished=409 after_run=201 tasks=2/2 checkpoints=4 local_mismatch=held matched=stale_generation
+ok
+test p07_r13_departure_fences_takeover_and_repro_queue ... P07 R13-4 takeover=409 queue=409 replay=200 state="rejected_stale_generation"
+ok
+test p07_r13_g5_before_invalidation_cannot_leave_stale_advice ... P07 R13-8 before=409 after=202 notice="이전 검토 권한은 회수됐다. 승인된 배정 상한을 명세에 반영하고 새 후보의 개발 head, 무효화 기록, 배정 자격과 남은 검토 횟수·예산을 확인한다. 재배정만으로 무단 변경 위반은 해소되지 않는다."
+ok
+test p07_r13_judgment_serializes_ci_and_review ... P07 R13-2 evidence_writer_admitted=false concurrent="not_accepted"
+ok
+test p07_r13_late_revision_keeps_current_claim_and_receipt ... P07 R13-10 restart=false current=3 verdict=reject historical=2
+P07 R13-10 restart=true current=3 verdict=reject historical=2
+ok
+test p07_r13_merge_get_departure_survives_return_and_restart ... P07 R13-1 GET/PUT=(1, 0) statuses=409/409 recorded=1
+ok
+test p07_r13_pending_can_expire_after_developer_moves ... P07 R13-5 3599=409 3600=201
+ok
+test p07_r13_replacement_caller_checked_before_g5 ... P07 R13-9 user_first=true denied=403 service=202 repeats=409 decisions=1
+P07 R13-9 user_first=false denied=403 service=202 repeats=409 decisions=1
+ok
+test p07_r13_required_ci_cannot_be_substituted ... P07 R13-3 missing="not_accepted" complete="accepted"
+ok
+test p07_r14_bound_branch_departure_survives_a_return ... P07 R14-3 approved=true unrelated=0 departure=1
+P07 R14-3 approved=true A-B-A PUT=0 intents=0 restart=held
+P07 R14-3 approved=false unrelated=0 departure=1
+P07 R14-3 approved=false A-B-A PUT=0 intents=0 restart=held
+ok
+test p07_r14_departed_claims_are_history_even_before_revocation ... P07 R14-7 restart=false previous=false late=false disposition="preserved_late" claims=0 outcome="not_accepted"
+P07 R14-7 restart=true previous=false late=false disposition="preserved_late" claims=0 outcome="not_accepted"
+ok
+test p07_r14_first_timeout_and_g5_order ... P07 R14-6 before=None after=202 notice="만료된 검토 권한을 회수했다. 사용자가 승인한 배정 상한을 명세에 반영하고 현재 head와 배정 자격, PR별 대체 미사용과 남은 검토 횟수·예산을 재확인한다."
+P07 R14-6 before=Some(409) after=202 notice="만료된 검토 권한을 회수했다. 사용자가 승인한 배정 상한을 명세에 반영하고 현재 head와 배정 자격, PR별 대체 미사용과 남은 검토 횟수·예산을 재확인한다."
+ok
+test p07_r14_invalidate_original_after_move_to_other_task ... P07 R14-5 invalidate=201 reverted={"assignment_id":"G1","generation":0} foreign=409
+P07 R14-5 current=D2/G2 original_issued=2 old_claim=late
+ok
+test p07_r14_main_ci_and_followups_share_judgment_snapshot ... P07 R14-2 blocked=true concurrent="not_accepted" after="not_accepted" accepted/successor=(0, 0)
+ok
+test p07_r14_rejected_merge_fences_future_requests_after_restart ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P06 request=correction credential_restored received=1 applied=1 receiver=b5fdeef70fcbb39b6b11642b592f87b8eb526dbb 963a8ae08644c550bd7824bca3c3a0ebefbf1995 refs/heads/topic/test
+P07 case=head-race approved_sha=963a8ae08644c550bd7824bca3c3a0ebefbf1995 actual_head=b5fdeef70fcbb39b6b11642b592f87b8eb526dbb successful_merges=0
+P07 R14-1 status=409 different_key=409 puts=1 departure=1 extra_intents=0 effect=false
+ok
+test p07_r14_replace_unclaimed_handoff ... P07 R14-4 replacement=201 after_unclaimed_expiry=true
+P07 R14-4 replaces=1 handoff=1 local_mismatch=held matched=stale_generation takeovers=1
+ok
+test p07_r15_approved_overflow_cannot_consume_revocation_notice ... P07 R15-6 early=409 after_revoke=202
+ok
+test p07_r15_authorized_correction_retires_prior_claim_and_reproduction ... P07 R15-3 before_new_review queue=409 report="preserved_late" current=false
+P07 R15-3 stale=rejected_stale_generation runs=0 violation=false corrected=accepted
+ok
+test p07_r15_closed_pull_preserves_only_bound_departures ... P07 R15-1 closed=409 reopened=409 GET/PUT=(3, 0) departures=1
+ok
+test p07_r15_judgment_and_reconciled_merge_use_one_snapshot ... P07 R15-4 waited=true during="not_accepted" receipt=false after="accepted" receipt=true
+ok
+test p07_r15_reassignment_needs_current_branch_at_issue_and_transition ... P07 R15-2 observed=B still_assigned=A issue=409
+P07 R15-2 return_to_A=true issue=201 changed_before_transition=409 confirmed=201
+P07 R15-2 observed=B still_assigned=A issue=409
+P07 R15-2 return_to_A=false issue=201 changed_before_transition=409 confirmed=201
+ok
+test p07_r15_stopped_review_can_handoff_only_after_matching_end ... P07 R15-5 stopped=4 checkpoints=8 dependent=true next=409
+P07 R15-5 unfinished=held latest_delivery_unknown=409
+P07 R15-5 stopped=4 checkpoints=8 dependent=false next=201
+ok
+test p07_review_revisions_are_local_to_the_candidate_and_generation ... P07 verdict=approve same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200
+P07 verdict=reject same_generation_old=409 late_r3=preserved_late current_r2=201 replay=200
+ok
+test p07_review_timeout_uses_current_takeover_and_first_action_across_restart ... P07 late activity=Claimed cases=6 replay=stable
+P07 timeout decision=review-timeout-2aec52970a9513e32301786208e5348fedde17fc354457efb8b50a56a712b3ad outbox=1 replay=stable
+P07 activity=Claimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+P07 late activity=InProgress cases=6 replay=stable
+P07 activity=InProgress warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=accepted_after_current_evidence
+P07 late activity=Unclaimed cases=6 replay=stable
+P07 timeout decision=review-timeout-2aec52970a9513e32301786208e5348fedde17fc354457efb8b50a56a712b3ad outbox=1 replay=stable
+P07 activity=Unclaimed warning=false/true/true restart=true expiry=TimedOut late=preserved_late replacements=1 second=blocked
+ok
+test p07_timeout_serializes_delivery_result_and_activity ... P07 D2_not_called=before activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=after activity=InProgress timeout=1 revoked=1 replay=200
+P07 concurrent_wait=delivery_lock
+P07 D2_not_called=concurrent activity=InProgress timeout=1 revoked=1 replay=200
+ok
+test pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded ... ok
+test review_transitions_use_current_assignments_and_preserve_late_reports ... ok
+test timed_out_review_can_invalidate_and_reassign_a_new_head ... ok
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... P07 decision after second timeout = "review-timeout-cac2025effbce46605eb30dae4385367ab3c116a2cf55aa2534aed6e91376f20"
+P07 after second timeout issued=2 active=0 replacements=1 G3=409
+P07 consecutive heads A,B refused C assigned unauthorized=true
+ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.15s

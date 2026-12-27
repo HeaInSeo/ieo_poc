@@ -1,0 +1,17 @@
+running 1 test
+test p07_approved_head_change_keeps_the_guardrail_checkpoint_lineage ... P07 approved_change foreign_id=409 original=G1/0 corrected=G1/1 corrected_takeovers=1 corrected_actions=1 merge_head=null
+P07 approved_change_timeout foreign_id=409 original=G1/0 corrected=G1/2 corrected_takeovers=1 corrected_actions=1 merge_head=null
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 5.98s
+
+running 2 tests
+test p07_fourth_rejection_records_one_limit_decision ... P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3
+ok
+test p07_timeout_serializes_delivery_result_and_activity ... P07 D2_not_called=before activity=InProgress timeout=1 revoked=1 replay=200
+P07 D2_not_called=after activity=InProgress timeout=1 revoked=1 replay=200
+P07 concurrent_wait=delivery_lock
+P07 D2_not_called=concurrent activity=InProgress timeout=1 revoked=1 replay=200
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 8.40s

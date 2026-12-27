@@ -1,0 +1,61 @@
+running 1 test
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r62_1_legacy_external_pr_scope_survives_handoff_and_restart ... P07 prior DB CLEAR
+P07 R62-1 tag=CLEAR configured=true withdraw=false standalone=false inputs=[7,8] boot=0 next=201
+P07 R62-1 tag=CLEAR configured=true withdraw=false standalone=false inputs=[7,8] boot=1 next=200
+P07 prior DB CLEAR
+P07 R62-1 tag=CLEAR configured=false withdraw=false standalone=false inputs=[7,8] boot=0 next=201
+P07 R62-1 tag=CLEAR configured=false withdraw=false standalone=false inputs=[7,8] boot=1 next=200
+P07 prior DB SAME
+P07 R62-1 tag=SAME configured=true withdraw=false standalone=false inputs=[7,7] boot=0 next=409
+P07 R62-1 tag=SAME configured=true withdraw=false standalone=false inputs=[7,7] boot=1 next=409
+P07 R62-1 tag=SAME configured=true withdraw=false standalone=false approval_only=409 renewed=201 replay=200 issued=1 attempts=1
+P07 prior DB SAME
+P07 R62-1 tag=SAME configured=false withdraw=false standalone=false inputs=[7,7] boot=0 next=409
+P07 R62-1 tag=SAME configured=false withdraw=false standalone=false inputs=[7,7] boot=1 next=409
+P07 R62-1 tag=SAME configured=false withdraw=false standalone=false approval_only=409 renewed=201 replay=200 issued=1 attempts=1
+P07 prior DB DIFF
+P07 R62-1 tag=DIFF configured=false withdraw=false standalone=false inputs=[7,8] boot=0 next=409
+P07 R62-1 tag=DIFF configured=false withdraw=false standalone=false inputs=[7,8] boot=1 next=409
+P07 R62-1 tag=DIFF configured=false withdraw=false standalone=false approval_only=409 renewed=201 replay=200 issued=1 attempts=1
+P07 prior DB DIFF
+P07 R62-1 tag=DIFF configured=true withdraw=true standalone=false inputs=[7,8] boot=0 next=409
+P07 R62-1 tag=DIFF configured=true withdraw=true standalone=false inputs=[7,8] boot=1 next=409
+P07 prior DB DIFF
+P07 R62-1 tag=DIFF configured=true withdraw=false standalone=false inputs=[7,8] boot=0 next=409
+P07 R62-1 tag=DIFF configured=true withdraw=false standalone=false inputs=[7,8] boot=1 next=409
+P07 prior DB CLEAR
+P07 R62-1 tag=CLEAR configured=true withdraw=false standalone=true inputs=[7,8] boot=0 next=201
+P07 R62-1 tag=CLEAR configured=true withdraw=false standalone=true inputs=[7,8] boot=1 next=200
+P07 prior DB CLEAR
+P07 R62-1 tag=CLEAR configured=false withdraw=false standalone=true inputs=[7,8] boot=0 next=201
+P07 R62-1 tag=CLEAR configured=false withdraw=false standalone=true inputs=[7,8] boot=1 next=200
+P07 prior DB SAME
+P07 R62-1 tag=SAME configured=true withdraw=false standalone=true inputs=[7,7] boot=0 next=409
+P07 R62-1 tag=SAME configured=true withdraw=false standalone=true inputs=[7,7] boot=1 next=409
+P07 R62-1 tag=SAME configured=true withdraw=false standalone=true approval_only=409 renewed=201 replay=200 issued=1 attempts=1
+P07 prior DB SAME
+P07 R62-1 tag=SAME configured=false withdraw=false standalone=true inputs=[7,7] boot=0 next=409
+P07 R62-1 tag=SAME configured=false withdraw=false standalone=true inputs=[7,7] boot=1 next=409
+P07 R62-1 tag=SAME configured=false withdraw=false standalone=true approval_only=409 renewed=201 replay=200 issued=1 attempts=1
+P07 prior DB DIFF
+P07 R62-1 tag=DIFF configured=false withdraw=false standalone=true inputs=[7,8] boot=0 next=409
+P07 R62-1 tag=DIFF configured=false withdraw=false standalone=true inputs=[7,8] boot=1 next=409
+P07 R62-1 tag=DIFF configured=false withdraw=false standalone=true approval_only=409 renewed=201 replay=200 issued=1 attempts=1
+P07 prior DB DIFF
+P07 R62-1 tag=DIFF configured=true withdraw=true standalone=true inputs=[7,8] boot=0 next=409
+P07 R62-1 tag=DIFF configured=true withdraw=true standalone=true inputs=[7,8] boot=1 next=409
+P07 prior DB DIFF
+P07 R62-1 tag=DIFF configured=true withdraw=false standalone=true inputs=[7,8] boot=0 next=409
+P07 R62-1 tag=DIFF configured=true withdraw=false standalone=true inputs=[7,8] boot=1 next=409
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r62_1_legacy_external_pr_scope_survives_handoff_and_restart' (96) panicked at crates/ieo-coord/tests/review_lifecycle/r58.rs:502:5:
+[("tag=DIFF configured=true withdraw=false standalone=false", 0, (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})), ("tag=DIFF configured=true withdraw=false standalone=false", 1, (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})), ("tag=DIFF configured=true withdraw=false standalone=true", 0, (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})), ("tag=DIFF configured=true withdraw=false standalone=true", 1, (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]}))]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r62_1_legacy_external_pr_scope_survives_handoff_and_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 235 filtered out; finished in 10.90s

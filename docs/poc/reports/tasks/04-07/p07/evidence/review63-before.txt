@@ -1,0 +1,33 @@
+running 1 test
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r63_1_legacy_external_scope_is_fixed_before_first_issuance ... P07 prior DB DIFF
+P07 R63-1 standalone=false first=false withdraw=false boot=0 configured=false saved={} next=409 issued=0 attempts=0
+P07 R63-1 standalone=false first=false withdraw=false boot=1 configured=true saved={} next=201 issued=1 attempts=1
+P07 R63-1 standalone=false first=false withdraw=false boot=2 configured=true saved={} next=200 issued=1 attempts=1
+P07 prior DB DIFF
+P07 R63-1 standalone=false first=true withdraw=false boot=1 configured=false saved={} next=409 issued=0 attempts=0
+P07 R63-1 standalone=false first=true withdraw=false boot=2 configured=false saved={} next=409 issued=0 attempts=0
+P07 prior DB DIFF
+P07 R63-1 standalone=false first=true withdraw=true boot=1 configured=false saved={} next=409 issued=0 attempts=0
+P07 R63-1 standalone=false first=true withdraw=true boot=2 configured=false saved={} next=409 issued=0 attempts=0
+P07 prior DB DIFF
+P07 R63-1 standalone=true first=false withdraw=false boot=0 configured=false saved={} next=409 issued=0 attempts=0
+P07 R63-1 standalone=true first=false withdraw=false boot=1 configured=true saved={} next=201 issued=1 attempts=1
+P07 R63-1 standalone=true first=false withdraw=false boot=2 configured=true saved={} next=200 issued=1 attempts=1
+P07 prior DB DIFF
+P07 R63-1 standalone=true first=true withdraw=false boot=1 configured=false saved={} next=409 issued=0 attempts=0
+P07 R63-1 standalone=true first=true withdraw=false boot=2 configured=false saved={} next=409 issued=0 attempts=0
+P07 prior DB DIFF
+P07 R63-1 standalone=true first=true withdraw=true boot=1 configured=false saved={} next=409 issued=0 attempts=0
+P07 R63-1 standalone=true first=true withdraw=true boot=2 configured=false saved={} next=409 issued=0 attempts=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r63_1_legacy_external_scope_is_fixed_before_first_issuance' (96) panicked at crates/ieo-coord/tests/review_lifecycle/r58.rs:602:5:
+["standalone=false first=false withdraw=false", "standalone=false first=true withdraw=false", "standalone=false first=true withdraw=true", "standalone=true first=false withdraw=false", "standalone=true first=true withdraw=false", "standalone=true first=true withdraw=true"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::r57::r58::p07_r63_1_legacy_external_scope_is_fixed_before_first_issuance
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 236 filtered out; finished in 5.18s

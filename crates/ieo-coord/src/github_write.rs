@@ -36,6 +36,18 @@ impl Config {
         })
     }
 
+    // Match judgment_checks, including a present but empty list. Migration
+    // consumes only repo IDs, never endpoints or credential locations.
+    pub(crate) fn pr_check_repos(&self) -> Vec<String> {
+        self.repos
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, settings)| settings.get("required_checks").is_some())
+            .map(|(repo, _)| repo.clone())
+            .collect()
+    }
+
     /// Test transport targets a disposable loopback HTTP fixture.
     pub fn loopback(port: u16, repos: Value, remote: PathBuf) -> Self {
         Self {
@@ -64,6 +76,78 @@ fn positive(value: &Value, field: &str, minimum: i64) -> Result<i64, Resp> {
         .ok_or_else(|| problem(400, "SCHEMA_VIOLATION", &format!("invalid {field}")))
 }
 
+fn required_sources(settings: &Value) -> Result<Vec<String>, Resp> {
+    settings["required_checks"]
+        .as_array()
+        .filter(|items| !items.is_empty())
+        .and_then(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .filter(|name| !name.is_empty() && name.len() <= 512)
+                        .map(str::to_owned)
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| {
+            problem(
+                503,
+                "GITHUB_WRITE_DISABLED",
+                "merge requires configured CI evidence sources",
+            )
+        })
+}
+
+fn required_ci_passed(
+    tx: &mut Transaction,
+    repo: &str,
+    sha: &str,
+    pr: i64,
+    required_checks: &[String],
+) -> Result<bool, Resp> {
+    Ok(tx.query_one(
+            "SELECT NOT EXISTS (SELECT 1 FROM unnest($4::text[]) required(source_ref)
+               WHERE (SELECT body->>'conclusion' FROM evidence
+                      WHERE repo_id=$1 AND sha=$2 AND kind='ci_run'
+                        AND NOT (body ? 'application_delivery_id') AND body->>'pull_request'=$3::bigint::text AND body->>'source_ref'=required.source_ref
+                      ORDER BY seq DESC LIMIT 1) IS DISTINCT FROM 'success')",
+            &[&repo, &sha, &pr, &required_checks],
+        )?.get(0))
+}
+
+/// A recorded external merge must satisfy the same configured CI sources
+/// as a merge made by this coordinator. Unconfigured tasks retain G3.
+pub(crate) fn judgment_checks(
+    tx: &mut Transaction,
+    ctx: &Ctx,
+    repo: &str,
+    sha: &str,
+    pr: Option<i64>,
+) -> Result<bool, Resp> {
+    let Some(settings) = ctx
+        .github_writes
+        .as_ref()
+        .and_then(|config| config.repos.get(repo))
+    else {
+        return Ok(true);
+    };
+    if settings.get("required_checks").is_none() {
+        return Ok(true);
+    }
+    let Some(pr) = pr else { return Ok(false) };
+    let sources = required_sources(settings)?;
+    required_ci_passed(tx, repo, sha, pr, &sources)
+}
+
+// Both paths run under github-write. Serialize observations and receipts
+// with assignment changes, Guardrail admissions and judgment snapshots.
+fn lock_review(tx: &mut Transaction, repo: &str) -> Result<(), Resp> {
+    lock(tx, &format!("scope:{repo}:development"))?;
+    lock(tx, &format!("scope:{repo}:guardrail"))?;
+    lock(tx, &format!("delivery-evidence:{repo}"))
+}
+
 fn authorize(
     tx: &mut Transaction,
     candidate: Candidate<'_>,
@@ -80,9 +164,7 @@ fn authorize(
         assignment,
         generation,
     } = candidate;
-    lock(tx, &format!("scope:{repo}:development"))?;
-    lock(tx, &format!("scope:{repo}:guardrail"))?;
-    lock(tx, &format!("delivery-evidence:{repo}"))?;
+    lock_review(tx, repo)?;
     let found = tx.query_opt(
         "SELECT a.target_sha, a.request->>'branch_ref', s.review_state, a.policy_digest
          FROM assignment_heads h JOIN assignments a USING (assignment_id,generation)
@@ -118,6 +200,15 @@ fn authorize(
             "request does not match the recorded pull request",
         ));
     }
+    if crate::review_store::bound_branch(tx, repo, sprint, task)?
+        .is_some_and(|bound| bound.strip_prefix("refs/heads/") != Some(branch))
+    {
+        return Err(problem(
+            409,
+            "GITHUB_BRANCH_MISMATCH",
+            "the developer ref differs from the bound pull request",
+        ));
+    }
     if found.get::<_, String>(2) != "semantic_review_passed"
         || found.get::<_, String>(3) != policy_digest
     {
@@ -129,6 +220,17 @@ fn authorize(
     }
     let state = crate::review_store::load(tx, repo, sprint, task)?
         .ok_or_else(|| problem(409, "GITHUB_REVIEW_REQUIRED", "no review lifecycle"))?;
+    if crate::review_store::other_review_blocks_write(tx, repo, sprint, task, pr, branch)? {
+        return Err(problem(
+            409,
+            if merging {
+                "GITHUB_MERGE_DENIED"
+            } else {
+                "GITHUB_PUSH_DENIED"
+            },
+            "another task still controls the pull request or branch",
+        ));
+    }
     if merging {
         let rejected: bool = tx.query_one(
             "SELECT EXISTS (SELECT 1 FROM (
@@ -152,23 +254,9 @@ fn authorize(
             .is_some_and(|row| {
                 row.get::<_, &str>(0) == "CHANGES_REQUESTED" || row.get::<_, &str>(1) != sha
             });
-        let live_claim = tx.query_opt(
-            "SELECT e.report->'body'->>'verdict' FROM events e
-             JOIN assignment_heads h ON h.repo_id=e.scope_repo AND h.role=e.scope_role
-               AND h.assignment_id=e.assignment_id AND h.generation=e.generation
-             WHERE e.scope_repo=$1 AND e.scope_role='guardrail' AND e.sprint_id=$2 AND e.task_id=$3
-               AND e.attributed_sha=$4 AND e.disposition='current' AND e.report_type='guardrail_review'
-             ORDER BY e.sprint_seq DESC LIMIT 1",
-            &[&repo, &sprint, &task, &sha],
-        )?.is_some_and(|row| row.get::<_, Option<String>>(0).as_deref() == Some("approve"));
-        let required_pass: bool = tx.query_one(
-            "SELECT NOT EXISTS (SELECT 1 FROM unnest($4::text[]) required(source_ref)
-               WHERE (SELECT body->>'conclusion' FROM evidence
-                      WHERE repo_id=$1 AND sha=$2 AND kind='ci_run'
-                        AND body->>'pull_request'=$3::bigint::text AND body->>'source_ref'=required.source_ref
-                      ORDER BY seq DESC LIMIT 1) IS DISTINCT FROM 'success')",
-            &[&repo, &sha, &pr, &required_checks],
-        )?.get(0);
+        let live_claim = crate::review_store::current_claim(tx, repo, sprint, task)?
+            .is_some_and(|row| row.get::<_, &str>(0) == sha && row.get::<_, &str>(1) == "approve");
+        let required_pass = required_ci_passed(tx, repo, sha, pr, required_checks)?;
         if target != sha
             || pr_changes_requested
             || rejected
@@ -306,44 +394,57 @@ fn execute_remote(
     candidate: Candidate<'_>,
     merging: bool,
     bundle: Option<&Path>,
-) -> (u16, Value) {
+) -> (u16, Value, Option<String>) {
     let Candidate { pr, sha, .. } = candidate;
     let request = github_api(config, slug, token);
+    let refused = |reason: &str| (409, json!({"outcome":"refused","reason":reason}), None);
     let Ok(current) = request("GET", &format!("/pulls/{pr}")).call() else {
-        return (
-            409,
-            json!({"outcome":"refused", "reason":"pull_request_unavailable"}),
-        );
+        return refused("pull_request_unavailable");
     };
     let Ok(current) = current.into_json::<Value>() else {
-        return (
-            409,
-            json!({"outcome":"refused", "reason":"pull_request_unreadable"}),
-        );
+        return refused("pull_request_unreadable");
     };
-    if current["state"] != "open"
+    // Only the bound PR can supply an observation. Keep its pre-write
+    // head independent of the subsequent push outcome and public receipt.
+    if current.get("number").is_some_and(|n| n != pr)
         || current["head"]["repo"]["full_name"] != slug
         || current["base"]["repo"]["full_name"] != slug
         || current["head"]["ref"] != branch
         || current["base"]["ref"] != "main"
     {
+        return refused("pull_request_binding_mismatch");
+    }
+    let observed = current["head"]["sha"].as_str().filter(|s| is_sha(s));
+    if merging
+        && let Some(observed) = observed
+        && observed != sha
+    {
         return (
             409,
-            json!({"outcome":"refused", "reason":"pull_request_binding_mismatch"}),
+            json!({"outcome":"refused","reason":"observed_head_changed","observed_head":observed}),
+            None,
         );
     }
+    if current["state"] != "open" {
+        let (status, result, _) = refused("pull_request_binding_mismatch");
+        return (status, result, observed.map(str::to_owned));
+    }
     if !merging {
-        return bundle.map_or(
+        let (status, result) = bundle.map_or(
             (
                 409,
                 json!({"outcome":"refused","reason":"candidate_bundle_unavailable"}),
             ),
             |bundle| push_commit(config, slug, token, branch, sha, bundle),
         );
+        return (status, result, observed.map(str::to_owned));
+    }
+    if current["head"]["sha"] != sha {
+        return refused("missing_pull_request_head");
     }
     let sent = request("PUT", &format!("/pulls/{pr}/merge"))
         .send_json(json!({"sha":sha,"merge_method":"merge"}));
-    match sent {
+    let (status, result) = match sent {
         Ok(reply) => match reply.into_json::<Value>() {
             Ok(reply)
                 if merging
@@ -364,11 +465,19 @@ fn execute_remote(
             ),
             _ => (502, json!({"outcome":"unknown"})),
         },
+        // A conditional merge conflict proves the bound head no longer
+        // matches even if the server omits its new SHA. A subsequent
+        // GET could already be seeing the approved SHA again.
+        Err(ureq::Error::Status(409, _)) => (
+            409,
+            json!({"outcome":"refused","reason":"observed_head_changed","github_status":409,"observed_head":null}),
+        ),
         Err(ureq::Error::Status(status, _)) if (400..500).contains(&status) => {
             (409, json!({"outcome":"refused", "github_status":status}))
         }
         Err(_) => (502, json!({"outcome":"unknown"})),
-    }
+    };
+    (status, result, observed.map(str::to_owned))
 }
 
 pub(crate) fn execute(
@@ -474,26 +583,7 @@ pub(crate) fn execute(
                 )
             })?;
         let required_checks = if merging {
-            settings["required_checks"]
-                .as_array()
-                .filter(|items| !items.is_empty())
-                .and_then(|items| {
-                    items
-                        .iter()
-                        .map(|item| {
-                            item.as_str()
-                                .filter(|name| !name.is_empty() && name.len() <= 512)
-                                .map(str::to_owned)
-                        })
-                        .collect::<Option<Vec<_>>>()
-                })
-                .ok_or_else(|| {
-                    problem(
-                        503,
-                        "GITHUB_WRITE_DISABLED",
-                        "merge requires configured CI evidence sources",
-                    )
-                })?
+            required_sources(settings)?
         } else {
             Vec::new()
         };
@@ -560,7 +650,7 @@ pub(crate) fn execute(
             return ok(200, result);
         }
         let reserved: Value = row.get(0);
-        let (status, result) =
+        let (status, result, observed) =
             match authorize(tx, candidate, merging, &ctx.policy.digest, &required_checks) {
                 Ok(branch) if reserved["branch"] == branch && reserved["repository"] == slug => {
                     execute_remote(
@@ -578,8 +668,47 @@ pub(crate) fn execute(
                 _ => (
                     409,
                     json!({"outcome":"refused","reason":"authorization_changed"}),
+                    None,
                 ),
             };
+        // Persist the observation with the refusal, under the same two
+        // role locks as authorization. A later GET of A cannot erase B.
+        // The bound GET precedes the conditional PUT. Persist a matching
+        // head even on refusal or a lost reply. A later 409 is a distinct
+        // observation and remains the most recent one.
+        if merging && let Some(head) = observed.as_deref() {
+            crate::review_store::observe_remote(
+                tx,
+                &who.name,
+                &reserved,
+                Some(head),
+                &format!("merge:{key}"),
+            )?;
+        }
+        if merging && result["reason"] == "observed_head_changed" {
+            crate::review_store::observe_remote(
+                tx,
+                &who.name,
+                &reserved,
+                result["observed_head"].as_str(),
+                &format!("merge:{key}"),
+            )?;
+        } else if !merging {
+            // Preserve the observed departure before applying the final
+            // write. A successful push can restore exactly the old SHA.
+            let pushed = result["head_sha"]
+                .as_str()
+                .filter(|_| result["outcome"] == "pushed");
+            for head in observed.as_deref().into_iter().chain(pushed) {
+                crate::review_store::observe_remote(
+                    tx,
+                    &who.name,
+                    &reserved,
+                    Some(head),
+                    &format!("push:{key}"),
+                )?;
+            }
+        }
         tx.execute(
             "UPDATE github_write_intents SET result=$3 WHERE repo_id=$1 AND request_id=$2 AND result IS NULL",
             &[&repo, &key, &result],
@@ -670,15 +799,34 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
     }
     let api = github_api(config, slug, token);
     let read = |path: &str| api("GET", path).call().ok()?.into_json::<Value>().ok();
+    // Serialize from the first read. Otherwise a newer branch observation
+    // can commit between this GET and the cursor saved for its result.
+    lock_review(tx, repo)?;
     let Some(remote) = read(&format!("/pulls/{pr}")) else {
         return unresolved();
     };
     if remote["head"]["repo"]["full_name"] != slug
         || remote["base"]["repo"]["full_name"] != slug
         || remote["head"]["ref"] != branch
-        || remote["head"]["sha"] != sha
+        || remote.get("number").is_some_and(|n| n != pr)
         || remote["base"]["ref"] != "main"
     {
+        return unresolved();
+    }
+    // Each valid bound read updates the observed ref, including a
+    // return to the requested SHA. This neither clears a departure
+    // nor establishes that the requested write actually happened.
+    if let Some(head) = remote["head"]["sha"].as_str().filter(|h| is_sha(h)) {
+        let operation = if merging { "merge" } else { "push" };
+        crate::review_store::observe_remote(
+            tx,
+            &who.name,
+            &intent,
+            Some(head),
+            &format!("{operation}:{key}"),
+        )?;
+    }
+    if remote["head"]["sha"] != sha {
         return unresolved();
     }
     let result = if merging {
@@ -719,7 +867,19 @@ pub(crate) fn reconcile(tx: &mut Transaction, ctx: &Ctx, who: &Caller, req: &Req
         let Some(reference) = read(&format!("/git/ref/heads/{branch}")) else {
             return unresolved();
         };
-        if reference["ref"] != format!("refs/heads/{branch}") || reference["object"]["sha"] != sha {
+        if reference["ref"] != format!("refs/heads/{branch}") {
+            return unresolved();
+        }
+        if reference["object"]["sha"] != sha {
+            if let Some(observed) = reference["object"]["sha"].as_str().filter(|h| is_sha(h)) {
+                crate::review_store::observe_remote(
+                    tx,
+                    &who.name,
+                    &intent,
+                    Some(observed),
+                    &format!("push:{key}"),
+                )?;
+            }
             return unresolved();
         }
         json!({"outcome":"pushed","head_sha":sha,"reconciled":true})

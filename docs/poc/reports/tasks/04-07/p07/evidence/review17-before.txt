@@ -1,0 +1,50 @@
+running 6 tests
+test p07_r17_approval_withdrawal_fences_g1_before_transition ...
+thread 'p07_r17_approval_withdrawal_fences_g1_before_transition' (2567686) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5563:5:
+(201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(3), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r17_expired_replacement_can_yield_after_its_last_end ...
+thread 'p07_r17_expired_replacement_can_yield_after_its_last_end' (2567705) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5699:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r17_incomplete_push_reconciliation_retires_departed_candidate ...
+thread 'p07_r17_incomplete_push_reconciliation_retires_departed_candidate' (2567741) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5527:5:
+assertion `left == right` failed: (202, Object {"exit_code": Null, "finished_at": Null, "raw_log_refs": Array [], "request_id": String("after-push"), "runner_image_digest": Null, "state": String("queued"), "target_sha": String("9428321055d216612fc91350d768acb991708409")})
+  left: 202
+ right: 409
+FAILED
+test p07_r17_ref_reuse_does_not_reopen_handed_off_acceptance ... P07 R17-6 handed_off=true old_departures=1 followup=409
+
+thread 'p07_r17_ref_reuse_does_not_reopen_handed_off_acceptance' (2567931) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5802:9:
+assertion `left == right` failed
+  left: (1, 409)
+ right: (0, 201)
+FAILED
+test p07_r17_second_push_supersedes_first_observation ...
+thread 'p07_r17_second_push_supersedes_first_observation' (2567963) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5993:5:
+assertion `left == right` failed: (201, Object {"approved_head": Null, "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Pending"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: 201
+ right: 409
+FAILED
+test p07_r17_stopped_verified_result_is_not_acceptance ... P07 R17-4 recorded=true stop_only=409 not_accepted=409
+
+thread 'p07_r17_stopped_verified_result_is_not_acceptance' (2568101) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5655:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"result_recorded\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    p07_r17_approval_withdrawal_fences_g1_before_transition
+    p07_r17_expired_replacement_can_yield_after_its_last_end
+    p07_r17_incomplete_push_reconciliation_retires_departed_candidate
+    p07_r17_ref_reuse_does_not_reopen_handed_off_acceptance
+    p07_r17_second_push_supersedes_first_observation
+    p07_r17_stopped_verified_result_is_not_acceptance
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 57 filtered out; finished in 9.25s

@@ -1,0 +1,46 @@
+running 5 tests
+test p07_r19_approval_must_predate_judgment_even_when_event_id_matches ... P07 R19-1 generation=1 event=original refresh=false next=201
+
+thread 'p07_r19_approval_must_predate_judgment_even_when_event_id_matches' (3175490) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5579:5:
+(201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r19_first_review_cannot_resurrect_predeparture_claim ... P07 R19-2 before_open=false submit=201 decision="Approved" current=true
+
+thread 'p07_r19_first_review_cannot_resurrect_predeparture_claim' (3175540) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6534:5:
+assertion `left == right` failed: (201, Object {"approved_head": Null, "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Pending"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: 201
+ right: 409
+FAILED
+test p07_r19_first_review_rechecks_branch_on_both_sides_of_open ... P07 R19-3 before_open=true preissued=false stale=201
+
+thread 'p07_r19_first_review_rechecks_branch_on_both_sides_of_open' (3175651) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6534:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("1111111111111111111111111111111111111111"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+test p07_r19_handoff_after_both_successor_generations_expire ... P07 R19-5 handoff=none generation=0 next=409
+
+thread 'p07_r19_handoff_after_both_successor_generations_expire' (3175706) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6799:9:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r19_refused_first_correction_pins_unchanged_remote ... P07 R19-4 refused=409 confirm_push=true stale=201
+
+thread 'p07_r19_refused_first_correction_pins_unchanged_remote' (3175781) panicked at crates/ieo-coord/tests/review_lifecycle.rs:6534:5:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G1"), "attempts_issued": Number(2), "ceiling": Number(4), "generation": Number(1), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("guardrail"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("55ecbeb1191f3aa2f3d3735ddbae82759ae74273"), "task_id": String("01-01")})
+  left: 201
+ right: 409
+FAILED
+
+failures:
+
+failures:
+    p07_r19_approval_must_predate_judgment_even_when_event_id_matches
+    p07_r19_first_review_cannot_resurrect_predeparture_claim
+    p07_r19_first_review_rechecks_branch_on_both_sides_of_open
+    p07_r19_handoff_after_both_successor_generations_expire
+    p07_r19_refused_first_correction_pins_unchanged_remote
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 69 filtered out; finished in 7.15s

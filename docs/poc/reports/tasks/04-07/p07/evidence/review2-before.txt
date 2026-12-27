@@ -1,0 +1,24 @@
+
+running 2 tests
+P07 decision after second timeout = null
+
+thread 'timeout_fences_the_old_assignment_and_replacement_is_spent_once' (1422570) panicked at crates/ieo-coord/tests/review_lifecycle.rs:544:9:
+assertion `left == right` failed: {"assignment_id":"G3","attempts_issued":3,"ceiling":3,"generation":0,"outcome":"issued","policy_digest":"e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41","repo_id":"repo-a","role":"guardrail","sprint_id":"POC-01","sprint_revision":5,"target_sha":"1111111111111111111111111111111111111111","task_id":"01-01"}
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... FAILED
+
+thread 'p07_review_timeout_uses_current_takeover_and_first_action_across_restart' (1422569) panicked at crates/ieo-coord/tests/review_lifecycle.rs:375:13:
+assertion `left == right` failed: {"action":"approve","assignment_id":"G1","event_id":"late-g1-first","generation":0,"head_sha":"1111111111111111111111111111111111111111","pull_request":7,"repo_id":"repo-a","report_id":"review-g1-first","report_revision":1,"sprint_id":"POC-01","task_id":"01-01"}
+  left: Null
+ right: Object {"attempt_id": String("D-t-repo-a-guardrail-G1-0-1"), "delivery_id": String("D-t-repo-a-guardrail-G1-0-1"), "request_id": String("D-t-repo-a-guardrail-G1-0-1"), "session_id": String("review-session"), "status": String("matched_claim")}
+test p07_review_timeout_uses_current_takeover_and_first_action_across_restart ... FAILED
+
+failures:
+
+failures:
+    p07_review_timeout_uses_current_takeover_and_first_action_across_restart
+    timeout_fences_the_old_assignment_and_replacement_is_spent_once
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 7 filtered out; finished in 2.26s

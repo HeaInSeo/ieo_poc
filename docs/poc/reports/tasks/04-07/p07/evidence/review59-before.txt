@@ -1,0 +1,20 @@
+running 2 tests
+test r26::p07_r59_1_return_after_current_invalidation ... P07 R59-1 legacy=false before_match=409 invalidate=201
+P07 R59-1 legacy=false mismatch=409x2 issue=201 reassign=201 replay=200x3 successor=1 transition=1 stale=preserved_late phase=Pending violation=true approved=null
+ok
+test r26::p07_r59_1_return_after_legacy_invalidation ... P07 prior DB INVALID
+P07 R59-1 legacy=true before_match=409 invalidate=409
+
+thread 'r26::p07_r59_1_return_after_legacy_invalidation' (265) panicked at crates/ieo-coord/tests/review_lifecycle/r26.rs:710:5:
+assertion `left == right` failed: (409, Object {"code": String("REVIEW_TRANSITION_DENIED"), "message": String("WrongCandidate")})
+  left: 409
+ right: 201
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    r26::p07_r59_1_return_after_legacy_invalidation
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 231 filtered out; finished in 1.64s

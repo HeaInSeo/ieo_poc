@@ -1,0 +1,6 @@
+synthetic CLI private diagnostics 6/6 PASS
+synthetic seal before review sha256 fbf7fc7ca2fe9ac468a37740e2ed6529f67a3c91d1e1fb98470e0e72ee9c0cec
+synthetic development uid=20001 network=none PASS
+synthetic reviewer uid=20002 network=none PASS
+synthetic frozen review sha256 c9dd7171bdefe0c3a2250ab5ab29cc90b73be5e95accd1a4ee3ef9f3ac4e4114
+synthetic evaluator uid=20003 network=none PASS

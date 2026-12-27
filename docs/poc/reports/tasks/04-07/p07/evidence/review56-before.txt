@@ -1,0 +1,67 @@
+running 1 test
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::p07_r56_1_recover_original_pr_before_applying_renewal ... P07 R56-1 configured=true legacy=false pr=7 accepted=false x=false guard=true
+P07 R56-1 configured=true legacy=false pr=7 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=true legacy=false pr=7 boot=1 renewed=true handoff=200 next=200 issued=1
+P07 R56-1 configured=true legacy=false pr=8 accepted=true x=true guard=true
+P07 R56-1 configured=true legacy=false pr=8 boot=0 renewed=false handoff=201 next=201 issued=1
+P07 R56-1 configured=true legacy=false pr=8 boot=1 renewed=false handoff=200 next=200 issued=1
+P07 prior DB EXTERNALGUARD
+P07 R56-1 configured=true legacy=true pr=7 accepted=false x=false guard=true
+P07 R56-1 configured=true legacy=true pr=7 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=true legacy=true pr=7 boot=1 renewed=true handoff=200 next=200 issued=1
+P07 prior DB EXTERNALGUARD
+P07 R56-1 configured=true legacy=true pr=8 accepted=false x=false guard=true
+P07 R56-1 configured=true legacy=true pr=8 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=true legacy=true pr=8 boot=1 renewed=true handoff=200 next=200 issued=1
+P07 R56-1 configured=false legacy=false pr=7 accepted=false x=false guard=true
+P07 R56-1 configured=false legacy=false pr=7 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=false legacy=false pr=7 boot=1 renewed=true handoff=200 next=200 issued=1
+P07 R56-1 configured=false legacy=false pr=8 accepted=false x=false guard=true
+P07 R56-1 configured=false legacy=false pr=8 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=false legacy=false pr=8 boot=1 renewed=true handoff=200 next=200 issued=1
+P07 prior DB EXTERNALGUARD
+P07 R56-1 configured=false legacy=true pr=7 accepted=false x=false guard=true
+P07 R56-1 configured=false legacy=true pr=7 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=false legacy=true pr=7 boot=1 renewed=true handoff=200 next=200 issued=1
+P07 prior DB EXTERNALGUARD
+P07 R56-1 configured=false legacy=true pr=8 accepted=false x=false guard=true
+P07 R56-1 configured=false legacy=true pr=8 boot=0 renewed=true handoff=201 next=201 issued=1
+P07 R56-1 configured=false legacy=true pr=8 boot=1 renewed=true handoff=200 next=200 issued=1
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::p07_r56_1_recover_original_pr_before_applying_renewal' (6736) panicked at crates/ieo-coord/tests/review_lifecycle/r56.rs:145:5:
+unexpected renewal for [(true, true, 8)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::r56::p07_r56_1_recover_original_pr_before_applying_renewal
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 224 filtered out; finished in 7.70s
+
+chain_e2e
+running 2 tests
+test p07_r56_2_final_approval_preserves_the_delivery_reason ... P07 R56-2 phase=final_approved status=201 outcome=not_called replay=200 same_id=true new=409 rows=1 results=1 starts=0 reasons=["final delivery fence closed: database lock or approval failure"]
+
+thread 'p07_r56_2_final_approval_preserves_the_delivery_reason' (1167527) panicked at crates/ieo-coord/tests/chain_e2e.rs:1554:9:
+assertion `left == right` failed
+  left: Array [String("final delivery fence closed: database lock or approval failure")]
+ right: Array [String("final delivery fence closed: the current review phase does not authorize this delivery"), String("check the review phase and target generation before delivery")]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r56_2_final_departure_preserves_the_delivery_reason ... P07 R56-2 phase=final_departed status=201 outcome=not_called replay=200 same_id=true new=409 rows=1 results=1 starts=0 reasons=["final delivery fence closed: database lock or approval failure"]
+
+thread 'p07_r56_2_final_departure_preserves_the_delivery_reason' (1167589) panicked at crates/ieo-coord/tests/chain_e2e.rs:1554:9:
+assertion `left == right` failed
+  left: Array [String("final delivery fence closed: database lock or approval failure")]
+ right: Array [String("final delivery fence closed: a retired review generation cannot receive work"), String("issue a new review generation before delivery")]
+FAILED
+
+failures:
+
+failures:
+    p07_r56_2_final_approval_preserves_the_delivery_reason
+    p07_r56_2_final_departure_preserves_the_delivery_reason
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 14 filtered out; finished in 2.96s

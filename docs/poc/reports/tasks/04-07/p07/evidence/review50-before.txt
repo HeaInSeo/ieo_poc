@@ -1,0 +1,47 @@
+running 3 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_1_discover_pr_ref_before_first_submit ... P07 R50-1 case=same boots=0 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+P07 R50-1 case=same boots=0 pass=1 initial=0 retired=0 violations=0 valid=true queue=202 submit=200
+P07 R50-1 case=same boots=2 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+P07 R50-1 case=same boots=2 pass=1 initial=0 retired=0 violations=0 valid=true queue=202 submit=200
+P07 R50-1 case=before boots=0 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+P07 R50-1 case=before boots=0 pass=1 initial=0 retired=0 violations=0 valid=true queue=202 submit=200
+P07 R50-1 case=before boots=2 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+P07 R50-1 case=before boots=2 pass=1 initial=0 retired=0 violations=0 valid=true queue=202 submit=200
+P07 R50-1 case=other boots=0 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+P07 R50-1 case=other boots=0 pass=1 initial=0 retired=0 violations=0 valid=true queue=202 submit=200
+P07 R50-1 case=other boots=2 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+P07 R50-1 case=other boots=2 pass=1 initial=0 retired=0 violations=0 valid=true queue=202 submit=200
+P07 R50-1 case=returned boots=0 pass=0 initial=0 retired=0 violations=0 valid=true queue=202 submit=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_1_discover_pr_ref_before_first_submit' (6716) panicked at crates/ieo-coord/tests/review_lifecycle/r50.rs:57:25:
+assertion `left == right` failed
+  left: (0, 0, Bool(true), 202, 201)
+ right: (1, 0, Bool(false), 409, 409)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_2_external_renewal_after_actual_transfer ... P07 R50-2 reboot=false outcome="accepted" completed=(2, 2) next=409
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_2_external_renewal_after_actual_transfer' (7270) panicked at crates/ieo-coord/tests/review_lifecycle/r50.rs:153:9:
+assertion `left == right` failed
+  left: (201, String("accepted"), (2, 2), 409)
+ right: (201, String("not_accepted"), (1, 1), 409)
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_3_preacceptance_dismissal_survives_transfer ... P07 R50-3 renew=false pass=0 next=201
+P07 R50-3 renew=false pass=1 next=200
+P07 R50-3 renew=false pass=2 next=200
+P07 R50-3 renew=true pass=0 next=409
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_3_preacceptance_dismissal_survives_transfer' (7297) panicked at crates/ieo-coord/tests/review_lifecycle/r50.rs:76:5:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_1_discover_pr_ref_before_first_submit
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_2_external_renewal_after_actual_transfer
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::p07_r50_3_preacceptance_dismissal_survives_transfer
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 207 filtered out; finished in 8.81s

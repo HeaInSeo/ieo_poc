@@ -1,0 +1,16 @@
+running 3 tests
+test p07_timeout_uses_takeover_order_claimed ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=false expiry="Claimed" replay=200
+ok
+test p07_timeout_uses_takeover_order_in_progress ... P07 requests=D1,D2 takeovers=D2@1,D1@3 current_action=true expiry="InProgress" replay=200
+ok
+test p07_timeout_uses_takeover_order_unclaimed ... P07 requests=D1,D2 takeovers=D2@1,D1@0 current_action=false expiry="Unclaimed" replay=200
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 8.69s
+
+running 1 test
+test p07_fourth_rejection_records_one_limit_decision ... P07 G5 revised_ceiling=4 issuance=409 option="검토 정책 재결정" resume="명세의 배정 상한 변경만으로는 추가 검토를 시작할 수 없다. 검토 정책 변경에 대한 별도 승인과 정책 반영 후 배정·검토 가능 여부를 다시 확인한다."
+P07 rejections=4 stale=409 excess=202 restart_replay=409 verified_decision=1 outbox=1 issued=4 owner=G1/3
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 2.02s

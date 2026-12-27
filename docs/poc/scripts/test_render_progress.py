@@ -8,7 +8,9 @@ Run in the package validation Python environment: python3 -I docs/poc/scripts/te
 Prints PASS/FAIL lines and exits 0 on all PASS.
 """
 import hashlib, json, os, shutil, subprocess, sys, tempfile
+from datetime import datetime
 from pathlib import Path
+import re
 
 POC = Path(__file__).resolve().parents[1]
 SCRIPT = POC / "scripts/render_progress.py"
@@ -20,6 +22,31 @@ def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + (f"  ({detail})" if detail and not cond else ""))
     if not cond:
         fails.append(name)
+
+
+def check_p07_observation(run):
+    """Unrecoverable historical times must be explicit and explained."""
+    if 'observed_at' not in run:
+        raise ValueError('P07 회차 관측 시각 누락')
+    stamp = run['observed_at']
+    reason = run.get('observed_at_reason')
+    if stamp is None:
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError('P07 회차 관측 시각 미확인 사유 누락')
+        return '미확인'
+    if reason is not None:
+        raise ValueError('P07 회차 관측 시각과 미확인 사유가 함께 있음')
+    pattern = r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]+)?(?:Z|[+-][0-9]{2}:[0-5][0-9])'
+    if not isinstance(stamp, str) or not re.fullmatch(pattern, stamp):
+        raise ValueError('P07 회차 관측 시각 형식 오류')
+    try:
+        datetime.fromisoformat(stamp.replace('Z', '+00:00'))
+    except ValueError as exc:
+        raise ValueError('P07 회차 관측 시각 범위 오류') from exc
+    source = run.get('observed_at_source')
+    if not isinstance(source, str) or not source.strip():
+        raise ValueError('P07 회차 관측 시각 출처 누락')
+    return stamp
 
 
 def run(root, *extra):
@@ -80,6 +107,40 @@ with tempfile.TemporaryDirectory() as td:
     check("hand_edit_detected", rc == 1 and "TASKS.md" in out, out)
     run(root)
     check("rerender_restores_after_hand_edit", run(root, "--check")[0] == 0)
+
+    # P07 uses the delivered renderer unchanged. Check the source and the
+    # corresponding row in its generated view for every historical revision.
+    p07 = next(e for e in st["experiments"] if e["experiment_id"] == "P07")
+    results = views["RESULTS.md"]
+    missing_times = []
+    for entry in p07.get("runs", []):
+        value = check_p07_observation(entry)
+        heading = f"#### 회차 {entry['run_id']} / revision {entry['revision']}\n"
+        section = results.partition(heading)[2].split("\n#### ", 1)[0].split("\n### ", 1)[0]
+        if f"| observed_at | {value} |" not in section.splitlines():
+            missing_times.append(entry["run_id"])
+    check("p07_observations_match_results", not missing_times, str(missing_times))
+    valid_stamp = "2026-12-27T09:00:00+09:00"
+    for name, fields, error in (
+        ("missing_time", {}, "관측 시각 누락"),
+        ("missing_zone", {"observed_at": valid_stamp[:19]}, "관측 시각 형식"),
+        ("invalid_date", {"observed_at": "2026-02-30T09:00:00Z"}, "관측 시각 범위"),
+        ("invalid_offset", {"observed_at": valid_stamp[:-2] + "60"}, "관측 시각 형식"),
+        ("non_string", {"observed_at": True}, "관측 시각 형식"),
+        ("no_source", {"observed_at": valid_stamp, "observed_at_source": " "}, "시각 출처 누락"),
+        ("no_reason", {"observed_at": None, "observed_at_reason": " "}, "미확인 사유 누락"),
+        ("contradiction", {"observed_at": valid_stamp, "observed_at_reason": "unknown"}, "함께 있음"),
+    ):
+        try:
+            check_p07_observation(fields)
+        except ValueError as exc:
+            check("p07_reject_" + name, error in str(exc), str(exc))
+        else:
+            check("p07_reject_" + name, False)
+    utc = "2026-12-27T00:00:00Z"
+    check("p07_accept_timestamp_or_explained_unknown",
+          check_p07_observation({"observed_at": utc, "observed_at_source": "fixture clock"}) == utc
+          and check_p07_observation({"observed_at": None, "observed_at_reason": "fixture unavailable"}) == "미확인")
 
 with tempfile.TemporaryDirectory() as td:
     root = fresh(td)

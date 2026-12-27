@@ -1,0 +1,16 @@
+running 6 tests
+P07 corrected foreign_id=409 original=G1/0 corrected=G1/1 corrected_takeovers=1 corrected_actions=1 approval=current
+test p02_supervisor_applies_the_approved_document_before_completion ... ok
+P07 takeover_first=false serialized=true takeover=0 spawned=false activity="Unclaimed"
+P07 takeover_first=true serialized=true takeover=1 spawned=true activity="Claimed"
+P07 corrected_timeout foreign_id=409 original=G1/0 corrected=G1/2 corrected_takeovers=1 corrected_actions=1 approval=current
+test p07_guardrail_takeover_and_revocation_are_serialized ... ok
+test p07_correction_keeps_the_guardrail_checkpoint_lineage ... ok
+P07 previous=after_run G1/0->G1/1 hold=not_called decision=stale_generation start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1
+P07 previous=takeover G1/0->G1/1 hold=not_called decision=recovery_allowed start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1
+P07 previous=error G1/0->G1/1 hold=not_called decision=recovery_allowed start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1
+test p07_replacement_reaches_the_supervisor_once ... ok
+test the_chain_links_delivery_takeover_and_first_action ... ok
+test the_chain_links_delivery_takeover_and_first_action_over_grpc ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 43.45s

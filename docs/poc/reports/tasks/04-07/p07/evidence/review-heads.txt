@@ -1,0 +1,26 @@
+
+running 8 tests
+P07 case=p07-original-approved head=1111111111111111111111111111111111111111 verdict=accepted event="verdict-repo-a-p07-original-approved"
+P07 case=p07-old-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-old-approval"
+P07 case=p07-self-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-self-approval"
+P07 case=p07-current-approval head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-current-approval"
+P06 request=correction credential_unavailable received=0 applied=0 intents=0
+P07 case=p07-withdrawn-approval head=2222222222222222222222222222222222222222 verdict=not_accepted event="verdict-repo-a-p07-withdrawn-approval"
+P07 case=p07-correction-approved head=2222222222222222222222222222222222222222 verdict=accepted event="verdict-repo-a-p07-correction-approved"
+P07 force=false before=244c60db8ed699092f08f6282b77b31c3e88f298 after=6c6c525dfd5436579f82c03ab2c9a49092fabbc6 push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+P06 request=correction credential_restored received=1 applied=1 receiver=7c42ea2a152d5e2222e50e1b94e3e0c238c54680 fdd24670bc6c879372cd6e7ff4963a025c0a113f refs/heads/topic/test
+test timed_out_review_can_invalidate_and_reassign_a_new_head ... ok
+test historical_judgment_uses_the_latest_assignment_and_its_review_lifecycle ... ok
+test p07_only_current_unwithdrawn_independent_approval_allows_judgment ... ok
+test pending_review_blocks_judgment_until_the_current_guardrail_report_is_recorded ... ok
+test review_transitions_use_current_assignments_and_preserve_late_reports ... ok
+test timeout_fences_the_old_assignment_and_replacement_is_spent_once ... ok
+P07 case=head-race approved_sha=fdd24670bc6c879372cd6e7ff4963a025c0a113f actual_head=7c42ea2a152d5e2222e50e1b94e3e0c238c54680 successful_merges=0
+P07 force=true before=955a424478d3bb12338db749f39a8aefb2e2461e after=6244cb2262f5f6e50c25e212c8b21d2399b817a4 push=409 invalidated=G1/0 reissued=G2/0 restart=true late=preserved_late old_merge=409 current_merge=409 intents=0 remote_http=0
+test p07_pending_review_fences_fast_forward_and_forced_head_changes ... ok
+P06 request=merge-lost reopened=true applied=1 dependent_writes=0 successor=0 repo_b=accepted repo_b_event=verdict-repo-b-p06-b-done receiver={"head_sha":"fdd24670bc6c879372cd6e7ff4963a025c0a113f","merged_sha":"4444444444444444444444444444444444444444","pr":7}
+P06 timeline request=merge-lost proof_release_barrier=2026-12-14 08:21:09.767848+00 receipt_observed=2026-12-14 08:21:09.886775+00 elapsed_ms=405 takeover_count=1 takeover={"assigned_at":"2026-12-14 08:21:09.923496+00","assignment_id":"P06-A2","checkpoint_sha256":"0fa55538b489010827ef7998231bbb74cef3b2a288105f18210cc29e016bb9b1","delivery_id":"D-t-repo-a-development-P06-A2-0-1","generation":0,"reported_by":"sup-dev-a","seq":1,"session_id":"p06-resumed-role","taken_at":"2026-12-14 08:21:10.151152+00"}
+P06 request=merge-lost confirmed=true elapsed_ms=405 additional_writes=0 successor=1 driver=review_lifecycle_test_pid:1348703 admission=coordinator_event event="verdict-repo-a-merge-reconciled" receipt={"head_sha":"fdd24670bc6c879372cd6e7ff4963a025c0a113f","merged_sha":"4444444444444444444444444444444444444444","outcome":"merged","reconciled":true}
+test github_correction_transfers_new_objects_and_reconciles_lost_push_and_merge ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.96s

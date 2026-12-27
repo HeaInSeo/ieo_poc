@@ -1,0 +1,67 @@
+running 5 tests
+test p07_r21_assignment_departure_before_submit_requires_new_authority ... P07 R21-2 opened=true moved=true submit=201 counts=true
+
+thread 'p07_r21_assignment_departure_before_submit_requires_new_authority' (3322734) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7386:9:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r21_correction_claims_belong_to_the_new_authority ... P07 R21-1 dev_first=false revision=false reject=true disposition="preserved_late" old=201
+
+thread 'p07_r21_correction_claims_belong_to_the_new_authority' (3322827) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7310:9:
+assertion `left == right` failed: (201, Object {"approved_head": String("2222222222222222222222222222222222222222"), "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Approved"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)})
+  left: 201
+ right: 409
+FAILED
+test p07_r21_last_unclaimed_regular_timeout_yields_only_to_independent_task ... P07 R21-5 control=none next=409
+
+thread 'p07_r21_last_unclaimed_regular_timeout_yields_only_to_independent_task' (3322861) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7566:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r21_replacement_conflicts_are_atomic_contract_rejections ... P07 R21-6 return_to_a=false {"code":"REVIEW_HEAD_MISMATCH","message":"candidate is not the current development head"}
+P07 R21-6 return_to_a=false {"code":"REVIEW_HEAD_MISMATCH","message":"candidate is not the current development head"}
+P07 R21-6 return_to_a=true {"code":"REVIEW_TRANSITION_DENIED","message":"WrongPhase"}
+P07 R21-6 return_to_a=true {"code":"REVIEW_TRANSITION_DENIED","message":"WrongPhase"}
+
+thread 'p07_r21_replacement_conflicts_are_atomic_contract_rejections' (3322962) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7637:9:
+assertion `left == right` failed: {"code":"REVIEW_HEAD_MISMATCH","message":"candidate is not the current development head"}
+  left: 2
+ right: 1
+FAILED
+test p07_r21_upgrade_keeps_the_pr_branch_before_first_reissue ... P07 R21-3 main_seed=true omit=true depart=true departures=0 pins=1
+
+thread 'p07_r21_upgrade_keeps_the_pr_branch_before_first_reissue' (3323175) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7497:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+FAILED
+
+failures:
+
+failures:
+    p07_r21_assignment_departure_before_submit_requires_new_authority
+    p07_r21_correction_claims_belong_to_the_new_authority
+    p07_r21_last_unclaimed_regular_timeout_yields_only_to_independent_task
+    p07_r21_replacement_conflicts_are_atomic_contract_rejections
+    p07_r21_upgrade_keeps_the_pr_branch_before_first_reissue
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 80 filtered out; finished in 17.94s
+running 1 test
+test p07_r21_retired_before_open_never_reaches_the_supervisor ... P07 R21-4 status=201 result="accepted" starts=1 deliveries=1
+
+thread 'p07_r21_retired_before_open_never_reaches_the_supervisor' (3323309) panicked at crates/ieo-coord/tests/chain_e2e.rs:1748:9:
+assertion `left == right` failed: (201, Object {"assignment_id": String("G2"), "attempt_id": String("retired"), "cause": String("operator"), "coordinator_record": Object {"assignment_id": String("G2"), "branch_ref": Null, "generation": Number(0), "image_digest": String("sha256:img"), "limits": Object {"elapsed_seconds": Number(3600), "total_tokens": Number(100000)}, "profile_id": String("guard-profile"), "profile_revision": Number(1), "spec_digest": String("f66c488507c6e1e52f066499bfb2b75a079417f82cd146bb6b0fa12d3cf8f709"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "task_id": String("01-02")}, "delivery_id": String("D-e3ee5756aac4be56dfd5b2c14f5978a0"), "evidence_level": String("verified"), "generation": Number(0), "logical_name": String("repo-a-guardrail"), "recovery": Null, "repo_id": String("repo-a"), "request_id": String("retired-before-open"), "requested_at": String("2026-12-21T14:12:58.718639Z"), "requested_by": String("operator"), "result": Object {"decision": String("stale_generation"), "github": Null, "limits": Object {"billable_room": Number(100000), "cache_read_room": Number(4999980), "grace_ms": Number(6000), "timeout_is_total": Bool(false), "timeout_ms": Number(114000)}, "n": Number(1), "op": String("start"), "outcome": String("accepted"), "reasons": Array [String("completed Guardrail task handed off to a new assignment")], "recorded_at": String("2026-12-21T14:12:58.815115Z"), "requeried": Bool(false), "sent_sha256": String("7437d4d125ed4cec0a6a0129b94b35064ef2071d3e8b07d076e9a59cc2982f3a"), "supervisor": Object {"body": Object {"accepted": Object {"attempt_id": String("retired"), "central": Object {"central_seq": Number(2), "compared": Bool(true), "local_seq": Number(2), "sent": Number(0)}, "mode": String("new"), "session_id": String("112eaa50-8e1c-4456-8845-aa508e1c8456"), "started_at": String("2026-12-21T14:12:58.808Z"), "tamper": Null}}, "http_status": Number(202)}}, "role": String("guardrail"), "session_id": String("112eaa50-8e1c-4456-8845-aa508e1c8456"), "target_sha": String("2222222222222222222222222222222222222222")})
+  left: 201
+ right: 409
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    p07_r21_retired_before_open_never_reaches_the_supervisor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 2.01s

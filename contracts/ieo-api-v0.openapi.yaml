@@ -511,6 +511,20 @@ paths:
         attributed to that assignment and the SHA recorded for it in the coordinator DB, excluded from the
         current judgment, and the old assignment is not reactivated (§1.9). A claim naming an assignment
         never issued to this (repo, role) → 409 `STALE_ASSIGNMENT`, state unchanged.
+        Review transitions, judgment and merge select the highest revision of each event within its
+        assignment, generation and attributed SHA before comparing distinct claims by append order.
+        A live verdict transition must reference that latest claim across event IDs. A newer
+        rejection can withdraw approval once for that review. A development assignment for another
+        SHA of the same task fences the reviewed candidate even if its original SHA returns.
+        A new Guardrail review for a departed head is preserved_late even before
+        explicit revocation. Its original SHA and history remain available. From
+        departure onward, receipts and latest_claims exclude that round from current use.
+        Moving to an authorized correction also retires the rejected candidate's
+        reports and reproduction authority immediately, without recording a violation.
+        A late claim from another generation cannot supersede it.
+        A preissued successor retains its own report order across departure
+        of the prior candidate. The earlier round's fence does not turn the
+        successor's newer rejection into a late report.
         A stored claim is never a completion verdict.
       requestBody:
         required: true
@@ -545,6 +559,13 @@ paths:
         never re-queued, even after the assignment moved on); different content → 409 `EVENT_CONTENT_CONFLICT`.
         A new request must name the current `assignment_id`/`generation` and that assignment's `target_sha`
         (from the coordinator DB), else 409 `STALE_ASSIGNMENT`: a new stale request would start new work.
+        A stopped review or an observed departure from the review candidate blocks
+        new takeovers and reproductions even before formal invalidation. The queue checks eligibility at reservation and
+        again at start. While a legacy task awaits service restoration of its PR scope and branch
+        observations, keep its requests queued with no run key, preparation or start. Other tasks
+        remain eligible, and already running jobs are reconciled using their original keys.
+        A stale queued request becomes `rejected_stale_generation`. An admitted
+        attempt can still report its terminal checkpoint, and the prior receipt remains readable.
         The coordinator runs the bundle on a coordinator-owned, credential-less, single-use runner at
         `target_sha` (network blocked by default, time/resource caps) and returns raw logs to the
         Guardrail input location (01-02 contract §2.1). `request_id` is the idempotency key.
@@ -757,10 +778,15 @@ paths:
         that assignment. The same sequence with the same bytes → 200 duplicate (nothing changes);
         other bytes → 409 `EVENT_CONTENT_CONFLICT`; a sequence past the next → 409
         `CHECKPOINT_SEQUENCE_GAP`; a checkpoint naming another repo/role → 409 `REPO_MISMATCH`.
+        Guardrail sequence numbers continue across assignments. A new identity can start
+        at a lower generation only over the exact terminal checkpoint pinned at handoff.
         One exception to "current head": an `after_run`/`error` checkpoint that continues the
         stored `takeover` of the same session, assignment and generation is stored with
         `current_assignment: false` when the assignment moved on during the run (a takeover must
-        always be current). A `config_tamper_detected` object in the checkpoint is recorded once
+        always be current). Guardrail takeover and revocation are serialized. To close the latest
+        Guardrail takeover, the delivery and attempt IDs must also match. This applies even in
+        the gap between revocation and reassignment, or after the successor has been issued.
+        A `config_tamper_detected` object in the checkpoint is recorded once
         per new session. Refused reports leave no row. An unknown role → 404 `NOT_FOUND`.
         02-05 step 4 (runtime contract revision 12): the checkpoint carries `delivery_id` (null or the
         delivery its run answers; any other type → 400) and `first_action` (null: not known; `"none"`: the
@@ -856,7 +882,10 @@ paths:
         checkpoint (sequence, SHA-256) with the central record, and the central record with the
         current assignment. `decision`: `resume_allowed`, `no_checkpoint`, `already_running`,
         `stale_generation`, `external_reconciliation_required` or `not_observed`, with `reasons`.
-        `stale_generation` is an older generation of the same assignment whose last run finished
+        A Guardrail handoff recorded at issuance also returns `stale_generation` for a completed
+        predecessor on another task. It requires a matching checkpoint sequence and digest on
+        both sides, an idle role and an unchanged target. Only a fresh session may start.
+        In the same assignment, `stale_generation` is an older generation whose last run finished
         (`after_run`); one whose last run did not finish is `external_reconciliation_required`
         (0.11.0, 02-05 step 3 review c11e734 M-1).
         0.15.0 (02-05 step 7): for development, `resume_allowed` also needs the GitHub head of the assignment's
@@ -984,12 +1013,22 @@ paths:
         Scope `roles:control` for the repo (service or user credential; never an agent credential). There is
         no gRPC form: the internal gRPC API serves supervisor operations only (contracts/ieo-internal-v0.md
         §1.2). `Idempotency-Key` (8–128 bytes) is the delivery's request id within (repo, role).
+        A retired review generation retained for assignment comparison cannot receive work,
+        even before PR opening. A submitted review whose head departed also stays
+        fenced after a return to the same SHA. Reject either generation with
+        409 `STALE_ASSIGNMENT` on `generation` in a RejectionList.
+        On upgrade, apply a restored departure only to its own submission.
+        When the review phase alone prevents delivery, use the same rejection
+        format and identify the phase restriction in the message and correction.
+        If the final check detects either restriction after admission, record
+        a 201 not_called receipt with the fence message and correction in
+        result.reasons. Replaying the key returns that same result with 200.
         Shape: (1) the request is recorded (`verified`, transaction 1) when `assignment_id`/`generation` are the
         current head (else 409 `STALE_ASSIGNMENT`; no head → 404 `NO_CURRENT_ASSIGNMENT`; an `attempt_id` used
         by another delivery, or one the budget ledger already holds → 409 `ATTEMPT_ID_CONFLICT`); (2) the resume
         judgment of compareCheckpoint:
         `no_checkpoint` → `start`, `resume_allowed` → `reconnect` (`new_session: true` asks for `start` on
-        `resume_allowed`, and on `stale_generation` only when that older generation's last run finished
+        `resume_allowed`, and on `stale_generation` only when the predecessor's last run finished
         (`after_run`); an older generation whose last run did not finish is judged
         `external_reconciliation_required`); `already_running`, `external_reconciliation_required`,
         `not_observed`, `stale_target` and `stale_generation` without `new_session` call nothing
@@ -1444,6 +1483,11 @@ paths:
       summary: Issue an (assignment, generation) to a (repo, role); compare-and-swap on the ownership head
       description: |
         Required scope `coordinator:assign` for `repo_id` (service/user, never an agent).
+        Issuing a Guardrail timeout replacement also records a review transition. This requires a
+        service principal with the above scope. A user attempting the replacement receives 403
+        `SCOPE_DENIED` without consuming an assignment, generation or replacement allowance.
+        For new replacement requests this check precedes the cumulative ceiling decision (G5).
+        A denied caller cannot create a decision or enqueue a notification.
         Same (assignment_id, generation) and same body → 200 `already_issued` with `is_current` (historical
         re-query, never a re-activation); different body → 409 `EVENT_CONTENT_CONFLICT`.
         The revision must exist (422 `UNKNOWN_SPRINT_REVISION`), target this repo (422 `REPO_MISMATCH`), be the
@@ -1460,8 +1504,360 @@ paths:
         `expected_current` must equal the current head of (repo, role) (null when none), else 409
         `OWNERSHIP_CONFLICT`. Generation 0 needs an unused assignment_id; generation n>0 must follow the head
         (same assignment_id, n-1, same sprint and task) — else 409 `OWNERSHIP_CONFLICT` / 422.
-        Prerequisites need verified verdicts under the pinned policy, judged against a revision whose definition of
-        the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) equals the one in
+        A pending Guardrail review must finish or be fenced before another task can take over
+        its role head (409 `OWNERSHIP_CONFLICT`), even before its first checkpoint. Expiry of
+        that review uses the original task's latest development candidate if development has moved
+        on. An approved reviewer is retained until the task has a matching accepted judgment.
+        Both release and accepted prerequisites require a judgment covering the current
+        PR approval. Reusing the same SHA and report cannot transfer a pre-submission
+        acceptance. A task without a PR keeps its external acceptance path.
+        When development has moved on, explicit invalidation still binds the original
+        review identity and that task's last development head. It cannot revoke another task.
+        An over-budget Guardrail request while a review is pending or approved
+        returns 409 `OWNERSHIP_CONFLICT` without spending the G5 notice. Resolve,
+        expire or invalidate the review first. The first eligible over-budget request after revocation
+        records the released ownership and next steps in the single G5 decision.
+        Guardrail only: after timeout or invalidation revoked the role head, explicit
+        `expected_current: null` can continue the last revoked identity at n+1 for an eligible
+        replacement or an explicitly invalidated new candidate. The immediate
+        predecessor is the repository's last Guardrail issuance. An intervening
+        assignment to another task ends the old succession even if the last
+        checkpoint still belongs to the returning task. A release alone does
+        not confirm the branch returned. When replacing a departed or invalidated
+        review, check the bound branch at issuance and again at review start.
+        A conflicting observation prevents use of the candidate (409
+        `REVIEW_HEAD_MISMATCH`). Ordinary supervisor comparison assignments
+        without such a review retain their existing checks. A later merge conflict
+        supersedes earlier branch evidence until a fresh observation confirms the ref.
+        Record the verified PR head on the direct merge path even if the
+        write is refused, its response is lost or a conditional 409 follows.
+        Reconciliation of a lost merge records every verified head of the bound
+        PR, including a return to the requested SHA. Keep repeated reads
+        on opposite sides of a reviewer issuance. That return alone cannot
+        confirm the merge or clear a prior departure. A confirmed correction push
+        (direct or reconciled) retires the prior candidate without a violation.
+        Keep the first departure in observation order, independent of evidence
+        ID ordering. Serialize the reconciliation read with the recording of
+        branch evidence so an older reply cannot displace a newer observation.
+        Check the latest bound push or
+        branch observation before issuance and submission, including the first
+        review after opening the PR. Include matching ref observations made
+        before opening. The PR retains its bound ref across development
+        reissues even when the latest request omits or changes branch_ref.
+        On upgrade restore the first explicit binding, including one added
+        after an unlabelled open. Order a push relative to the actual binding
+        by journal sequence, including a push between open and binding.
+        A different ref observed before binding through the branch collector
+        or a shared push can retire the old candidate without vetoing
+        the corrected candidate on the newly bound ref.
+        At the first binding, when a shared write first identifies the
+        PR ref, and on upgrade, replay development issuances and ref
+        observations since review
+        start, even when the head has already returned. Include the
+        interval from ordinary issuance to submission even when the ref
+        is first identified after submission. An earlier departure in
+        that interval retires only that generation. After invalidation
+        a new generation may review the same confirmed SHA. A subsequent
+        change during review still disqualifies the PR. Preserve violations
+        during each review even after rejection, timeout, replacement
+        or resubmission. A timeout replacement and its issuance have one
+        boundary. On upgrade, use that issuance sequence for linked
+        observations on both sides even if collection began earlier.
+        Without a stored cursor on an ordinary submission or rejection,
+        bound the observation time below by earlier journal entries.
+        A branch collector can begin before the transition but persist
+        its result after the transition. Use that bound at both ends.
+        Include the final review up to its terminal timeout.
+        Replay preissued generations even after handoff or without submission.
+        Watch the earlier explicit refs through the interval between submission
+        and the first PR branch binding. From that binding onward follow the
+        bound branch. On upgrade, if a later issuance first identified
+        that branch, use its original journal sequence for linked observations.
+        The issuance may have started before waiting for a lock.
+        For a direct submission the binding cannot precede either the
+        submission or the issuance that first supplied its ref. Preserve an
+        explicit ref at submission even when a delayed same-SHA reissue
+        began earlier. For legacy issues use the journal order and the
+        current development SHA required by submission. A different SHA
+        without a possible return before submission follows that submission.
+        A developer issued after a post-rejection observation cannot
+        violate the previous review just because it began waiting earlier.
+        A recorded rejection by the previous reviewer precedes its
+        successor's issuance even if both that issuance and the subsequent
+        development issuance began waiting during review. Exclude changes
+        journaled after the successor from the rejected interval. Retain
+        the rejection time bound for earlier entries.
+        An authorized correction retires the rejected candidate without
+        marking a violation. On upgrade this includes a direct submission
+        followed by rejection and confirmed correction pushes, including
+        rejection by the sole same-candidate timeout replacement. Even
+        after an explicit open, a confirmed push by a developer issued
+        after submission cannot precede rejection. Apply the same journal
+        ordering rule when that developer waited on submission and a
+        return to the submitted SHA was impossible. This includes issuance
+        between submission and its single same-candidate timeout
+        replacement, including a later submission following rejection.
+        A head_changed or reassignment may change the reviewed candidate
+        within the same uninterrupted interval in which push is disabled.
+        Confirm the push against the final rejected SHA's developer and
+        the bound PR. A prior correction window breaks this inference. Do not infer order if a pre-submission push was
+        possible and the receipts do not resolve it. Apply the same rule to
+        reconciled results. The import time alone proves no such order.
+        A proven
+        change retires the old candidate even if unordered successes leave
+        the latest SHA unknown. Never use request ID order as push order.
+        Retire the old reports and reproduction authority together.
+        After invalidation, a successor awaiting reassignment may
+        reconfirm a moved ref after restart if it has not yet reported.
+        A different development assignment, or a ref departure after
+        the successor's report, retires that generation. Replay this
+        interval even when the first binding follows reassignment.
+        Invalidation replays the surviving successor's interval from
+        issuance, including departures after its report but before
+        invalidation. The previous submitted interval runs up to
+        invalidation even when the SHA is unchanged and the branch
+        is first named later. A combined head_changed transition has
+        the same two observation intervals as invalidate and reassign.
+        Fence the unsubmitted successor independently of the prior
+        reviewer while the prior review is still pending. On upgrade
+        apply the same pre-binding ref set to the successor. Filter
+        ref observations by the successor's first vote before selecting
+        a departure. Returning
+        to the departed SHA requires a new generation and report.
+        No new review or violation is charged for that pre-review departure.
+        Retain confirmed remote heads by repository and ref for later
+        reviewers across tasks, including direct and reconciled pushes.
+        A legacy conditional merge 409 retires the corresponding PR
+        approval even if the ref subsequently returns. If legacy pushes
+        cannot establish the latest head, hold judgment and merge until
+        a fresh ref observation. The import time does not imply a violation.
+        A confirmed legacy push by another task on this PR or bound ref
+        still proves a departure when its developer was issued after
+        submission and the push was within the review interval. Preserve
+        that violation even after a matching ref read. A completed handoff
+        ends the interval. Use the writer's replacement or an existing
+        import as an upper bound, never the order of request IDs.
+        Use the same push interval before submission. A proven departure
+        after Guardrail issuance retires that generation, its report and
+        reproduction authority without charging a review violation. For
+        a waiting successor require the writer to follow the vote.
+        Use the replacement issuance sequence to separate the original
+        and replacement reviews even when a writer started waiting earlier.
+        When a legacy rejection lacks a cut, a push already bounded by
+        the storage of the exact cited report revision precedes rejection.
+        This bound applies to pushes only. A push proven only after rejection
+        does not disqualify the corrected candidate.
+        Intersect writer tenure with the original PR's write-enabled
+        phases. Their earliest opening can prove a push followed another
+        submission despite a waiting writer. Only use a closing transition
+        as an upper bound when all possible phases have closed. Do not
+        infer a side of submission from an ambiguous correction. Watch
+        an already opened PR even without an explicit ref. Do not apply
+        that identity retroactively to a push before the PR was known.
+        A successful open pins the active developer at that transition.
+        A subsequent submission requires the submitting task's current
+        developer and SHA. Writers already replaced by the earliest
+        possible matching issuance finished before that submission,
+        even if their own PR remained writable. For a PR opened without
+        a ref, use the latest verified ref from a push or merge read
+        for that repository and PR since opening when no explicit or
+        live ref exists. This includes a first departure during correction
+        and a refused write by another task. Preserve that observation
+        through resubmission and restart without granting write access.
+        A mismatch before Guardrail issuance holds
+        issuance and review start until confirmation, without charging
+        a review round, retiring the generation or counting a violation.
+        On first binding, check the latest remote observation even if it
+        predates issuance. A pre-existing mismatch holds judgment and
+        prerequisite credit until confirmed, without counting as a change
+        during review. A fresh pre-open generation on another
+        explicit ref does not inherit the former ref's push results.
+        Before binding, preissued reviewers observe the latest explicit ref
+        at issuance and those named subsequently. Omitting the ref does
+        not detach it. An independent task cannot authorize writes to a
+        PR or branch held by another pending or approved review. Apply
+        direct and reconciled remote observations to affected tasks.
+        A GitHub write still requires the current developer to name that ref.
+        Before first submission, observing the same SHA preserves report
+        ordering, including a later rejection. A departure retires the
+        preissued reviewer for the old SHA, including a different development
+        assignment before PR open. The retired pointer authorizes only
+        succession, never delivery. Returning to that SHA requires
+        a fresh assignment and report. A verified head on the bound PR remains
+        evidence if a direct push is refused or recovery cannot read the ref,
+        even if that read confirmed the rejected SHA. Issuing a development
+        assignment alone cannot supersede the remote observation.
+        When a confirmed writer identifies the ref of an otherwise
+        unnamed PR, continue watching that ref through review and replay.
+        A named development assignment before opening cannot mask that PR
+        ref at issuance, submission or judgment. Keep watching earlier
+        applicable refs for departures within the same review interval.
+        This observation does not grant write permission.
+        A successful push updates the latest SHA after processing the bound
+        PR read. It cannot erase a departure seen in that read. Observing a SHA
+        alone never confirms an unresolved write. Reusing a ref after acceptance
+        and handoff of both roles does not reopen the completed task.
+        The first completed transfer of both roles ends observation
+        of the shared ref even if the developer returns or the same SHA is
+        judged again. A different development target on the original task
+        still retires its current approval, including on migration and
+        after a later return to the approved SHA. Determine acceptance at that transfer. A branch
+        mismatch at the transfer keeps observation open until confirmation.
+        When both roles remain away and acceptance holds, the first
+        matching observation closes this interval. A non-accepted judgment
+        before that match prevents the pending transfer from closing the
+        interval, even if the review transition is unchanged. Subsequent ref reuse
+        cannot extend it. Retain the ref and source position with the
+        transfer, replaying older transfers from their original journal
+        cuts. Include late imports of confirmed pushes proven to precede
+        the transfer by developer succession. Conflicting heads require
+        fresh confirmation. A branch observation proven to follow
+        supersession of every pushing generation resolves those pushes
+        even before import. Use this ordering for live judgments, merge
+        requests, prerequisites and handoffs regardless of which roles
+        have moved. Import alone cannot confirm a held transfer.
+        An external objection or effective Guardrail objection between transfers
+        withdraws acceptance until rejudgment, including after dismissal.
+        Resolve claim ownership, revision and retirement at the transfer
+        boundary. Ignore older revisions already superseded on arrival. Reviews recorded after both transfers
+        do not retroactively change this boundary. An earlier
+        external acceptance and transfer cannot close a new review that
+        started later on the same task and SHA. Use the
+        same evidence or journal boundary for live reads, restoration
+        and prerequisite checks. The transfer does not erase
+        departures or conditional merge conflicts preceding acceptance.
+        A prior role checkpoint requires
+        the same assignment ID for a correction or replacement on that task. For another task,
+        a fresh ID at generation zero is allowed after the prior review is approved and accepted
+        under the current policy. A Guardrail claim supporting a judgment must
+        already have existed at that judgment. A new revision or generation
+        reusing its event ID cannot reinstate withdrawn prerequisite credit.
+        An objection that was already superseded by a higher revision of
+        the same event at arrival does not withdraw that credit.
+        On upgrade also check the effective revisions of the reviewer
+        owning the task when the original judgment was recorded.
+        Exclude an assignment already retired by that point. Use the effective
+        time of the original observation when restoring a retirement.
+        Where linked journal entries exist, order the observation and claim
+        by sequence, even if a transaction started before waiting for a lock.
+        Use the same order for older assignments without evidence cursors.
+        Discovering an earlier departure at first binding takes effect from
+        that departure even if a later issuance already retired the owner.
+        A legacy accepted judgment begun during the matching pending review
+        must have been stored after its approval. Require the same candidate
+        and reviewer generation with no intervening change. Do not apply
+        this inference to judgments begun before submission.
+        An independent task may also take over after
+        the fourth rejection, terminal timeout or invalidation stops the prior task.
+        A timeout after the sole replacement is terminal even before round four.
+        Replay a legacy reassignment recorded after this timeout under
+        the former rules when the PR already had an unauthorized head
+        change. Preserve the old responses, violation and round count.
+        New requests still require explicit invalidation.
+        A fourth ordinary review can likewise expire without a replacement.
+        A failed replacement reservation returns the assignment rejection
+        list and spends neither an issuance nor a replacement.
+        The terminal issuance, stop decision and revocation must identify the
+        same owner. Restore missing terminal decision links and exact
+        invalidated ownership on upgrade without changing old responses
+        or revoking a successor. A blocked head_changed at the review
+        limit names a proposed assignment. Attribute the decision to the
+        last actual reviewer and distinguish reviewed and changed SHAs.
+        For an independent handoff verify the closed session of that reviewer
+        and the absence of a possible takeover through the proposed generation.
+        A legacy invalidate can instead name the actual fourth reviewer
+        after an unused proposal was issued. Verify both identities and
+        preserve the original decision and the successor pointer. Apply
+        the same checks if the upgrade occurs between proposal issuance
+        and either head_changed or invalidate and the response identifies
+        the decision directly.
+        A matching closing checkpoint can follow the blocked proposal. Verify
+        the actual reviewer's accepted takeover even if its pointer moved.
+        When revocation clears the unused proposal pointer, reconstruct the
+        actual reviewer from the stop decision and check the proposal's
+        delivery history. Uncertain or accepted delivery blocks handoff.
+        Further invalidations of the same PR by the same stopped reviewer
+        do not supersede the terminal decision while the phase remains
+        Blocked and no new review or stop has intervened. Preserve each
+        receipt and the original session checkpoint.
+        A restored violation is not a new round or a new owner and does
+        not supersede the terminal rejection for handoff. A departure during
+        that final review still retires its reports. A departure during an
+        earlier review alone does not retire the final generation's reports.
+        A change before that final submission retires the issuance without
+        adding a violation. Preserve a matching late verdict and its attempt
+        reference without granting approval or changing the stop decision.
+        Match a late claim to the exact accepted attempt only if the
+        takeover journal entry precedes the stored claim. Use append
+        order under the role lock even when transaction start times
+        are reversed. Without a unique match return unknown.
+        The last actual session may precede unclaimed corrections
+        and the sole replacement. Timeout and replacement must match the candidate.
+        For a legacy replacement starting a fresh ID, verify the immediately
+        preceding owner's timeout and check both unclaimed intervals.
+        For every generation since that closing checkpoint through the final
+        timeout, invalidation, rejection or acceptance, require an issuance,
+        no takeover and no accepted, missing or unresolved delivery result.
+        Acceptance still requires current approval and a supported judgment.
+        Without any checkpoint, check the
+        full issuance history from generation zero of each prior identity on
+        handoff, including a separate actual reviewer and proposed ID, even
+        after revocation removed the owner. For a checkpoint from another task,
+        also verify the exact original handoff pin from generation zero.
+        This keeps the prior task
+        blocked, preserves counts, decisions and checkpoints, and grants no
+        prerequisite credit. If there is a checkpoint, the current reviewer's last takeover
+        must have an accepted delivery and a matching, untampered `after_run` checkpoint.
+        Issuance records its sequence and digest for a new session. Before
+        takeover, only the immediate successor of a revoked assignment or
+        retired preissued reviewer can inherit the unchanged pin. Require
+        the matching CAS, no takeover and no accepted or uncertain delivery
+        across those generations, and matching local evidence before starting
+        the new session. This never restores
+        the revoked generation or bypasses the review, delivery, reconciliation, recovery approval
+        or cumulative budget checks.
+        Prerequisites use the latest verified verdict under the pinned policy.
+        For `accepted`, the latest verdict must be accepted and still supported by
+        an effective approval for the task's latest development SHA, even for
+        external-only approval. A live rejection or withdrawal of the sole approval
+        blocks issuance immediately, even before another transition or judgment.
+        A former owner's objection already excluded by that judgment does not
+        override it. A current rejection or confirmation hold after acceptance
+        requires a new verified judgment. This includes an independent GitHub
+        changes_requested on the accepted PR and SHA, even if later dismissed
+        or superseded. Require the same continued support for an independent
+        handoff based on acceptance, retaining the reviewer until reacceptance.
+        A first assignment of a reviewer on an unrelated task is not
+        a transfer. For an initial verdict, a change request dismissed
+        before judgment does not invalidate a different reviewer's approval.
+        Keep that dismissal effective after a later handoff and
+        rejudgment. Apply the same transfer boundary at judgment and
+        successor issuance, including PRs with no internal review.
+        If an external change request arrives after the reviewer has
+        transferred to another task, a new judgment of the same accepted
+        PR and SHA may use a fresh independent external approval after
+        the latest objection. Returning to the task or transferring away
+        again cannot reset this requirement. A returning Guardrail's report
+        cannot substitute for this external renewal, even at SHA-only scope.
+        When the returning Guardrail formally approves the submitted PR,
+        record the current claim alongside the independent renewal in the
+        accepted judgment's inputs so handoff can verify both.
+        Continued credit for that judgment requires
+        at least one of its post-objection approvals to remain effective.
+        An earlier approval or an approval added after judgment cannot
+        replace it. All current objections must be resolved and
+        the other judgment inputs must still pass. This never reactivates
+        a transferred assignment or grants merge authority.
+        Exclude a report already retired when it arrived,
+        including on upgrade. Changing the reviewer generation
+        or submitting a new claim alone does not restore prerequisite credit.
+        For a prerequisite in another repository, the coordinator
+        holds that repository's role locks across the verdict and review reads
+        through issuance. Contention defers the assignment (409
+        `PREREQUISITE_UNMET`) without consuming an attempt.
+        For `result_recorded`, either verified outcome suffices even after a review
+        stops. The stop decision alone is insufficient. The definition of
+        the prerequisite task (outputs, acceptance, exit_condition, verification, requirement_ids) must match
         its sprint's latest revision (409 `PREREQUISITE_UNMET`, policy G1).
         Attempts are cumulative per (sprint, task, role) across assignments and generations (policy G4); the
         ceiling is the spec's `limits.correction_attempts`. The first request past the ceiling records one
@@ -1469,6 +1865,8 @@ paths:
         unchanged). A ceiling value that was already asked → 409 `LIMIT_REACHED` with no state change; a newer
         revision that changes the ceiling (up or down) to a value not asked before records a new
         decision_request when the count exceeds it (policy G5).
+        A first timeout can occur after previous rejections. Its limit
+        decision refers to the current review, regardless of its round.
       requestBody:
         required: true
         content:
@@ -1621,7 +2019,37 @@ paths:
       operationId: recordVerdict
       summary: Judge one task from evidence and current claims; verdict, outbox entry and judgment row commit together
       description: |
-        Required scope `judge:verify` held by a service principal (policy G3). The head SHA is the target_sha the
+        Required scope `judge:verify` held by a service principal (policy G3).
+        All evidence inputs including merge, main CI, outputs and followup receipts
+        are held stable together until the judgment commits. Reconciliation
+        publishes a recovered receipt under the same lock, so unresolved status
+        and the merge receipt are read from one consistent state. When
+        `required_checks` is configured, each named source must have successful latest PR CI at
+        that head, including when merge evidence was collected externally.
+        Without an internal PR binding, configured checks require all external
+        merge receipts for the repository and head to identify one PR and one
+        merge SHA. Require an independent approval and checks on that PR and
+        head. Preserve the PR for prerequisite review checks. For older
+        external verdicts under configured checks, recover the PR from
+        the actual merge and approval inputs of the stored judgment.
+        Apply that attribution to the post-transfer renewal boundary too.
+        An earlier acceptance of a different PR does not require a fresh
+        approval on the first submission of this PR at the same head.
+        This includes handoff and prerequisite checks when both judgments
+        predate migration. If the old verdict lacks its check policy, bind
+        the service's repository setting once when restoring that scope.
+        A standalone schema migration defers affected branch observations
+        until service startup can resolve them before accepting requests.
+        Do not rewrite the judgment or infer its PR from later evidence.
+        Without configured checks, keep SHA-only external scope. Apply the
+        same post-transfer approval boundary at that scope during judgment
+        and prerequisite checks. Missing or
+        conflicting attribution prevents acceptance. Before a coordinator
+        merge, a different head observed on the bound PR (even if closed) or
+        recorded for the same development branch fences the old approval durably. A conditional merge
+        conflict (HTTP 409) records a departure even if the new SHA was not returned.
+        This prevents another merge with the old approval under a new request ID.
+        Returning to the prior SHA does not restore it. The head SHA is the target_sha the
         coordinator recorded for the current development assignment of that task (409 `NO_CURRENT_ASSIGNMENT`
         otherwise, policy G2). Inputs: CI/run evidence at the head; review inputs = the latest guardrail_review
         claim of the guardrail's *current* (assignment, generation) at judgment time for that task, plus GitHub
@@ -1957,6 +2385,7 @@ components:
                  UNRESOLVED_PREREQUISITE, DUPLICATE_TASK_NAME, ESTIMATE_RANGE_REVERSED,
                  IDEMPOTENCY_KEY_CONFLICT, EVENT_CONTENT_CONFLICT, REPORT_SEMANTIC_VIOLATION, INVALID_CURSOR,
                  STALE_ASSIGNMENT, ASSIGNMENT_SHA_MISMATCH, OWNERSHIP_CONFLICT, PREREQUISITE_UNMET, LIMIT_REACHED,
+                 REVIEW_HEAD_MISMATCH, REVIEW_REPLACEMENT_EXHAUSTED,
                  SEMANTIC_REVIEW_NOT_PASSED, UNKNOWN_SPRINT_REVISION, UNKNOWN_TASK, REPO_MISMATCH,
                  NO_CURRENT_ASSIGNMENT, OUTBOX_STATE_CONFLICT, SPRINT_REPO_CONFLICT, IMPORT_GATED, IMPORT_INCOMPLETE,
                  CHECKPOINT_SEQUENCE_GAP, CHECKPOINT_MISMATCH, ATTEMPT_ID_CONFLICT, DELIVERY_IN_PROGRESS,
@@ -2050,7 +2479,9 @@ components:
           description: SHA recorded for that assignment in the coordinator DB (never taken from the claim body).
           type: string
         counts_for_current_judgment:
-          description: Evaluated at response time (a replay after the assignment moved on returns false).
+          description: |
+            Evaluated at response time. A replay after the assignment moved on returns false.
+            A superseded Guardrail review revision also returns false, including on initial late receipt.
           type: boolean
     ReproRequest:
       type: object
@@ -2100,7 +2531,11 @@ components:
                   evidence_level: { const: verified }
                   channel: { const: coordinator_to_client }
         latest_claims:
-          description: Latest agent claims, kept separate so a client cannot mistake them for verdicts.
+          description: |
+            For development progress, exclude preserved_late rows before selecting the
+            latest current report by receipt sequence, including revisions of the same event.
+            For Guardrail reviews, select the highest revision per event in
+            the current assignment generation before ordering distinct reports by receipt sequence.
           type: array
           items:
             allOf:

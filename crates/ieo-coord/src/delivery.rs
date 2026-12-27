@@ -940,6 +940,17 @@ pub fn deliver(
     let lid = ledger_id.clone().unwrap_or_default();
     let st = run_tx(db, guard, &|tx| {
         crate::limits::settle(tx, repo, role, &aid, adm.records(), &lid, bounds().0)?;
+        if role == "guardrail" {
+            // Concurrent requests can reach the exclusive budget lock in
+            // reverse order. Preserve this order even if a later takeover
+            // never arrives. Admission alone is not proof of a send.
+            history(
+                tx,
+                &who.name,
+                "guardrail.budget_admitted",
+                &json!({"delivery_id": id}),
+            )?;
+        }
         ok(200, crate::limits::state(tx, &aid, generation, Some(&lid))?)
     })?;
     if st.status != 200 {
@@ -1131,12 +1142,18 @@ pub fn deliver(
         Err(refusal) => {
             let mut denied = base("not_called");
             denied.op = None;
-            denied.reasons = json!([format!(
-                "final delivery fence closed: {}",
-                refusal.body["message"]
-                    .as_str()
-                    .unwrap_or("database lock or approval failure")
-            )]);
+            // The final fence can return either a RejectionList from
+            // the review checks or a top-level problem from the caller.
+            let rejection = &refusal.body["rejections"][0];
+            let message = rejection["message"]
+                .as_str()
+                .or_else(|| refusal.body["message"].as_str())
+                .unwrap_or("database lock or approval failure");
+            let mut reasons = vec![format!("final delivery fence closed: {message}")];
+            if let Some(correction) = rejection["correction"].as_str() {
+                reasons.push(correction.to_owned());
+            }
+            denied.reasons = json!(reasons);
             return run_tx(db, guard, &|tx| {
                 record_result(tx, repo, role, &id, &denied, 201, None)
             });

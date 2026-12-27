@@ -1,0 +1,72 @@
+running 3 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_1_keep_watching_pr_ref_after_submit ... P07 prior DB PRNEW
+P07 R49-1 tag=PRNEW path=same pass=0 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+P07 R49-1 tag=PRNEW path=same pass=1 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+P07 R49-1 tag=PRNEW path=same pass=2 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+P07 prior DB PRNEW
+P07 R49-1 tag=PRNEW path=other pass=0 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+P07 R49-1 tag=PRNEW path=other pass=1 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+P07 R49-1 tag=PRNEW path=other pass=2 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+P07 prior DB PRNEW
+P07 R49-1 tag=PRNEW path=returned pass=0 changes=0 violations=0 current=true approved=true judgment="accepted" replay=200
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_1_keep_watching_pr_ref_after_submit' (6716) panicked at crates/ieo-coord/tests/review_lifecycle/r49.rs:77:17:
+assertion `left == right` failed: (201, Object {"approved_head": String("74067cbecdaf5115683ebc9440b03c17219b1b3b"), "developer_push_allowed": Bool(false), "outcome": String("recorded"), "phase": String("Approved"), "pull_request": Number(7), "replacement_candidate": Bool(false), "unauthorized_head_change": Bool(false)}) (202, Object {"assignment_id": String("G1"), "attributed_target_sha": String("74067cbecdaf5115683ebc9440b03c17219b1b3b"), "counts_for_current_judgment": Bool(true), "disposition": String("current"), "event_id": String("after-submit"), "event_revision": Number(1), "evidence_level": String("claim"), "generation": Number(0), "stored_at": String("2026-12-24T06:37:31.685550Z")})
+  left: (0, 0, Bool(true), true, String("accepted"))
+ right: (1, 1, Bool(false), false, String("not_accepted"))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_2_first_guard_elsewhere_is_not_a_transfer ... P07 R49-2 unrelated=false late=false pass=0 next=201
+P07 R49-2 unrelated=false late=false pass=1 next=200
+P07 R49-2 unrelated=false late=false pass=2 next=200
+P07 R49-2 unrelated=false late=true pass=0 next=409
+P07 R49-2 unrelated=false late=true pass=1 next=409
+P07 R49-2 unrelated=false late=true pass=2 next=409
+P07 R49-2 unrelated=true late=false pass=0 next=409
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_2_first_guard_elsewhere_is_not_a_transfer' (6888) panicked at crates/ieo-coord/tests/review_lifecycle/r49.rs:110:5:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_3_old_external_verdict_keeps_original_pr ... P07 R49-3 legacy=false kind=same pass=0 next=409
+P07 R49-3 legacy=false kind=same pass=1 next=409
+P07 R49-3 legacy=false kind=same pass=2 next=409
+P07 R49-3 legacy=false kind=withdrawn pass=0 next=409
+P07 R49-3 legacy=false kind=withdrawn pass=1 next=409
+P07 R49-3 legacy=false kind=withdrawn pass=2 next=409
+P07 R49-3 legacy=false kind=plain pass=0 next=409
+P07 R49-3 legacy=false kind=plain pass=1 next=409
+P07 R49-3 legacy=false kind=plain pass=2 next=409
+P07 R49-3 legacy=false kind=other pass=0 next=201
+P07 R49-3 legacy=false kind=other pass=1 next=200
+P07 R49-3 legacy=false kind=other pass=2 next=200
+P07 prior DB EXTERNALPR
+P07 R49-3 legacy=true kind=same pass=0 next=409
+P07 R49-3 legacy=true kind=same pass=1 next=409
+P07 R49-3 legacy=true kind=same pass=2 next=409
+P07 prior DB EXTERNALPR
+P07 R49-3 legacy=true kind=withdrawn pass=0 next=409
+P07 R49-3 legacy=true kind=withdrawn pass=1 next=409
+P07 R49-3 legacy=true kind=withdrawn pass=2 next=409
+P07 prior DB EXTERNALPR
+P07 R49-3 legacy=true kind=plain pass=0 next=409
+P07 R49-3 legacy=true kind=plain pass=1 next=409
+P07 R49-3 legacy=true kind=plain pass=2 next=409
+P07 prior DB EXTERNALPR
+P07 R49-3 legacy=true kind=other pass=0 next=409
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_3_old_external_verdict_keeps_original_pr' (7004) panicked at crates/ieo-coord/tests/review_lifecycle/r49.rs:110:5:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("PREREQUISITE_UNMET"), "correction": String("wait for the prerequisite's verified verdict"), "field": String("prerequisites[01-01]"), "message": String("no verified verdict for 01-01 (\"accepted\")"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_1_keep_watching_pr_ref_after_submit
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_2_first_guard_elsewhere_is_not_a_transfer
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::p07_r49_3_old_external_verdict_keeps_original_pr
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 204 filtered out; finished in 7.44s

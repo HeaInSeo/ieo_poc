@@ -1,0 +1,44 @@
+running 2 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::p07_r54_1_returned_guard_cannot_replace_external_renewal ... P07 R54-1 configured=false mode=live j2="accepted" totals=(2, 2) next=201
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::p07_r54_1_returned_guard_cannot_replace_external_renewal' (6716) panicked at crates/ieo-coord/tests/review_lifecycle/r54.rs:56:13:
+assertion `left == right` failed
+  left: (String("accepted"), (2, 2), 201)
+ right: (String("not_accepted"), (1, 1), 409)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::p07_r54_3_first_expiry_is_not_necessarily_the_first_review ... P07 R54-3 round=1 status=202 replay=409 heads=0 decision=1 outbox=1 question=01-01의 guardrail 배정 상한(교정 0회)에 도달했고 첫 검토가 만료됐다. 정지를 유지할까?
+P07 R54-3 round=2 status=202 replay=409 heads=0 decision=1 outbox=1 question=01-01의 guardrail 배정 상한(교정 1회)에 도달했고 첫 검토가 만료됐다. 정지를 유지할까?
+P07 R54-3 round=3 status=202 replay=409 heads=0 decision=1 outbox=1 question=01-01의 guardrail 배정 상한(교정 2회)에 도달했고 첫 검토가 만료됐다. 정지를 유지할까?
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::p07_r54_3_first_expiry_is_not_necessarily_the_first_review' (6743) panicked at crates/ieo-coord/tests/review_lifecycle/r54.rs:198:9:
+01-01의 guardrail 배정 상한(교정 0회)에 도달했고 첫 검토가 만료됐다. 정지를 유지할까?
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::p07_r54_1_returned_guard_cannot_replace_external_renewal
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::p07_r54_3_first_expiry_is_not_necessarily_the_first_review
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 220 filtered out; finished in 1.73s
+
+chain_e2e
+running 1 test
+test p07_r54_2_submitted_departure_never_reaches_the_supervisor ... P07 R54-2 step=away status=409 rows=0 starts=0 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 R54-2 step=back status=409 rows=0 starts=0 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 R54-2 step=restart status=409 rows=0 starts=0 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+
+thread 'p07_r54_2_submitted_departure_never_reaches_the_supervisor' (809780) panicked at crates/ieo-coord/tests/chain_e2e.rs:1489:13:
+assertion `left == right` failed
+  left: Object {"code": String("REVIEW_DELIVERY_DENIED"), "message": String("the current review phase does not authorize this delivery")}
+ right: Object {"rejections": Array [Object {"code": String("STALE_ASSIGNMENT"), "correction": String("issue a new review generation before delivery"), "field": String("generation"), "message": String("a retired review generation cannot receive work"), "retryable_after_edit": Bool(true)}]}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    p07_r54_2_submitted_departure_never_reaches_the_supervisor
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 1.47s

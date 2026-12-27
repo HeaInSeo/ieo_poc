@@ -1,0 +1,54 @@
+running 6 tests
+test p07_r22_before_open_keeps_ref_during_unlabelled_issuance ... P07 R22-1 other=false depart=true submit=201 current=true
+
+thread 'p07_r22_before_open_keeps_ref_during_unlabelled_issuance' (3799753) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7689:9:
+assertion `left == right` failed
+  left: Bool(true)
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r22_fourth_rejection_after_unclaimed_issuance_can_yield ... P07 R22-6 control=none next=409
+
+thread 'p07_r22_fourth_rejection_after_unclaimed_issuance_can_yield' (3799914) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8124:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r22_new_generation_does_not_restore_a_withdrawn_prerequisite ... P07 R22-5 control=silent restart=false next=201
+
+thread 'p07_r22_new_generation_does_not_restore_a_withdrawn_prerequisite' (3799948) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5586:5:
+(201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+FAILED
+test p07_r22_shared_pr_respects_the_other_tasks_review ... P07 R22-4 phase=pending push=200 GET=1 intents=1 changed=true
+
+thread 'p07_r22_shared_pr_respects_the_other_tasks_review' (3799965) panicked at crates/ieo-coord/tests/review_lifecycle.rs:8000:5:
+assertion `left == right` failed
+  left: "bfc4833d05c9a1b736659c23e6f426ff5927d763"
+ right: "05c00a0e1b768beebbd936b9af7004b277f09ee8"
+FAILED
+test p07_r22_upgrade_finds_first_explicit_ref_after_unbound_open ... P07 R22-2 mode=LATE main_seed=true depart=true initial_pins=0 departures=0 current=true
+
+thread 'p07_r22_upgrade_finds_first_explicit_ref_after_unbound_open' (3800051) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7875:5:
+assertion `left == right` failed
+  left: (0, 1, 0)
+ right: (1, 1, 1)
+FAILED
+test p07_r22_upgrade_replays_only_departures_during_the_review ... P07 R22-3 mode=AFTER main_seed=true depart=true initial_pins=1 departures=0 current=true
+
+thread 'p07_r22_upgrade_replays_only_departures_during_the_review' (3800193) panicked at crates/ieo-coord/tests/review_lifecycle.rs:7875:5:
+assertion `left == right` failed
+  left: (1, 1, 0)
+ right: (1, 1, 1)
+FAILED
+
+failures:
+
+failures:
+    p07_r22_before_open_keeps_ref_during_unlabelled_issuance
+    p07_r22_fourth_rejection_after_unclaimed_issuance_can_yield
+    p07_r22_new_generation_does_not_restore_a_withdrawn_prerequisite
+    p07_r22_shared_pr_respects_the_other_tasks_review
+    p07_r22_upgrade_finds_first_explicit_ref_after_unbound_open
+    p07_r22_upgrade_replays_only_departures_during_the_review
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 85 filtered out; finished in 18.55s

@@ -1,0 +1,10 @@
+running 4 tests
+test p02_supervisor_applies_the_approved_document_before_completion ... ok
+P07 previous=after_run G1/0->G1/1 hold=not_called decision=stale_generation start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1
+P07 previous=takeover G1/0->G1/1 hold=not_called decision=recovery_allowed start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1
+P07 previous=error G1/0->G1/1 hold=not_called decision=recovery_allowed start=1 takeover=1 action=1 verdict=approved replay=200 usage_rows=1
+test p07_replacement_reaches_the_supervisor_once ... ok
+test the_chain_links_delivery_takeover_and_first_action ... ok
+test the_chain_links_delivery_takeover_and_first_action_over_grpc ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 38.21s

@@ -1,0 +1,51 @@
+running 2 tests
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::p07_r55_1_returned_pr_requires_both_approvals_and_a_matching_judgment ... P07 R55-1 configured=false case=renewed pre=409 j2=not_accepted fresh=409 j3=accepted external=true claim=false
+P07 R55-1 configured=false case=renewed boot=0 handoff=409 issued=0
+P07 R55-1 configured=false case=renewed boot=1 handoff=409 issued=0
+P07 R55-1 configured=false case=withdrawn pre=409 j2=not_accepted fresh=409 j3=accepted external=true claim=false
+P07 R55-1 configured=false case=withdrawn boot=0 handoff=409 issued=0
+P07 R55-1 configured=false case=withdrawn boot=1 handoff=409 issued=0
+P07 R55-1 configured=false case=revision pre=409 j2=not_accepted fresh=409 j3=accepted external=true claim=false
+P07 R55-1 configured=false case=revision boot=0 handoff=409 issued=0
+P07 R55-1 configured=false case=revision boot=1 handoff=409 issued=0
+P07 R55-1 configured=false case=earlier boot=0 handoff=409 issued=0
+P07 R55-1 configured=false case=earlier boot=1 handoff=409 issued=0
+P07 R55-1 configured=true case=renewed pre=409 j2=not_accepted fresh=409 j3=accepted external=true claim=false
+P07 R55-1 configured=true case=renewed boot=0 handoff=409 issued=0
+P07 R55-1 configured=true case=renewed boot=1 handoff=409 issued=0
+P07 R55-1 configured=true case=withdrawn pre=409 j2=not_accepted fresh=409 j3=accepted external=true claim=false
+P07 R55-1 configured=true case=withdrawn boot=0 handoff=409 issued=0
+P07 R55-1 configured=true case=withdrawn boot=1 handoff=409 issued=0
+P07 R55-1 configured=true case=revision pre=409 j2=not_accepted fresh=409 j3=accepted external=true claim=false
+P07 R55-1 configured=true case=revision boot=0 handoff=409 issued=0
+P07 R55-1 configured=true case=revision boot=1 handoff=409 issued=0
+P07 R55-1 configured=true case=earlier boot=0 handoff=409 issued=0
+P07 R55-1 configured=true case=earlier boot=1 handoff=409 issued=0
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::p07_r55_1_returned_pr_requires_both_approvals_and_a_matching_judgment' (6716) panicked at crates/ieo-coord/tests/review_lifecycle/r55.rs:115:5:
+["false/renewed: missing approval", "false/0: (409, Object {\"rejections\": Array [Object {\"code\": String(\"OWNERSHIP_CONFLICT\"), \"correction\": String(\"finish or explicitly fence the review before switching tasks\"), \"field\": String(\"task_id\"), \"message\": String(\"another task still owns an unfinished review\"), \"retryable_after_edit\": Bool(true)}]}), 0 assignments", "false/1: (409, Object {\"rejections\": Array [Object {\"code\": String(\"OWNERSHIP_CONFLICT\"), \"correction\": String(\"finish or explicitly fence the review before switching tasks\"), \"field\": String(\"task_id\"), \"message\": String(\"another task still owns an unfinished review\"), \"retryable_after_edit\": Bool(true)}]}), 0 assignments", "false/withdrawn: missing approval", "false/revision: missing approval", "true/renewed: missing approval", "true/0: (409, Object {\"rejections\": Array [Object {\"code\": String(\"OWNERSHIP_CONFLICT\"), \"correction\": String(\"finish or explicitly fence the review before switching tasks\"), \"field\": String(\"task_id\"), \"message\": String(\"another task still owns an unfinished review\"), \"retryable_after_edit\": Bool(true)}]}), 0 assignments", "true/1: (409, Object {\"rejections\": Array [Object {\"code\": String(\"OWNERSHIP_CONFLICT\"), \"correction\": String(\"finish or explicitly fence the review before switching tasks\"), \"field\": String(\"task_id\"), \"message\": String(\"another task still owns an unfinished review\"), \"retryable_after_edit\": Bool(true)}]}), 0 assignments", "true/withdrawn: missing approval", "true/revision: missing approval"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::p07_r55_2_migrated_departure_is_scoped_to_the_delivered_submission ... P07 prior DB FINALFAIL
+P07 R55-2 tag=FINALFAIL boot=0 departed=true linked=1 status=409 rows=0 contacts=0 decisions=1 outbox=1 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 R55-2 tag=FINALFAIL boot=1 departed=true linked=1 status=409 rows=0 contacts=0 decisions=1 outbox=1 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 prior DB BOTHFAIL
+P07 R55-2 tag=BOTHFAIL boot=0 departed=true linked=1 status=409 rows=0 contacts=0 decisions=1 outbox=1 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 R55-2 tag=BOTHFAIL boot=1 departed=true linked=1 status=409 rows=0 contacts=0 decisions=1 outbox=1 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 prior DB FIRSTFAIL
+P07 R55-2 tag=FIRSTFAIL boot=0 departed=false linked=0 status=409 rows=0 contacts=0 decisions=1 outbox=1 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+P07 R55-2 tag=FIRSTFAIL boot=1 departed=false linked=0 status=409 rows=0 contacts=0 decisions=1 outbox=1 response={"code":"REVIEW_DELIVERY_DENIED","message":"the current review phase does not authorize this delivery"}
+
+thread 'r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::p07_r55_2_migrated_departure_is_scoped_to_the_delivered_submission' (7058) panicked at crates/ieo-coord/tests/review_lifecycle/r55.rs:222:9:
+assertion `left == right` failed
+  left: Object {"code": String("REVIEW_DELIVERY_DENIED"), "message": String("the current review phase does not authorize this delivery")}
+ right: Object {"rejections": Array [Object {"code": String("STALE_ASSIGNMENT"), "correction": String("issue a new review generation before delivery"), "field": String("generation"), "message": String("a retired review generation cannot receive work"), "retryable_after_edit": Bool(true)}]}
+FAILED
+
+failures:
+
+failures:
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::p07_r55_1_returned_pr_requires_both_approvals_and_a_matching_judgment
+    r26::r28::r29::r30::r31::r32::r33::r34::r36::r37::r38::r40::r41::r42::r43::r44::r45::r46::r47::r48::r49::r50::r51::r52::r53::r54::r55::p07_r55_2_migrated_departure_is_scoped_to_the_delivered_submission
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 222 filtered out; finished in 8.81s

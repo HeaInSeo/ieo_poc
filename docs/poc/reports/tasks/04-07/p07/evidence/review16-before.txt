@@ -1,0 +1,49 @@
+running 6 tests
+test p07_r16_accepted_prerequisite_cannot_survive_stop ...
+thread 'p07_r16_accepted_prerequisite_cannot_survive_stop' (2446291) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5413:9:
+(201, Object {"assignment_id": String("D2"), "attempts_issued": Number(1), "ceiling": Number(4), "generation": Number(0), "outcome": String("issued"), "policy_digest": String("e19a54ad636efea9df1534e7b28446853fa1d05cedff4ba40d1b4e2ff96e8e41"), "repo_id": String("repo-a"), "role": String("development"), "sprint_id": String("POC-01"), "sprint_revision": Number(5), "target_sha": String("2222222222222222222222222222222222222222"), "task_id": String("01-02")})
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test p07_r16_generation_order_is_local_to_pinned_handoff ...
+thread 'p07_r16_generation_order_is_local_to_pinned_handoff' (2446330) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5345:5:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("STALE_ASSIGNMENT"), "correction": String("reconnect under the current assignment"), "field": String("checkpoint_json.generation"), "message": String("generation 0 is below the recorded 3"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+test p07_r16_merge_reconciliation_remembers_intermediate_head ...
+thread 'p07_r16_merge_reconciliation_remembers_intermediate_head' (2446435) panicked at crates/ieo-coord/tests/review_lifecycle.rs:4930:13:
+assertion `left == right` failed
+  left: 0
+ right: 1
+FAILED
+test p07_r16_push_confirmation_retires_review_before_reassignment ... P06 request=correction credential_unavailable received=0 applied=0 intents=0
+
+thread 'p07_r16_push_confirmation_retires_review_before_reassignment' (2446470) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5513:5:
+assertion `left == right` failed: (202, Object {"exit_code": Null, "finished_at": Null, "raw_log_refs": Array [], "request_id": String("after-push"), "runner_image_digest": Null, "state": String("queued"), "target_sha": String("484e99fa197223237b85f6a83d4fbd73c4ca2bad")})
+  left: 202
+ right: 409
+FAILED
+test p07_r16_stop_fences_reproduction_before_and_after_branch_change ...
+thread 'p07_r16_stop_fences_reproduction_before_and_after_branch_change' (2446554) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5542:5:
+assertion `left == right` failed
+  left: (202, 202)
+ right: (409, 409)
+FAILED
+test p07_r16_terminal_revocation_allows_only_closed_independent_handoff ...
+thread 'p07_r16_terminal_revocation_allows_only_closed_independent_handoff' (2446686) panicked at crates/ieo-coord/tests/review_lifecycle.rs:5461:13:
+assertion `left == right` failed: (409, Object {"rejections": Array [Object {"code": String("OWNERSHIP_CONFLICT"), "correction": String("finish the prior task or continue the authorized generation of the same assignment"), "field": String("assignment_id"), "message": String("the Guardrail checkpoint belongs to another assignment"), "retryable_after_edit": Bool(true)}]})
+  left: 409
+ right: 201
+FAILED
+
+failures:
+
+failures:
+    p07_r16_accepted_prerequisite_cannot_survive_stop
+    p07_r16_generation_order_is_local_to_pinned_handoff
+    p07_r16_merge_reconciliation_remembers_intermediate_head
+    p07_r16_push_confirmation_retires_review_before_reassignment
+    p07_r16_stop_fences_reproduction_before_and_after_branch_change
+    p07_r16_terminal_revocation_allows_only_closed_independent_handoff
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 51 filtered out; finished in 12.46s
