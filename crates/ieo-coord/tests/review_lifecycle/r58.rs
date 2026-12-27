@@ -501,3 +501,103 @@ fn p07_r62_1_legacy_external_pr_scope_survives_handoff_and_restart() {
     }
     assert!(unexpected.is_empty(), "{unexpected:?}");
 }
+
+#[test]
+fn p07_r63_1_legacy_external_scope_is_fixed_before_first_issuance() {
+    let (cfg, _dir, _api) = checks();
+    let mut unexpected = Vec::new();
+    for standalone in [false, true] {
+        for (first, withdraw) in [(false, false), (true, false), (true, true)] {
+            let Some(mut e) = start() else { return };
+            let original = external_pair(&mut e, "DIFF", 8);
+            drop(e.http_server.take());
+            let policies = |e: &Env| -> Value {
+                e.db()
+                    .query_one(
+                        "SELECT coalesce(jsonb_object_agg(judgment_id,pr_checks),'{}')
+                       FROM review_legacy_pr_scope WHERE repo_id='repo-a'",
+                        &[],
+                    )
+                    .unwrap()
+                    .get(0)
+            };
+            if standalone {
+                ieo_coord::api::migrate(&mut e.db()).unwrap();
+            }
+            if standalone {
+                assert_eq!(policies(&e), json!({}));
+            }
+            let pinned = json!({"prior-external":first,"J2":first});
+            let case = format!("standalone={standalone} first={first} withdraw={withdraw}");
+            let allow = first && !withdraw;
+            let mut valid = true;
+            for (boot, configured) in [first, !first, !first].into_iter().enumerate() {
+                restart(&mut e, configured.then_some(&cfg));
+                let saved = policies(&e);
+                valid &= saved == pinned;
+                assert_eq!(external_receipts(&e), original);
+                assert_eq!(count(&e, "SELECT count(*) FROM review_transitions"), 0);
+                if first && boot == 0 {
+                    // Delay the first request so replay cannot mask a bad refusal.
+                    issued_once(&e, false);
+                    continue;
+                }
+                if withdraw && boot == 1 {
+                    review(&e, 8, "withdraw", "peer", "dismissed");
+                }
+                let got = r13_next(&e, false);
+                let issued = count(
+                    &e,
+                    "SELECT count(*) FROM assignments WHERE assignment_id='D2'",
+                );
+                let attempts = count(
+                    &e,
+                    "SELECT coalesce(sum(issued),0)::bigint FROM task_attempts WHERE task_id='01-02'",
+                );
+                println!(
+                    "P07 R63-1 {case} boot={boot} configured={configured} saved={saved} next={} issued={issued} attempts={attempts}",
+                    got.0
+                );
+                if got.0 != expected(u64::from(boot == 2), allow) {
+                    valid = false;
+                    continue;
+                }
+                if !allow {
+                    r17_prerequisite_denied(got);
+                }
+                issued_once(&e, allow);
+            }
+            if !valid {
+                unexpected.push(case);
+                continue;
+            }
+            if !first {
+                // Both external merges exist. Under configured checks a new
+                // G3 must not arbitrarily pick one. Renew in SHA-only mode.
+                restart(&mut e, None);
+                review(&e, 8, "fresh", "z", "approved");
+                r17_prerequisite_denied(r13_next(&e, false));
+                issued_once(&e, false);
+                let j = judge(&e, "J3", "01-01");
+                assert_eq!(j.1["outcome"], "accepted", "{j:?}");
+                assert!(
+                    j.1["facts"]["inputs"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("evidence:fresh"))
+                );
+                assert_eq!(r13_next(&e, false).0, 201);
+                restart(&mut e, None);
+                assert_eq!(r13_next(&e, false).0, 200);
+                issued_once(&e, true);
+                println!(
+                    "P07 R63-1 {case} approval_only=409 renewed=201 replay=200 issued=1 attempts=1"
+                );
+            }
+            assert_eq!(policies(&e), pinned);
+            assert_eq!(external_receipts(&e), original);
+            assert_eq!(count(&e, "SELECT count(*) FROM review_transitions"), 0);
+        }
+    }
+    assert!(unexpected.is_empty(), "{unexpected:?}");
+}

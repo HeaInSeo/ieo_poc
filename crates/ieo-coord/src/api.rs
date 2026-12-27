@@ -4209,19 +4209,21 @@ pub(crate) fn acceptance_still_supported(
     let mut pr = crate::review_store::pull_request(tx, repo, sprint, task)?;
     if pr.is_none()
         && let Some(ctx) = prerequisite_ctx
-        && !crate::github_write::judgment_checks(tx, ctx, repo, head, None)?
     {
-        // A legacy external verdict lacks external_pr. Use only the
-        // merge and votes recorded in that verdict, never a later PR at
-        // the same SHA. No unambiguous attribution means no new issuance.
-        pr = tx
-            .query_one(
-                "SELECT review_input_pr(j) FROM judgments j
-                 WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=($1,$2,$3,$4)",
-                &[&repo, &sprint, &task, &verdict_seq],
-            )?
-            .get(0);
-        if pr.is_none() {
+        // Legacy external judgments have no internal PR binding. A saved
+        // false is a SHA-wide decision even if checks are enabled later.
+        // Use the same per-judgment policy as review_support_at.
+        let configured = !crate::github_write::judgment_checks(tx, ctx, repo, head, None)?;
+        let scope = tx.query_one(
+            "SELECT coalesce(p.pr_checks,$5),
+                    CASE WHEN coalesce(p.pr_checks,$5) THEN review_input_pr(j) END
+             FROM judgments j LEFT JOIN review_legacy_pr_scope p USING (repo_id,judgment_id)
+             WHERE (j.repo_id,j.sprint_id,j.task_id,j.event_seq)=($1,$2,$3,$4)",
+            &[&repo, &sprint, &task, &verdict_seq, &configured],
+        )?;
+        pr = scope.get(1);
+        if scope.get::<_, bool>(0) && pr.is_none() {
+            // Required attribution cannot come from later PR evidence.
             return Ok(false);
         }
     }
@@ -6507,7 +6509,11 @@ fn migrate_inner(
     if let Some(repos) = checked_repos {
         tx.execute(
             "INSERT INTO review_legacy_pr_scope(repo_id,judgment_id,pr_checks)
-             SELECT repo_id,judgment_id,repo_id=ANY($1::text[]) FROM review_pending_pr_scope
+             SELECT repo_id,judgment_id,repo_id=ANY($1::text[]) FROM (
+                 SELECT repo_id,judgment_id FROM review_pending_pr_scope
+                 UNION ALL
+                 SELECT repo_id,judgment_id FROM review_external_pr_scope_to_bind
+             ) scopes
              ON CONFLICT (repo_id,judgment_id) DO NOTHING",
             &[&repos],
         )?;

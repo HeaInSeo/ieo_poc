@@ -1419,9 +1419,8 @@ RETURNS bigint LANGUAGE sql STABLE AS $$
       AND e.kind IN ('merge','review') AND j.facts->'inputs' ? ('evidence:'||e.evidence_id)
 $$;
 
--- Only pre-policy verdicts with an earlier acceptance on a different
--- PR need the server's check policy during restoration. Bind it once,
--- without updating either original verdict or its journal receipt.
+-- Bind the first service policy without changing the original verdict
+-- or its journal receipt. A standalone migration has no policy to bind.
 CREATE TABLE IF NOT EXISTS review_legacy_pr_scope (
     repo_id text NOT NULL,
     judgment_id text NOT NULL,
@@ -1432,6 +1431,26 @@ CREATE TABLE IF NOT EXISTS review_legacy_pr_scope (
 CREATE OR REPLACE TRIGGER review_legacy_pr_scope_append_only
     BEFORE UPDATE OR DELETE ON review_legacy_pr_scope
     FOR EACH ROW EXECUTE FUNCTION forbid_change();
+
+-- External-only tasks can reach G1 without a single internal transition.
+-- Pin them at service startup even when there is no branch observation
+-- to defer. They must not block the standalone repro worker.
+CREATE OR REPLACE VIEW review_external_pr_scope_to_bind AS
+    SELECT j.repo_id,j.judgment_id
+    FROM judgments j
+    WHERE j.outcome='accepted' AND NOT EXISTS (
+        SELECT FROM review_legacy_pr_scope p
+        WHERE (p.repo_id,p.judgment_id)=(j.repo_id,j.judgment_id))
+      AND NOT EXISTS (
+        SELECT FROM review_transitions t
+        WHERE (t.repo_id,t.sprint_id,t.task_id)=(j.repo_id,j.sprint_id,j.task_id))
+      AND EXISTS (
+        SELECT FROM history v
+        WHERE v.action='verdict.recorded' AND v.at=j.judged_at
+          AND v.subject->>'judgment_id'=j.judgment_id AND v.subject->>'task_id'=j.task_id
+          AND coalesce(v.subject->>'repo_id',j.repo_id)=j.repo_id
+          AND coalesce(v.subject->>'sprint_id',j.sprint_id)=j.sprint_id
+          AND NOT (v.subject ? 'approval_seq'));
 
 CREATE OR REPLACE VIEW review_pending_pr_scope AS
     SELECT j.repo_id,j.sprint_id,j.task_id,j.judgment_id

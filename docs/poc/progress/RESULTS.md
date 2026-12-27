@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review62-correction-20261226` · 원장 SHA-256 `26559b98d51411aeba51a5c8410be2a2a2bdfc5061b57b8b81dbfabaf0fcf4af`
+계획 v1.3.3 · snapshot `p07-review63-times-20261227` · 원장 SHA-256 `c87f5081660c6ecf68fa803cd33873547bbfb0d84b9ef0fc0bc42fc1f09d728a`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -73,6 +73,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/S0-RESULT.md) |
 | verification_scope | 개발·빌드·테스트·자식의 역할 경계. 공급자 호출 및 숨긴 결함 채점 제외. |
 | evidence | ["reports/tasks/04-07/p07/S0-RESULT.md","reports/tasks/04-07/p07/evidence/s0-roles.txt"] |
+| observed_at | 2026-12-14T17:25:36+09:00 |
+| observed_at_source | 04-07-P07-S0-ROLES-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-ACTIVITY-20261214 / revision 1
 
@@ -87,6 +89,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
 | verification_scope | 모의 시각과 실제 HTTP의 활동 구분·대체·기한. 시계 경계와 실제 경과 구분. |
 | evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/evidence/activity-before.txt","reports/tasks/04-07/p07/evidence/activity-after.txt","reports/tasks/04-07/p07/evidence/activity-all.txt","reports/tasks/04-07/p07/evidence/activity-unit.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-ACTIVITY-HANDOFF-20261214에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-HANDOFF-20261214 / revision 1
 
@@ -100,6 +104,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/HANDOFF.md) |
 | verification_scope | 전달 절차만 확인. 실제 정답·실제 독립 검토 판정 제외. |
 | evidence | ["reports/tasks/04-07/p07/HANDOFF.md","reports/tasks/04-07/p07/ADDITIONAL-EXPECTATIONS.md","reports/tasks/04-07/p07/eval_handoff.py","reports/tasks/04-07/p07/test_eval_handoff.py","reports/tasks/04-07/p07/evidence/handoff-first.txt","reports/tasks/04-07/p07/evidence/handoff-second.txt","reports/tasks/04-07/p07/evidence/handoff-ordered.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-ACTIVITY-HANDOFF-20261214에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW2-REPRO-20261214 / revision 1
 
@@ -114,6 +120,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
 | verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt"] |
+| observed_at | 2026-12-14T18:32:11+09:00 |
+| observed_at_source | 04-07-P07-REVIEW2-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-REVIEW2-FIX-20261214 / revision 1
 
@@ -128,6 +136,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW2.md) |
 | verification_scope | 격리된 검토 배정·결정 기록·지연 보고·CLI 오류만 해당. 검수 완료와 실제 발송 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW2.md","reports/tasks/04-07/p07/evidence/review2-before.txt","reports/tasks/04-07/p07/evidence/review2-cli-before.txt","reports/tasks/04-07/p07/evidence/review2-lifecycle.txt","reports/tasks/04-07/p07/evidence/review2-coordinator.txt","reports/tasks/04-07/p07/evidence/review2-cli.txt"] |
+| observed_at | 2026-12-14T18:32:11+09:00 |
+| observed_at_source | 04-07-P07-REVIEW2-FIX-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-REVIEW3-REPRO-20261214 / revision 1
 
@@ -142,6 +152,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
 | verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt"] |
+| observed_at | 2026-12-14T18:54:57+09:00 |
+| observed_at_source | 04-07-P07-REVIEW3-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-REVIEW3-FIX-20261214 / revision 1
 
@@ -156,6 +168,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW3.md) |
 | verification_scope | 격리 검토 경로와 supervisor 대체 전달. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW3.md","reports/tasks/04-07/p07/evidence/review3-before.txt","reports/tasks/04-07/p07/evidence/review3-reconnect-before.txt","reports/tasks/04-07/p07/evidence/review3-generation-before.txt","reports/tasks/04-07/p07/evidence/review3-lifecycle.txt","reports/tasks/04-07/p07/evidence/review3-chain.txt","reports/tasks/04-07/p07/evidence/review3-recovery.txt","reports/tasks/04-07/p07/evidence/review3-coordinator.txt","reports/tasks/04-07/p07/evidence/review3-unit.txt"] |
+| observed_at | 2026-12-14T18:54:57+09:00 |
+| observed_at_source | 04-07-P07-REVIEW3-FIX-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-REVIEW4-REPRO-20261214 / revision 1
 
@@ -170,6 +184,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
 | verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt"] |
+| observed_at | 2026-12-14T20:33:09+09:00 |
+| observed_at_source | 04-07-P07-REVIEW4-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-REVIEW4-FIX-20261214 / revision 1
 
@@ -184,6 +200,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW4.md) |
 | verification_scope | 격리 HTTP·PostgreSQL 및 모의 실행기. 실제 모델·봉인 평가·시험 저장소 쓰기·최종 수용 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW4.md","reports/tasks/04-07/p07/evidence/review4-before-chain.txt","reports/tasks/04-07/p07/evidence/review4-before-review.txt","reports/tasks/04-07/p07/evidence/review4-lifecycle.txt","reports/tasks/04-07/p07/evidence/review4-chain.txt","reports/tasks/04-07/p07/evidence/review4-recovery.txt","reports/tasks/04-07/p07/evidence/review4-coordinator.txt","reports/tasks/04-07/p07/evidence/review4-delivery.txt","reports/tasks/04-07/p07/evidence/review4-unit.txt","reports/tasks/04-07/p07/evidence/review4-race.txt"] |
+| observed_at | 2026-12-14T20:33:09+09:00 |
+| observed_at_source | 04-07-P07-REVIEW4-FIX-20261214 revision 1 · 해당 결과를 명시한 개별 원장 사건의 관측 시각 |
 
 #### 회차 P07-REVIEW6-REPRO-20261219 / revision 1
 
@@ -198,6 +216,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW6.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW6.md","reports/tasks/04-07/p07/evidence/review6-before-chain.txt","reports/tasks/04-07/p07/evidence/review6-before-review.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW6-FIX-20261219에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW6-FIX-20261219 / revision 1
 
@@ -212,6 +232,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW6.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW6.md","reports/tasks/04-07/p07/evidence/review6-chain.txt","reports/tasks/04-07/p07/evidence/review6-coordinator.txt","reports/tasks/04-07/p07/evidence/review6-delivery.txt","reports/tasks/04-07/p07/evidence/review6-fixtures.txt","reports/tasks/04-07/p07/evidence/review6-focused.txt","reports/tasks/04-07/p07/evidence/review6-initial-fixture.txt","reports/tasks/04-07/p07/evidence/review6-lifecycle.txt","reports/tasks/04-07/p07/evidence/review6-race.txt","reports/tasks/04-07/p07/evidence/review6-recovery.txt","reports/tasks/04-07/p07/evidence/review6-unit.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW6-FIX-20261219에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW7-REPRO-20261219 / revision 1
 
@@ -226,6 +248,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW7.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW7.md","reports/tasks/04-07/p07/evidence/review7-before-chain.txt","reports/tasks/04-07/p07/evidence/review7-before-review.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW7-FIX-20261219에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW7-FIX-20261219 / revision 1
 
@@ -240,6 +264,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW7.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW7.md","reports/tasks/04-07/p07/evidence/review7-chain.txt","reports/tasks/04-07/p07/evidence/review7-compat.txt","reports/tasks/04-07/p07/evidence/review7-coordinator.txt","reports/tasks/04-07/p07/evidence/review7-delivery.txt","reports/tasks/04-07/p07/evidence/review7-fixtures.txt","reports/tasks/04-07/p07/evidence/review7-focused.txt","reports/tasks/04-07/p07/evidence/review7-lifecycle.txt","reports/tasks/04-07/p07/evidence/review7-race.txt","reports/tasks/04-07/p07/evidence/review7-recovery.txt","reports/tasks/04-07/p07/evidence/review7-unit.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW7-FIX-20261219에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW8-REPRO-20261220 / revision 1
 
@@ -254,6 +280,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW8.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW8.md","reports/tasks/04-07/p07/evidence/review8-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW8-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW8-FIX-20261220 / revision 1
 
@@ -268,6 +296,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW8.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW8.md","reports/tasks/04-07/p07/evidence/review8-chain.txt","reports/tasks/04-07/p07/evidence/review8-coordinator.txt","reports/tasks/04-07/p07/evidence/review8-delivery.txt","reports/tasks/04-07/p07/evidence/review8-hashes.txt","reports/tasks/04-07/p07/evidence/review8-invalidation.txt","reports/tasks/04-07/p07/evidence/review8-lifecycle.txt","reports/tasks/04-07/p07/evidence/review8-recovery.txt","reports/tasks/04-07/p07/evidence/review8-setup.txt","reports/tasks/04-07/p07/evidence/review8-unit.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW8-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW10-REPRO-20261220 / revision 1
 
@@ -282,6 +312,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW10.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW10.md","reports/tasks/04-07/p07/evidence/review10-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW10-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW10-FIX-20261220 / revision 1
 
@@ -296,6 +328,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW10.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW10.md","reports/tasks/04-07/p07/evidence/review10-after.txt","reports/tasks/04-07/p07/evidence/review10-chain_e2e.txt","reports/tasks/04-07/p07/evidence/review10-coordinator.txt","reports/tasks/04-07/p07/evidence/review10-delivery_e2e.txt","reports/tasks/04-07/p07/evidence/review10-hashes.txt","reports/tasks/04-07/p07/evidence/review10-ieo_coord.txt","reports/tasks/04-07/p07/evidence/review10-recovery_e2e.txt","reports/tasks/04-07/p07/evidence/review10-review_lifecycle.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW10-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW11-REPRO-20261220 / revision 1
 
@@ -310,6 +344,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW11.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW11.md","reports/tasks/04-07/p07/evidence/review11-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW11-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW11-FIX-20261220 / revision 1
 
@@ -324,6 +360,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW11.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW11.md","reports/tasks/04-07/p07/evidence/review11-chain_e2e.txt","reports/tasks/04-07/p07/evidence/review11-coordinator.txt","reports/tasks/04-07/p07/evidence/review11-delivery_e2e.txt","reports/tasks/04-07/p07/evidence/review11-hashes.txt","reports/tasks/04-07/p07/evidence/review11-ieo_coord.txt","reports/tasks/04-07/p07/evidence/review11-recovery_e2e.txt","reports/tasks/04-07/p07/evidence/review11-review_lifecycle.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW11-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW13-REPRO-20261220 / revision 1
 
@@ -338,6 +376,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW13.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW13.md","reports/tasks/04-07/p07/evidence/review13-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW13-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW13-FIX-20261220 / revision 1
 
@@ -352,6 +392,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW13.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW13.md","reports/tasks/04-07/p07/evidence/review13-chain_e2e.txt","reports/tasks/04-07/p07/evidence/review13-coordinator.txt","reports/tasks/04-07/p07/evidence/review13-delivery_e2e.txt","reports/tasks/04-07/p07/evidence/review13-hashes.txt","reports/tasks/04-07/p07/evidence/review13-ieo_coord.txt","reports/tasks/04-07/p07/evidence/review13-recovery_e2e.txt","reports/tasks/04-07/p07/evidence/review13-repro_worker.txt","reports/tasks/04-07/p07/evidence/review13-review_lifecycle.txt","reports/tasks/04-07/p07/evidence/review13-version_reconcile.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW13-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW14-REPRO-20261220 / revision 1
 
@@ -366,6 +408,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW14.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW14.md","reports/tasks/04-07/p07/evidence/review14-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW14-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW14-FIX-20261220 / revision 1
 
@@ -380,6 +424,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW14.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW14.md","reports/tasks/04-07/p07/evidence/review14-after.txt","reports/tasks/04-07/p07/evidence/review14-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW14-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW15-REPRO-20261220 / revision 1
 
@@ -394,6 +440,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW15.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW15.md","reports/tasks/04-07/p07/evidence/review15-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW15-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW15-FIX-20261220 / revision 1
 
@@ -408,6 +456,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW15.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW15.md","reports/tasks/04-07/p07/evidence/review15-after.txt","reports/tasks/04-07/p07/evidence/review15-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW15-FIX-20261220에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW16-REPRO-20261221 / revision 1
 
@@ -422,6 +472,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW16.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW16.md","reports/tasks/04-07/p07/evidence/review16-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW16-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW16-FIX-20261221 / revision 1
 
@@ -436,6 +488,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW16.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW16.md","reports/tasks/04-07/p07/evidence/review16-after.txt","reports/tasks/04-07/p07/evidence/review16-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW16-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW17-REPRO-20261221 / revision 1
 
@@ -450,6 +504,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW17.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW17.md","reports/tasks/04-07/p07/evidence/review17-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW17-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW17-FIX-20261221 / revision 1
 
@@ -464,6 +520,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW17.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW17.md","reports/tasks/04-07/p07/evidence/review17-after.txt","reports/tasks/04-07/p07/evidence/review17-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW17-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW18-REPRO-20261221 / revision 1
 
@@ -478,6 +536,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW18.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW18.md","reports/tasks/04-07/p07/evidence/review18-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW18-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW18-FIX-20261221 / revision 1
 
@@ -492,6 +552,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW18.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW18.md","reports/tasks/04-07/p07/evidence/review18-after.txt","reports/tasks/04-07/p07/evidence/review18-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW18-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW19-REPRO-20261221 / revision 1
 
@@ -506,6 +568,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW19.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW19.md","reports/tasks/04-07/p07/evidence/review19-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW19-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW19-FIX-20261221 / revision 1
 
@@ -520,6 +584,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW19.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW19.md","reports/tasks/04-07/p07/evidence/review19-after.txt","reports/tasks/04-07/p07/evidence/review19-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW19-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW20-REPRO-20261221 / revision 1
 
@@ -534,6 +600,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW20.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW20.md","reports/tasks/04-07/p07/evidence/review20-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW20-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW20-FIX-20261221 / revision 1
 
@@ -548,6 +616,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW20.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW20.md","reports/tasks/04-07/p07/evidence/review20-after.txt","reports/tasks/04-07/p07/evidence/review20-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW20-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW21-REPRO-20261221 / revision 1
 
@@ -562,6 +632,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW21.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW21.md","reports/tasks/04-07/p07/evidence/review21-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW21-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW21-FIX-20261221 / revision 1
 
@@ -576,6 +648,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW21.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW21.md","reports/tasks/04-07/p07/evidence/review21-after.txt","reports/tasks/04-07/p07/evidence/review21-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW21-FIX-20261221에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW22-REPRO-20261222 / revision 1
 
@@ -590,6 +664,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW22.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW22.md","reports/tasks/04-07/p07/evidence/review22-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW22-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW22-FIX-20261222 / revision 1
 
@@ -604,6 +680,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW22.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW22.md","reports/tasks/04-07/p07/evidence/review22-after.txt","reports/tasks/04-07/p07/evidence/review22-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW22-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW24-REPRO-20261222 / revision 1
 
@@ -618,6 +696,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW24.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW24.md","reports/tasks/04-07/p07/evidence/review24-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW24-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW24-FIX-20261222 / revision 1
 
@@ -632,6 +712,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW24.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW24.md","reports/tasks/04-07/p07/evidence/review24-after.txt","reports/tasks/04-07/p07/evidence/review24-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW24-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW26-REPRO-20261222 / revision 1
 
@@ -646,6 +728,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW26.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW26.md","reports/tasks/04-07/p07/evidence/review26-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW26-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW26-FIX-20261222 / revision 1
 
@@ -660,6 +744,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW26.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW26.md","reports/tasks/04-07/p07/evidence/review26-after.txt","reports/tasks/04-07/p07/evidence/review26-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW26-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW27-REPRO-20261222 / revision 1
 
@@ -674,6 +760,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW27.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW27.md","reports/tasks/04-07/p07/evidence/review27-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW27-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW27-FIX-20261222 / revision 1
 
@@ -688,6 +776,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW27.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW27.md","reports/tasks/04-07/p07/evidence/review27-after.txt","reports/tasks/04-07/p07/evidence/review27-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW27-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW28-REPRO-20261222 / revision 1
 
@@ -702,6 +792,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW28.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW28.md","reports/tasks/04-07/p07/evidence/review28-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW28-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW28-FIX-20261222 / revision 1
 
@@ -716,6 +808,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW28.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW28.md","reports/tasks/04-07/p07/evidence/review28-after.txt","reports/tasks/04-07/p07/evidence/review28-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW28-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW29-REPRO-20261222 / revision 1
 
@@ -730,6 +824,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW29.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW29.md","reports/tasks/04-07/p07/evidence/review29-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW29-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW29-FIX-20261222 / revision 1
 
@@ -744,6 +840,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW29.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW29.md","reports/tasks/04-07/p07/evidence/review29-after.txt","reports/tasks/04-07/p07/evidence/review29-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW29-FIX-20261222에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW30-REPRO-20261223 / revision 1
 
@@ -758,6 +856,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW30.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW30.md","reports/tasks/04-07/p07/evidence/review30-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW30-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW30-FIX-20261223 / revision 1
 
@@ -772,6 +872,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW30.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW30.md","reports/tasks/04-07/p07/evidence/review30-after.txt","reports/tasks/04-07/p07/evidence/review30-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW30-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW31-REPRO-20261223 / revision 1
 
@@ -786,6 +888,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW31.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW31.md","reports/tasks/04-07/p07/evidence/review31-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW31-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW31-FIX-20261223 / revision 1
 
@@ -800,6 +904,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW31.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW31.md","reports/tasks/04-07/p07/evidence/review31-after.txt","reports/tasks/04-07/p07/evidence/review31-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW31-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW32-REPRO-20261223 / revision 1
 
@@ -814,6 +920,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW32.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW32.md","reports/tasks/04-07/p07/evidence/review32-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW32-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW32-FIX-20261223 / revision 1
 
@@ -828,6 +936,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW32.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW32.md","reports/tasks/04-07/p07/evidence/review32-after.txt","reports/tasks/04-07/p07/evidence/review32-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW32-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW33-REPRO-20261223 / revision 1
 
@@ -842,6 +952,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW33.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW33.md","reports/tasks/04-07/p07/evidence/review33-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW33-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW33-FIX-20261223 / revision 1
 
@@ -856,6 +968,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW33.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW33.md","reports/tasks/04-07/p07/evidence/review33-after.txt","reports/tasks/04-07/p07/evidence/review33-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW33-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW34-REPRO-20261223 / revision 1
 
@@ -870,6 +984,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW34.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW34.md","reports/tasks/04-07/p07/evidence/review34-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW34-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW34-FIX-20261223 / revision 1
 
@@ -884,6 +1000,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW34.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW34.md","reports/tasks/04-07/p07/evidence/review34-after.txt","reports/tasks/04-07/p07/evidence/review34-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW34-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW36-REPRO-20261223 / revision 1
 
@@ -898,6 +1016,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW36.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW36.md","reports/tasks/04-07/p07/evidence/review36-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW36-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW36-FIX-20261223 / revision 1
 
@@ -912,6 +1032,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW36.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW36.md","reports/tasks/04-07/p07/evidence/review36-after.txt","reports/tasks/04-07/p07/evidence/review36-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW36-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW37-REPRO-20261223 / revision 1
 
@@ -926,6 +1048,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW37.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW37.md","reports/tasks/04-07/p07/evidence/review37-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW37-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW37-FIX-20261223 / revision 1
 
@@ -940,6 +1064,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW37.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW37.md","reports/tasks/04-07/p07/evidence/review37-after.txt","reports/tasks/04-07/p07/evidence/review37-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW37-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW38-REPRO-20261223 / revision 1
 
@@ -954,6 +1080,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW38.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW38.md","reports/tasks/04-07/p07/evidence/review38-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW38-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW38-FIX-20261223 / revision 1
 
@@ -968,6 +1096,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW38.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW38.md","reports/tasks/04-07/p07/evidence/review38-after.txt","reports/tasks/04-07/p07/evidence/review38-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW38-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW40-REPRO-20261223 / revision 1
 
@@ -982,6 +1112,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW40.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW40.md","reports/tasks/04-07/p07/evidence/review40-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW40-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW40-FIX-20261223 / revision 1
 
@@ -996,6 +1128,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW40.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW40.md","reports/tasks/04-07/p07/evidence/review40-after.txt","reports/tasks/04-07/p07/evidence/review40-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW40-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW41-REPRO-20261223 / revision 1
 
@@ -1010,6 +1144,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW41.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW41.md","reports/tasks/04-07/p07/evidence/review41-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW41-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW41-FIX-20261223 / revision 1
 
@@ -1024,6 +1160,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW41.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW41.md","reports/tasks/04-07/p07/evidence/review41-after.txt","reports/tasks/04-07/p07/evidence/review41-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW41-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW42-REPRO-20261223 / revision 1
 
@@ -1038,6 +1176,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW42.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW42.md","reports/tasks/04-07/p07/evidence/review42-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW42-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW42-FIX-20261223 / revision 1
 
@@ -1052,6 +1192,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW42.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW42.md","reports/tasks/04-07/p07/evidence/review42-after.txt","reports/tasks/04-07/p07/evidence/review42-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW42-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW43-REPRO-20261223 / revision 1
 
@@ -1066,6 +1208,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW43.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW43.md","reports/tasks/04-07/p07/evidence/review43-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW43-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW43-FIX-20261223 / revision 1
 
@@ -1080,6 +1224,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW43.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW43.md","reports/tasks/04-07/p07/evidence/review43-after.txt","reports/tasks/04-07/p07/evidence/review43-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW43-FIX-20261223에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW44-REPRO-20261224 / revision 1
 
@@ -1094,6 +1240,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW44.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW44.md","reports/tasks/04-07/p07/evidence/review44-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW44-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW44-FIX-20261224 / revision 1
 
@@ -1108,6 +1256,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW44.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW44.md","reports/tasks/04-07/p07/evidence/review44-after.txt","reports/tasks/04-07/p07/evidence/review44-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW44-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW45-REPRO-20261224 / revision 1
 
@@ -1122,6 +1272,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW45.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW45.md","reports/tasks/04-07/p07/evidence/review45-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW45-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW45-FIX-20261224 / revision 1
 
@@ -1136,6 +1288,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW45.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW45.md","reports/tasks/04-07/p07/evidence/review45-after.txt","reports/tasks/04-07/p07/evidence/review45-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW45-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW46-REPRO-20261224 / revision 1
 
@@ -1150,6 +1304,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW46.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW46.md","reports/tasks/04-07/p07/evidence/review46-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW46-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW46-FIX-20261224 / revision 1
 
@@ -1164,6 +1320,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW46.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW46.md","reports/tasks/04-07/p07/evidence/review46-after.txt","reports/tasks/04-07/p07/evidence/review46-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW46-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW47-REPRO-20261224 / revision 1
 
@@ -1178,6 +1336,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW47.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW47.md","reports/tasks/04-07/p07/evidence/review47-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW47-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW47-FIX-20261224 / revision 1
 
@@ -1192,6 +1352,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW47.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW47.md","reports/tasks/04-07/p07/evidence/review47-after.txt","reports/tasks/04-07/p07/evidence/review47-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW47-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW48-REPRO-20261224 / revision 1
 
@@ -1206,6 +1368,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW48.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW48.md","reports/tasks/04-07/p07/evidence/review48-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW48-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW48-FIX-20261224 / revision 1
 
@@ -1220,6 +1384,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW48.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW48.md","reports/tasks/04-07/p07/evidence/review48-after.txt","reports/tasks/04-07/p07/evidence/review48-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW48-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW49-REPRO-20261224 / revision 1
 
@@ -1234,6 +1400,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW49.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW49.md","reports/tasks/04-07/p07/evidence/review49-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW49-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW49-FIX-20261224 / revision 1
 
@@ -1248,6 +1416,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW49.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW49.md","reports/tasks/04-07/p07/evidence/review49-after.txt","reports/tasks/04-07/p07/evidence/review49-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW49-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW50-REPRO-20261224 / revision 1
 
@@ -1262,6 +1432,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW50.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW50.md","reports/tasks/04-07/p07/evidence/review50-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW50-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW50-FIX-20261224 / revision 1
 
@@ -1276,6 +1448,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW50.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW50.md","reports/tasks/04-07/p07/evidence/review50-after.txt","reports/tasks/04-07/p07/evidence/review50-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW50-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW51-REPRO-20261224 / revision 1
 
@@ -1290,6 +1464,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW51.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW51.md","reports/tasks/04-07/p07/evidence/review51-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW51-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW51-FIX-20261224 / revision 1
 
@@ -1304,6 +1480,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW51.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW51.md","reports/tasks/04-07/p07/evidence/review51-after.txt","reports/tasks/04-07/p07/evidence/review51-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW51-FIX-20261224에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW52-REPRO-20261225 / revision 1
 
@@ -1318,6 +1496,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW52.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW52.md","reports/tasks/04-07/p07/evidence/review52-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW52-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW52-FIX-20261225 / revision 1
 
@@ -1332,6 +1512,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW52.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW52.md","reports/tasks/04-07/p07/evidence/review52-after.txt","reports/tasks/04-07/p07/evidence/review52-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW52-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW53-REPRO-20261225 / revision 1
 
@@ -1346,6 +1528,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW53.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW53.md","reports/tasks/04-07/p07/evidence/review53-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW53-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW53-FIX-20261225 / revision 1
 
@@ -1360,6 +1544,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW53.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW53.md","reports/tasks/04-07/p07/evidence/review53-after.txt","reports/tasks/04-07/p07/evidence/review53-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW53-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW54-REPRO-20261225 / revision 1
 
@@ -1374,6 +1560,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW54.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW54.md","reports/tasks/04-07/p07/evidence/review54-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW54-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW54-FIX-20261225 / revision 1
 
@@ -1388,6 +1576,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW54.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW54.md","reports/tasks/04-07/p07/evidence/review54-after.txt","reports/tasks/04-07/p07/evidence/review54-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW54-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW55-REPRO-20261225 / revision 1
 
@@ -1402,6 +1592,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW55.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW55.md","reports/tasks/04-07/p07/evidence/review55-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW55-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW55-FIX-20261225 / revision 1
 
@@ -1416,6 +1608,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW55.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW55.md","reports/tasks/04-07/p07/evidence/review55-after.txt","reports/tasks/04-07/p07/evidence/review55-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW55-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW56-REPRO-20261225 / revision 1
 
@@ -1430,6 +1624,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW56.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW56.md","reports/tasks/04-07/p07/evidence/review56-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW56-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW56-FIX-20261225 / revision 1
 
@@ -1444,6 +1640,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW56.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW56.md","reports/tasks/04-07/p07/evidence/review56-after.txt","reports/tasks/04-07/p07/evidence/review56-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW56-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW57-REPRO-20261225 / revision 1
 
@@ -1458,6 +1656,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW57.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW57.md","reports/tasks/04-07/p07/evidence/review57-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW57-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW57-FIX-20261225 / revision 1
 
@@ -1472,6 +1672,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW57.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW57.md","reports/tasks/04-07/p07/evidence/review57-after.txt","reports/tasks/04-07/p07/evidence/review57-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW57-FIX-20261225에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW58-REPRO-20261226 / revision 1
 
@@ -1486,6 +1688,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW58.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW58.md","reports/tasks/04-07/p07/evidence/review58-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW58-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW58-FIX-20261226 / revision 1
 
@@ -1500,6 +1704,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW58.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW58.md","reports/tasks/04-07/p07/evidence/review58-after.txt","reports/tasks/04-07/p07/evidence/review58-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW58-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW59-REPRO-20261226 / revision 1
 
@@ -1514,6 +1720,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW59.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW59.md","reports/tasks/04-07/p07/evidence/review59-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW59-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW59-FIX-20261226 / revision 1
 
@@ -1528,6 +1736,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW59.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW59.md","reports/tasks/04-07/p07/evidence/review59-after.txt","reports/tasks/04-07/p07/evidence/review59-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW59-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW60-REPRO-20261226 / revision 1
 
@@ -1542,6 +1752,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW60.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW60.md","reports/tasks/04-07/p07/evidence/review60-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW60-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW60-FIX-20261226 / revision 1
 
@@ -1556,6 +1768,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW60.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW60.md","reports/tasks/04-07/p07/evidence/review60-after.txt","reports/tasks/04-07/p07/evidence/review60-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW60-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW61-REPRO-20261226 / revision 1
 
@@ -1570,6 +1784,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW61.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW61.md","reports/tasks/04-07/p07/evidence/review61-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW61-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW61-FIX-20261226 / revision 1
 
@@ -1584,6 +1800,8 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW61.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW61.md","reports/tasks/04-07/p07/evidence/review61-after.txt","reports/tasks/04-07/p07/evidence/review61-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW61-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
 
 #### 회차 P07-REVIEW62-REPRO-20262226 / revision 1
 
@@ -1598,6 +1816,9 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW62.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW62.md","reports/tasks/04-07/p07/evidence/review62-before.txt"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW62-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
+| run_id_note | 회차 번호 치환으로 날짜 부분도 변경됨. 원 ID를 유지한다. 연결 사건 날짜는 2026-12-26이며 관측 시각은 미확인. |
 
 #### 회차 P07-REVIEW62-FIX-20262226 / revision 1
 
@@ -1612,6 +1833,9 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW62.md) |
 | verification_scope | 교정 전후 격리 부분 검증. 반복 대조는 해당 회차에 포함한다. 실제 평가·원격 시험·최종 검수는 제외한다. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW62.md","reports/tasks/04-07/p07/evidence/review62-after.txt","reports/tasks/04-07/p07/evidence/review62-regression.json"] |
+| observed_at | 미확인 |
+| observed_at_reason | 04-07-P07-REVIEW62-FIX-20261226에 두 회차가 함께 기록됨. 연결된 원본에 회차별 결과 관측 시각이 없음. |
+| run_id_note | 회차 번호 치환으로 날짜 부분도 변경됨. 원 ID를 유지한다. 연결 사건 날짜는 2026-12-26이며 관측 시각은 미확인. |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
