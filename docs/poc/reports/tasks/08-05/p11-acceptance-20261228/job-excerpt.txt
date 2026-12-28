@@ -1,0 +1,10 @@
+2026-12-28T12:53:47.5397181Z 8a738a440578944fc6df59cefede631eaeb500be
+2026-12-28T12:55:59.2122210Z 0802 runtime checks passed; teardown follows
+2026-12-28T12:56:59.5809718Z PASS positive=4/4 direct_denied=2/2 unexpected_accepts=0
+2026-12-28T12:57:01.2168718Z Deleting cluster "ieo-0802" ...
+2026-12-28T12:57:01.2169164Z Deleted nodes: ["ieo-0802-worker3" "ieo-0802-control-plane" "ieo-0802-worker" "ieo-0802-worker2"]
+2026-12-28T12:57:01.2169581Z nodes_remaining=
+2026-12-28T12:57:01.2280290Z Deleting cluster "ieo-0802" ...
+2026-12-28T12:57:01.2280802Z Deleted nodes: ["ieo-0802-worker3" "ieo-0802-control-plane" "ieo-0802-worker" "ieo-0802-worker2"]
+2026-12-28T12:57:01.2281396Z nodes_remaining=
+2026-12-28T12:57:01.2291060Z ed2647b60175c83fa77e792eabc9d4c791464f3bc0aa8c8a4971b08db46483a2  direct.json

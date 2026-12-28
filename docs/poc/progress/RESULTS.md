@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-github-evidence-r2-20261228` · 원장 SHA-256 `c285df76b463464f3e87b9e1e072a296a036695f24e813e7cd3096045a29571f`
+계획 v1.3.3 · snapshot `p11-l03-r2-review-20261228` · 원장 SHA-256 `c49db520de5a465ec209f1ae910026c362970b82bbdc7695d3a9baad718ab11b`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -2084,9 +2084,9 @@
 
 ### P11 · 선언 정책과 애플리케이션 권한 경계
 
-연결 작업: ["08-05"] · 실행 격리 합성 부분 회차 1건 · P07 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["08-05"] · 실행 격리 합성 3건. 최초 28건과 독립 사전 동결 누락 6건은 참고 기록. 별도 L03-R2 34/34와 P07 대조 완료. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/08-05/p11-boundaries-20261119/REPORT.md)
+최근 보고: [보고](../reports/tasks/08-05/p11-acceptance-20261228/l03-r2/REPORT.md)
 
 #### 회차 P11-08-05-44516157756 / revision 1
 
@@ -2100,7 +2100,38 @@
 | latest_report | [보고](../reports/tasks/08-05/p11-boundaries-20261119/REPORT.md) |
 | candidate_sha | 5cdc60a32390f21e2084a5d61ab470b13dedddac |
 | verification_scope | PSA·역할별 네트워크·합성 앱에 한정. P07 및 P11 전체 수용은 대기. |
-| evidence | ["reports/tasks/08-05/p11-boundaries-20261119/REPORT.md","reports/tasks/08-05/p11-boundaries-20261119/evidence/isolated-p11.tar.gz","https://github.com/HeaInSeo/ieo_poc/actions/runs/44516157756","https://github.com/HeaInSeo/ieo_poc/pull/113","https://github.com/HeaInSeo/ieo_poc/commit/36e8ebc9b0f3c5dd0cb9be8576a60e91279495fb","https://github.com/HeaInSeo/ieo_poc/actions/runs/44517538380","https://github.com/HeaInSeo/ieo_poc/actions/runs/44518850154"] |
+| evidence | ["reports/tasks/08-05/p11-boundaries-20261119/REPORT.md","reports/tasks/08-05/p11-boundaries-20261119/evidence/isolated-p11.tar.gz","https://github.com/HeaInSeo/ieo_poc/actions/runs/44516157756","https://github.com/HeaInSeo/ieo_poc/pull/113","https://github.com/HeaInSeo/ieo_poc/commit/36e8ebc9b0f3c5dd0cb9be8576a60e91279495fb","https://github.com/HeaInSeo/ieo_poc/actions/runs/44517538380","https://github.com/HeaInSeo/ieo_poc/actions/runs/44518850154","https://github.com/HeaInSeo/ieo_poc/actions/runs/44516157756/job/135532565487"] |
+| observed_at | 2026-11-19T11:39:13Z |
+
+#### 회차 P11-08-05-52299096129 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P11-08-05-52299096129 |
+| revision | 1 |
+| execution_kind | synthetic |
+| verdict | INCONCLUSIVE |
+| checks | 6/6 |
+| latest_report | [보고](../reports/tasks/08-05/p11-acceptance-20261228/REPORT.md) |
+| candidate_sha | 8a738a440578944fc6df59cefede631eaeb500be |
+| verification_scope | 정리 후 체크섬 관측. 6/6 관측값 보존, L03 독립 사전 동결 증거가 없어 수용 제외. |
+| evidence | ["reports/tasks/08-05/p11-acceptance-20261228/REPORT.md","reports/tasks/08-05/p11-acceptance-20261228/EXPECTATIONS.md","reports/tasks/08-05/p11-acceptance-20261228/direct.json","reports/tasks/08-05/p11-acceptance-20261228/job-excerpt.txt","reports/tasks/08-05/p11-acceptance-20261228/recheck.py","reports/tasks/08-05/p11-acceptance-20261228/test_recheck.py","https://github.com/HeaInSeo/ieo_poc/actions/runs/52299096129"] |
+| observed_at | 2026-12-28T12:57:01.2291060Z |
+
+#### 회차 P11-L03-R2 / revision 2
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P11-L03-R2 |
+| revision | 2 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-28T13:16:50.1466835Z |
+| verdict | PASS |
+| checks | 34/34 |
+| latest_report | [보고](../reports/tasks/08-05/p11-acceptance-20261228/l03-r2/REPORT.md) |
+| candidate_sha | e7762af5b5405b21b1c6deba2a22c3bbdfc89221 |
+| verification_scope | 입장 4·역할별 수신기 12·역할 간 직접 6·소유권 12. L03 사전 동결 새 회차, 기존 실행과 P07은 분모에서 제외. |
+| evidence | ["reports/tasks/08-05/p11-acceptance-20261228/l03-r2/REPORT.md","reports/tasks/08-05/p11-acceptance-20261228/l03-r2/FREEZE.md","reports/tasks/08-05/p11-acceptance-20261228/l03-r2/job-excerpt.txt","reports/tasks/08-05/p11-acceptance-20261228/l03-r2/p11-r2.tar.gz","reports/tasks/08-05/p11-acceptance-20261228/recheck.py","reports/tasks/08-05/p11-acceptance-20261228/test_recheck.py","https://github.com/HeaInSeo/ieo_poc/actions/runs/52302090311/job/161751222607","https://github.com/HeaInSeo/ieo_poc/commit/80bcf0a68c7807152124fcd227ffa168a544a619"] |
 
 ### P12 · 사용자 과업과 보고 이해도
 

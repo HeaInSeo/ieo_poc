@@ -1,0 +1,23 @@
+2026-12-28T13:11:43.7760522Z Image: ubuntu-24.04
+2026-12-28T13:11:43.7761024Z Version: 20261129.29.1
+2026-12-28T13:11:46.9948732Z e7762af5b5405b21b1c6deba2a22c3bbdfc89221
+2026-12-28T13:11:48.0561281Z P11-L03-R2 8657b4c9ad03ebb32dcec0532de2ba0dbc9a1b0512e61d03b5e8b0feeb1ef562 2026-12-28T22:09:27+09:00
+2026-12-28T13:11:49.3494113Z No kind clusters found.
+2026-12-28T13:11:49.4125093Z Creating cluster "ieo-0802" ...
+2026-12-28T13:13:12.0190841Z node/ieo-0802-control-plane condition met
+2026-12-28T13:13:12.1215472Z node/ieo-0802-worker condition met
+2026-12-28T13:13:12.2234657Z node/ieo-0802-worker2 condition met
+2026-12-28T13:13:12.3244216Z node/ieo-0802-worker3 condition met
+2026-12-28T13:13:17.7223339Z daemonset.apps/cilium condition met
+2026-12-28T13:14:27.0232202Z 0802 runtime checks passed; teardown follows
+2026-12-28T13:16:42.6453144Z development: normal admitted, one-field variant denied, no persisted object
+2026-12-28T13:16:42.6454146Z guardrail: normal admitted, one-field variant denied, no persisted object
+2026-12-28T13:16:42.6456339Z PASS positive=4/4 direct_denied=2/2 unexpected_accepts=0
+2026-12-28T13:16:42.6456933Z P11 scoped checks PASS: PSA 4/4, network 12/12, application 12/12
+2026-12-28T13:16:50.1240526Z Deleting cluster "ieo-0802" ...
+2026-12-28T13:16:50.1241096Z Deleted nodes: ["ieo-0802-control-plane" "ieo-0802-worker2" "ieo-0802-worker" "ieo-0802-worker3"]
+2026-12-28T13:16:50.1241655Z nodes_remaining=
+2026-12-28T13:16:50.1383866Z Deleting cluster "ieo-0802" ...
+2026-12-28T13:16:50.1384348Z Deleted nodes: ["ieo-0802-control-plane" "ieo-0802-worker2" "ieo-0802-worker" "ieo-0802-worker3"]
+2026-12-28T13:16:50.1384697Z nodes_remaining=
+2026-12-28T13:16:50.1466835Z 3289e8636b3677066dcf15cdf6c7bad95f1f2a6935a723f91c8280d6955957e3  p11-r2.tar.gz

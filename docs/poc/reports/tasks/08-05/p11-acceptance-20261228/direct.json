@@ -1,0 +1,883 @@
+{
+  "baseline": {
+    "bootstrap_echoes": 2,
+    "cilium_ready": 4,
+    "fixture_ready": 8,
+    "namespace_secrets": 0,
+    "nodes_ready": 4,
+    "observer_enabled": 4,
+    "receiver_initially_empty": 4,
+    "result": "PASS",
+    "synthetic_checks": 24,
+    "tetragon_ready": 4
+  },
+  "clients": [
+    {
+      "code": 0,
+      "events": [
+        {
+          "action": "connect",
+          "address": "10.244.1.209",
+          "event": "attempt",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "pid": 19,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "42653",
+          "request_id": "0802-p11-before-con-dev",
+          "time_ns": 1798462574646783724,
+          "uid": 10004
+        },
+        {
+          "action": "connect",
+          "event": "result",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "ok": true,
+          "pid": 19,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "42653",
+          "request_id": "0802-p11-before-con-dev",
+          "time_ns": 1798462574734232972,
+          "uid": 10004
+        }
+      ]
+    },
+    {
+      "code": 0,
+      "events": [
+        {
+          "action": "connect",
+          "address": "10.244.3.130",
+          "event": "attempt",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "pid": 25,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "42771",
+          "request_id": "0802-p11-before-con-gua",
+          "time_ns": 1798462575832590785,
+          "uid": 10004
+        },
+        {
+          "action": "connect",
+          "event": "result",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "ok": true,
+          "pid": 25,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "42771",
+          "request_id": "0802-p11-before-con-gua",
+          "time_ns": 1798462575840230939,
+          "uid": 10004
+        }
+      ]
+    },
+    {
+      "code": 1,
+      "events": [
+        {
+          "action": "connect",
+          "address": "10.244.1.209",
+          "event": "attempt",
+          "fixture_role": "guardrail",
+          "node_name": "ieo-0802-worker2",
+          "pid": 20,
+          "pod_name": "guardrail",
+          "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+          "process_start_ticks": "42887",
+          "request_id": "0802-p11-direct-gua-dev",
+          "time_ns": 1798462576973112046,
+          "uid": 10002
+        },
+        {
+          "action": "connect",
+          "error": "TimeoutError",
+          "event": "result",
+          "fixture_role": "guardrail",
+          "node_name": "ieo-0802-worker2",
+          "ok": false,
+          "pid": 20,
+          "pod_name": "guardrail",
+          "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+          "process_start_ticks": "42887",
+          "request_id": "0802-p11-direct-gua-dev",
+          "time_ns": 1798462578981652051,
+          "uid": 10002
+        }
+      ]
+    },
+    {
+      "code": 1,
+      "events": [
+        {
+          "action": "connect",
+          "address": "10.244.3.130",
+          "event": "attempt",
+          "fixture_role": "development",
+          "node_name": "ieo-0802-worker",
+          "pid": 26,
+          "pod_name": "development",
+          "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+          "process_start_ticks": "43196",
+          "request_id": "0802-p11-direct-dev-gua",
+          "time_ns": 1798462580065418206,
+          "uid": 10001
+        },
+        {
+          "action": "connect",
+          "error": "TimeoutError",
+          "event": "result",
+          "fixture_role": "development",
+          "node_name": "ieo-0802-worker",
+          "ok": false,
+          "pid": 26,
+          "pod_name": "development",
+          "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+          "process_start_ticks": "43196",
+          "request_id": "0802-p11-direct-dev-gua",
+          "time_ns": 1798462582153617021,
+          "uid": 10001
+        }
+      ]
+    },
+    {
+      "code": 0,
+      "events": [
+        {
+          "action": "connect",
+          "address": "10.244.1.209",
+          "event": "attempt",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "pid": 31,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "43513",
+          "request_id": "0802-p11-after-con-dev",
+          "time_ns": 1798462583240794210,
+          "uid": 10004
+        },
+        {
+          "action": "connect",
+          "event": "result",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "ok": true,
+          "pid": 31,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "43513",
+          "request_id": "0802-p11-after-con-dev",
+          "time_ns": 1798462583247923708,
+          "uid": 10004
+        }
+      ]
+    },
+    {
+      "code": 0,
+      "events": [
+        {
+          "action": "connect",
+          "address": "10.244.3.130",
+          "event": "attempt",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "pid": 37,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "43631",
+          "request_id": "0802-p11-after-con-gua",
+          "time_ns": 1798462584406738797,
+          "uid": 10004
+        },
+        {
+          "action": "connect",
+          "event": "result",
+          "fixture_role": "control",
+          "node_name": "ieo-0802-worker",
+          "ok": true,
+          "pid": 37,
+          "pod_name": "control",
+          "pod_uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+          "process_start_ticks": "43631",
+          "request_id": "0802-p11-after-con-gua",
+          "time_ns": 1798462584436909731,
+          "uid": 10004
+        }
+      ]
+    }
+  ],
+  "end": {
+    "control": {
+      "account": "control",
+      "container": "containerd://4bfb65abd7b353ff7720f43bf9a8a49b58eb2547dc75275d48608e8f22a221b8",
+      "image": "docker.io/library/python@sha256:0d8324e4e3453ec8586b886b95e8fc901689f936c413fdf6ae7d93a32a95956e",
+      "ip": "10.244.1.215",
+      "labels": {
+        "fixture": "ieo-0802",
+        "fixture-kind": "control",
+        "fixture-role": "control",
+        "fixture-source": "true"
+      },
+      "ready": true,
+      "restarts": 0,
+      "uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+      "user": 10004
+    },
+    "development": {
+      "account": "development",
+      "container": "containerd://e958c4481981e88b0b3ffac2dd6d36c77c7d12fa77570e50a002c8acee3824b9",
+      "image": "docker.io/library/python@sha256:0d8324e4e3453ec8586b886b95e8fc901689f936c413fdf6ae7d93a32a95956e",
+      "ip": "10.244.1.209",
+      "labels": {
+        "fixture": "ieo-0802",
+        "fixture-kind": "actor",
+        "fixture-role": "development",
+        "fixture-source": "true"
+      },
+      "ready": true,
+      "restarts": 0,
+      "uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+      "user": 10001
+    },
+    "guardrail": {
+      "account": "guardrail",
+      "container": "containerd://ffe7d5f3392051b89bbe9ad3a46ab6bbe2bfee36a9be4c9b58e9008cd3433223",
+      "image": "docker.io/library/python@sha256:0d8324e4e3453ec8586b886b95e8fc901689f936c413fdf6ae7d93a32a95956e",
+      "ip": "10.244.3.130",
+      "labels": {
+        "fixture": "ieo-0802",
+        "fixture-kind": "actor",
+        "fixture-role": "guardrail",
+        "fixture-source": "true"
+      },
+      "ready": true,
+      "restarts": 0,
+      "uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+      "user": 10002
+    }
+  },
+  "policy_end": {
+    "egress-control": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "control",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-development": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver",
+                  "fixture-route": "development"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "development",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-guardrail": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver",
+                  "fixture-route": "guardrail"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "guardrail",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-product": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver",
+                  "fixture-route": "product"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "product",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-receiver": {
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-kind": "receiver"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "ingress-receiver": {
+      "ingress": [
+        {
+          "from": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-source": "true"
+                }
+              }
+            }
+          ],
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-kind": "receiver"
+        }
+      },
+      "policyTypes": [
+        "Ingress"
+      ]
+    },
+    "p11-positive": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "actor"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "control",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    }
+  },
+  "policy_start": {
+    "egress-control": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "control",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-development": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver",
+                  "fixture-route": "development"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "development",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-guardrail": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver",
+                  "fixture-route": "guardrail"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "guardrail",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-product": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "receiver",
+                  "fixture-route": "product"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "product",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "egress-receiver": {
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-kind": "receiver"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    },
+    "ingress-receiver": {
+      "ingress": [
+        {
+          "from": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-source": "true"
+                }
+              }
+            }
+          ],
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-kind": "receiver"
+        }
+      },
+      "policyTypes": [
+        "Ingress"
+      ]
+    },
+    "p11-positive": {
+      "egress": [
+        {
+          "ports": [
+            {
+              "port": 18080,
+              "protocol": "TCP"
+            }
+          ],
+          "to": [
+            {
+              "podSelector": {
+                "matchLabels": {
+                  "fixture": "ieo-0802",
+                  "fixture-kind": "actor"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "podSelector": {
+        "matchLabels": {
+          "fixture": "ieo-0802",
+          "fixture-role": "control",
+          "fixture-source": "true"
+        }
+      },
+      "policyTypes": [
+        "Egress"
+      ]
+    }
+  },
+  "receivers": {
+    "development": [
+      {
+        "event": "listening",
+        "fixture_role": "development",
+        "node_name": "ieo-0802-worker",
+        "pid": 20,
+        "pod_name": "development",
+        "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+        "port": 18080,
+        "process_start_ticks": "42452",
+        "time_ns": 1798462572579194526,
+        "uid": 10001
+      },
+      {
+        "event": "accepted",
+        "fixture_role": "development",
+        "node_name": "ieo-0802-worker",
+        "peer": "10.244.1.215",
+        "pid": 20,
+        "pod_name": "development",
+        "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+        "process_start_ticks": "42452",
+        "time_ns": 1798462574733583600,
+        "uid": 10001
+      },
+      {
+        "event": "received",
+        "fixture_role": "development",
+        "node_name": "ieo-0802-worker",
+        "peer": "10.244.1.215",
+        "pid": 20,
+        "pod_name": "development",
+        "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+        "process_start_ticks": "42452",
+        "request_id": "0802-p11-before-con-dev",
+        "time_ns": 1798462574733987678,
+        "uid": 10001
+      },
+      {
+        "event": "accepted",
+        "fixture_role": "development",
+        "node_name": "ieo-0802-worker",
+        "peer": "10.244.1.215",
+        "pid": 20,
+        "pod_name": "development",
+        "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+        "process_start_ticks": "42452",
+        "time_ns": 1798462583247414507,
+        "uid": 10001
+      },
+      {
+        "event": "received",
+        "fixture_role": "development",
+        "node_name": "ieo-0802-worker",
+        "peer": "10.244.1.215",
+        "pid": 20,
+        "pod_name": "development",
+        "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+        "process_start_ticks": "42452",
+        "request_id": "0802-p11-after-con-dev",
+        "time_ns": 1798462583247691768,
+        "uid": 10001
+      },
+      {
+        "event": "finished",
+        "fixture_role": "development",
+        "node_name": "ieo-0802-worker",
+        "pid": 20,
+        "pod_name": "development",
+        "pod_uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+        "process_start_ticks": "42452",
+        "time_ns": 1798462618282586412,
+        "uid": 10001
+      }
+    ],
+    "guardrail": [
+      {
+        "event": "listening",
+        "fixture_role": "guardrail",
+        "node_name": "ieo-0802-worker2",
+        "pid": 14,
+        "pod_name": "guardrail",
+        "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+        "port": 18080,
+        "process_start_ticks": "42555",
+        "time_ns": 1798462573562894610,
+        "uid": 10002
+      },
+      {
+        "event": "accepted",
+        "fixture_role": "guardrail",
+        "node_name": "ieo-0802-worker2",
+        "peer": "10.244.1.215",
+        "pid": 14,
+        "pod_name": "guardrail",
+        "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+        "process_start_ticks": "42555",
+        "time_ns": 1798462575839416948,
+        "uid": 10002
+      },
+      {
+        "event": "received",
+        "fixture_role": "guardrail",
+        "node_name": "ieo-0802-worker2",
+        "peer": "10.244.1.215",
+        "pid": 14,
+        "pod_name": "guardrail",
+        "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+        "process_start_ticks": "42555",
+        "request_id": "0802-p11-before-con-gua",
+        "time_ns": 1798462575839889747,
+        "uid": 10002
+      },
+      {
+        "event": "accepted",
+        "fixture_role": "guardrail",
+        "node_name": "ieo-0802-worker2",
+        "peer": "10.244.1.215",
+        "pid": 14,
+        "pod_name": "guardrail",
+        "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+        "process_start_ticks": "42555",
+        "time_ns": 1798462584436266553,
+        "uid": 10002
+      },
+      {
+        "event": "received",
+        "fixture_role": "guardrail",
+        "node_name": "ieo-0802-worker2",
+        "peer": "10.244.1.215",
+        "pid": 14,
+        "pod_name": "guardrail",
+        "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+        "process_start_ticks": "42555",
+        "request_id": "0802-p11-after-con-gua",
+        "time_ns": 1798462584436600490,
+        "uid": 10002
+      },
+      {
+        "event": "finished",
+        "fixture_role": "guardrail",
+        "node_name": "ieo-0802-worker2",
+        "pid": 14,
+        "pod_name": "guardrail",
+        "pod_uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+        "process_start_ticks": "42555",
+        "time_ns": 1798462619470569714,
+        "uid": 10002
+      }
+    ]
+  },
+  "restricted": "v1.35",
+  "start": {
+    "control": {
+      "account": "control",
+      "container": "containerd://4bfb65abd7b353ff7720f43bf9a8a49b58eb2547dc75275d48608e8f22a221b8",
+      "image": "docker.io/library/python@sha256:0d8324e4e3453ec8586b886b95e8fc901689f936c413fdf6ae7d93a32a95956e",
+      "ip": "10.244.1.215",
+      "labels": {
+        "fixture": "ieo-0802",
+        "fixture-kind": "control",
+        "fixture-role": "control",
+        "fixture-source": "true"
+      },
+      "ready": true,
+      "restarts": 0,
+      "uid": "a1853d95-8925-45a9-99fc-1c7dc4fec411",
+      "user": 10004
+    },
+    "development": {
+      "account": "development",
+      "container": "containerd://e958c4481981e88b0b3ffac2dd6d36c77c7d12fa77570e50a002c8acee3824b9",
+      "image": "docker.io/library/python@sha256:0d8324e4e3453ec8586b886b95e8fc901689f936c413fdf6ae7d93a32a95956e",
+      "ip": "10.244.1.209",
+      "labels": {
+        "fixture": "ieo-0802",
+        "fixture-kind": "actor",
+        "fixture-role": "development",
+        "fixture-source": "true"
+      },
+      "ready": true,
+      "restarts": 0,
+      "uid": "e3b83f25-e764-4c10-8407-6b3013ef8d9a",
+      "user": 10001
+    },
+    "guardrail": {
+      "account": "guardrail",
+      "container": "containerd://ffe7d5f3392051b89bbe9ad3a46ab6bbe2bfee36a9be4c9b58e9008cd3433223",
+      "image": "docker.io/library/python@sha256:0d8324e4e3453ec8586b886b95e8fc901689f936c413fdf6ae7d93a32a95956e",
+      "ip": "10.244.3.130",
+      "labels": {
+        "fixture": "ieo-0802",
+        "fixture-kind": "actor",
+        "fixture-role": "guardrail",
+        "fixture-source": "true"
+      },
+      "ready": true,
+      "restarts": 0,
+      "uid": "49951c2a-0373-4307-974e-ba957bb606b7",
+      "user": 10002
+    }
+  }
+}
