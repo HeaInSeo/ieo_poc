@@ -1,0 +1,66 @@
+name: 08-05 P11 independent L03 revision 2
+
+on:
+  push:
+    branches: [test/0805-p11-l03-r2]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 0805-isolated-p11
+  cancel-in-progress: false
+
+jobs:
+  p11-kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch pinned kind and kubectl
+        run: |
+          bin="$RUNNER_TEMP/0805-bin"
+          mkdir "$bin"
+          curl -fsSL --retry 3 -o "$bin/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          printf '%s  %s\n' eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa "$bin/kind" | sha256sum -c
+          url=https://dl.k8s.io/release/v1.35.0/bin/linux/amd64
+          curl -fsSL --retry 3 -o "$bin/kubectl" "$url/kubectl"
+          curl -fsSL --retry 3 -o "$bin/kubectl.sha256" "$url/kubectl.sha256"
+          printf '%s  %s\n' "$(cat "$bin/kubectl.sha256")" "$bin/kubectl" | sha256sum -c
+          chmod 0755 "$bin/kind" "$bin/kubectl"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Verify the preregistered independent record
+        run: |
+          python3 -IB - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path('docs/poc')
+          latest = json.loads((root / 'progress/state.json').read_bytes())['events'][-1]
+          freeze = latest['freeze']
+          assert freeze['run_id'] == 'P11-L03-R2' and freeze['item_id'] == 'L03'
+          digest = hashlib.sha256((root / freeze['document']).read_bytes()).hexdigest()
+          assert digest == freeze['sha256'] == '8657b4c9ad03ebb32dcec0532de2ba0dbc9a1b0512e61d03b5e8b0feeb1ef562'
+          print('P11-L03-R2', digest, freeze['frozen_at'])
+          PY
+      - name: Run the L03 matrix with the 08-02 cleanup trap
+        run: |
+          root="$GITHUB_WORKSPACE/probes"
+          bash -c '
+            source "$0" "$1"
+            python3 -B "$2/verify.py" "$1/kubeconfig" "$1/evidence/p11" --l03-r2
+          ' "$root/0802-cluster-baseline/run-lab.sh" "$RUNNER_TEMP/0805-r2" "$root/0805-policy-boundaries"
+      - name: Keep only synthetic observations and teardown
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/0805-r2"
+          if test -f evidence/cleanup.txt; then cat evidence/cleanup.txt; fi
+          if test -d evidence/p11; then
+            files=(evidence/fixture-pods.json evidence/p11 evidence/cleanup.txt)
+            if test -f evidence/direct.json; then files+=(evidence/direct.json); fi
+            tar czf p11-r2.tar.gz "${files[@]}"
+            sha256sum p11-r2.tar.gz
+            echo P11_R2_BEGIN
+            base64 -w 96 p11-r2.tar.gz
+            echo P11_R2_END
+          fi
