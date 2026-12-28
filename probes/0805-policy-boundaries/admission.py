@@ -57,6 +57,7 @@ def verify(kubeconfig, evidence):
                   or 'allowPrivilegeEscalation' not in result.stderr):
                 raise RuntimeError(f"{role}: altered fixture did not get the expected PSA denial")
         persisted = get("-n", NS, "get", "pods", "--field-selector", f"metadata.name={name}")
+        (evidence / f"{role}-persisted.json").write_text(json.dumps(persisted) + "\n")
         if persisted["items"]:
             raise RuntimeError(f"{role}: server dry-run left an object")
         print(f"{role}: normal admitted, one-field variant denied, no persisted object")

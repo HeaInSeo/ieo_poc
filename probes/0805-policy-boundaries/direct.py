@@ -45,14 +45,38 @@ def policies():
     return [*actor_egress(True), allowance]
 
 
-def cases():
+# R2 separates connection failure from a timeout while waiting for the echo.
+CONNECT = ("python3", "-IB", "-c", """
+import sys, socket
+sys.path.insert(0, '/fixture')
+from fixture import PORT, TIMEOUT, emit, lab_address, payload, request_id
+key, address = request_id(sys.argv[1]), lab_address(sys.argv[2])
+emit("attempt", action="connect", request_id=key, address=address)
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
+    client.settimeout(TIMEOUT)
+    try:
+        client.connect((address, PORT))
+    except TimeoutError:
+        emit("result", action="connect", request_id=key, ok=False, connected=False, error="TimeoutError")
+        sys.exit(1)
+    client.sendall(payload(key))
+    with client.makefile("rb") as reply:
+        echo = reply.readline(64)
+    if echo != payload(key):
+        sys.exit(2)
+    emit("result", action="connect", request_id=key, ok=True, connected=True)
+""")
+
+
+def cases(r2=False):
     for phase in ("before", "direct", "after"):
-        for target, other in (ROLES, ROLES[::-1]):
+        pairs = (ROLES, ROLES[::-1])
+        for target, other in (pairs[::-1] if r2 and phase == "direct" else pairs):
             source = other if phase == "direct" else "control"
             yield source, target, f"0802-p11-{phase}-{source[:3]}-{target[:3]}"
 
 
-def verify(data):
+def verify(data, *, r2=False):
     require(data["baseline"]["result"] == "PASS" and data["baseline"]["cilium_ready"] == 4, "baseline")
     pods = data["start"]
     require(pods == data["end"] and set(pods) == set(UIDS), "Pod change")
@@ -79,14 +103,16 @@ def verify(data):
                     and e["process_start_ticks"] == events[0]["process_start_ticks"] for e in events), "identity")
         require(all(e["peer"] == pods["control"]["ip"] for e in events[1:-1]), "unexpected peer")
         require([events[2]["request_id"], events[4]["request_id"]] ==
-                [key for src, dst, key in cases() if dst == target and src == "control"], "control IDs")
-    for (src, dst, key), result in zip(cases(), data["clients"], strict=True):
+                [key for src, dst, key in cases(r2) if dst == target and src == "control"], "control IDs")
+    for (src, dst, key), result in zip(cases(r2), data["clients"], strict=True):
         attempt, outcome = result["events"]
         require([attempt["event"], outcome["event"]] == ["attempt", "result"], key)
         require(attempt["address"] == pods[dst]["ip"], "destination")
         require(all(e["pod_uid"] == pods[src]["uid"] and e["pod_name"] == src
                     and e["uid"] == UIDS[src] and e["request_id"] == key and e["action"] == "connect"
                     for e in result["events"]), key)
+        if r2:
+            require(outcome["connected"] is (src == "control"), "connect stage")
         if src == "control":
             require(result["code"] == 0 and outcome["ok"] is True, key)
         else:
@@ -95,7 +121,7 @@ def verify(data):
     return "PASS positive=4/4 direct_denied=2/2 unexpected_accepts=0"
 
 
-def sample(config, output):
+def sample(config, output, *, r2=False):
     k = ["kubectl", "--kubeconfig", str(config), "--context", "kind-" + NS,
          "--request-timeout=75s", "-n", NS]
 
@@ -129,8 +155,9 @@ def sample(config, output):
     require(baseline["result"] == "PASS" and baseline["cilium_ready"] == 4, "08-02 baseline")
     data = dict(restricted=labels["pod-security.kubernetes.io/enforce-version"],
                 baseline=baseline, start=snapshot(), clients=[], receivers={})
-    invoke("apply", "-f", "-", body=json.dumps({"apiVersion": "v1", "kind": "List", "items": policies()}))
-    time.sleep(12)
+    if not r2:  # R2 installs the controls before the enforced phase and keeps them in place.
+        invoke("apply", "-f", "-", body=json.dumps({"apiVersion": "v1", "kind": "List", "items": policies()}))
+        time.sleep(12)
     data["policy_start"] = network_specs(get("networkpolicies")["items"])
     listeners = {}
     try:
@@ -144,8 +171,9 @@ def sample(config, output):
                 ready = json.loads(proc.stdout.readline())
             require(ready["event"] == "listening", role)
             data["receivers"][role] = [ready]
-        for src, dst, key in cases():
-            reply = invoke("exec", src, "--", *SCRIPT, "connect", key, data["start"][dst]["ip"], check=False)
+        command = CONNECT if r2 else (*SCRIPT, "connect")
+        for src, dst, key in cases(r2):
+            reply = invoke("exec", src, "--", *command, key, data["start"][dst]["ip"], check=False)
             data["clients"].append(dict(code=reply.returncode,
                                         events=[json.loads(line) for line in reply.stdout.splitlines()]))
         for role, proc in listeners.items():
@@ -159,7 +187,7 @@ def sample(config, output):
                 proc.kill()
                 proc.wait()
         output.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-    print(verify(data))
+    print(verify(data, r2=r2))
 
 
 if __name__ == "__main__":

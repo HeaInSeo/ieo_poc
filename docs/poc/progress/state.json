@@ -1,9 +1,9 @@
 {
   "schema_version": "console.poc.progress.v1",
   "plan_version": "v1.3.3",
-  "snapshot_id": "p11-direct-review-20261228",
-  "snapshot_created_at": "2026-12-28T21:59:32+09:00",
-  "last_actual_work_observed_at": "2026-12-28T21:59:32+09:00",
+  "snapshot_id": "p11-l03-r2-freeze-20261228",
+  "snapshot_created_at": "2026-12-28T22:10:16+09:00",
+  "last_actual_work_observed_at": "2026-12-28T22:10:16+09:00",
   "reporting_owner": "개발 에이전트 (Codex)",
   "phase": "02-03 검수 완료 · X-01 검수 완료(후속 교정 병합) · 02-04 검수 완료(사용자 결정 (나): 항목 4·9 병합 PR #57 12bf34f·#58 31cfd5b) · 다음 순서 X-03 → X-04 → 02-05(승인) · gRPC 계획 개정 A4(X-03~X-07) · P28 개정 A5 · X-03 검수 완료(계약 0c243ee) · X-04 검수 완료(84c9668) · 02-05 진행(계획 병합 fda0f2b, 사용자 결정 2026-11-15로 착수) · X-08 검수 완료(1c21177) · 개정 A6(X-08: 02-04 항목 8 호출자 이월의 담당 작업, X-02·후속 실제 호출의 차단 조건) · 03-01 계약·색인·원본 대응표 작성 및 2차 교정 후 표적 시험 13/13, 검수 중 · 03-01 검수 완료(PR #96, main CI 4/4) · 03-02 준비 · 03-02 공통·저장소 전용 기준 작성, 격리 표적 9/9, 검토 후보 · 03-02 최초 독립 반려 교정 및 격리 재시험 10/10 · 03-02 로컬 교정 후보 독립 승인 · X-05 검수 완료(d27fa96 main CI 4/4) · 09-01 검수 완료(fcf1060 main CI 4/4) · 03-02 검수 완료(#99, 28c8b40 main CI 4/4) · X-06 검수 완료(#100, 298053b main CI 4/4) · 03-03 첫 반려 교정·격리 19/19 · 03-03 교정 후보 독립 승인(98503f0), 원장 통합 head 재검토 대기 · 03-03 검수 완료(#101, ad7628c main CI 4/4) · 03-04 검수 완료(#102, 0d8d74b main CI 4/4) · 03-05 로컬 후보 이미지 3개·격리 13/13 · 검수 중 · 03-05 검수 완료(#103, ed15dab main CI 4/4) · 09-02 교정 코드 독립 승인 및 통합 검수 중 · 09-02 검수 완료(#105, 72347b6 main CI 4/4) · 03-06 P22-B 격리 40/40 · 통합 head 검토 대기 · 03-06 검수 완료(#106, 9e220a4 main CI 4/4) · 03-08 P22-C 비용 로컬 비교 · 03-08 검수 완료(#107, 7920687 main CI 4/4) · 08-02 검수 완료(#109, 4508bcb main CI 4/4) · 08-03 관측 검증 준비 착수 · PR #121의 926d1fb 독립 승인·PR CI 4/4, 병합 9dc4f51의 main CI 4/4를 확인했다. 02-06 전체 수용은 재현 요청 실행기·영속 상태 전이 확인 대기. · 02-06 검수 완료. PR #121과 #123의 승인 SHA 및 필수 CI 확인. #123 병합 744e0a2의 main CI 4/4. · 02-06 최종 수용. #124의 d6c97ea 독립 승인 및 필수 CI 4/4, 병합 f802257 동일 SHA main CI 4/4로 로그 조회와 이미지 교체 복구를 확인했다. · 02-07 검수 완료. #125 1acf3b8 독립 승인 및 필수 CI 4/4, 병합 26745e1 동일 SHA main CI 4/4. · 02-08 검수 완료. #127 d4e75a8 독립 승인·필수 CI 4/4, 병합 82f6951 동일 SHA main CI 4/4. · 03-07 검수 완료. P08-COMMON 격리 12/12, #129 391390f 독립 승인·필수 CI 4/4, 병합 4427e28 동일 SHA main CI 4/4. · 04-01 검수 완료. P01 블라인드 최초 결함 발견 3/3, 반려 버전 16건 배정 0, 교정본 착수 3/3. #131 b5c320f 독립 승인·PR CI 4/4, 병합 a065498 동일 SHA main CI 4/4. · 04-02 검수 완료. P02 변경 감지·버전 적용·판정 대조 통과. #133 8c2f576 독립 승인·PR CI 4/4, 병합 1e6214a 동일 SHA main CI 4/4. · 04-05 검수 완료(#137, e11fc6b main CI 4/4) · 04-06 격리 검증 착수 · 04-06 격리 시험 6/6, 독립 검토 대기 · 04-06 검수 완료(#138, daef064 main CI 4/4) · 04-07 진행 중(역할 격리·고정 SHA 정상 대조 통과) · 04-07 검토 활동·독립 평가 전달 절차 격리 검증 · 04-07 부분 검토 반려와 교정 · 04-07 재접속·무효화·대체 인수 교정 · 04-07 권한 회수와 검토 결과 귀속 교정 · 04-07 PR #140 부분 병합과 시험 GitHub 변경 경쟁·정상 교정 확인 · #141 병합 main CI 통과. 04-07 독립 평가 대기 중 08-05 보충 대조와 검수 진행.",
   "visibility": "GITHUB_PUBLIC · 익명 HTTP 200 확인(main 병합 기준 화면)",
@@ -1727,10 +1727,10 @@
       "track": "main",
       "group": "확장",
       "kind": "검증",
-      "status": "검수 중",
-      "last_observed_at": "2026-12-28T21:59:32+09:00",
+      "status": "진행",
+      "last_observed_at": "2026-12-28T22:10:16+09:00",
       "latest_report": "reports/tasks/08-05/p11-acceptance-20261228/REPORT.md",
-      "result_state": "08-05 P11 검수 중. 기존 28/28, 보충 6/6, P07-S0의 읽기·쓰기 48건과 API 12건 금지 성공 0, 시험 저장소의 실제 개발·Guardrail App 권한 대조. #141 병합 592e8e7 main CI 4/4 확인. 04-07은 독립 평가 대기.",
+      "result_state": "08-05 P11-L03-R2 실행 전. 6a01f19 반려 R1·R2를 기록하고 기존 6건은 수용에서 제외, 관측 시각 복원. 새 독립 사전 기준으로 입장 4·수신기 12·앱 12·역할 직접 6건을 검증한다.",
       "verification_level": "unverified",
       "evidence": [
         "reports/tasks/08-05/p11-boundaries-20261119/REPORT.md",
@@ -1752,10 +1752,11 @@
         "reports/tasks/04-03/p03-preflight/evidence/early01-guardrail-check.json",
         "reports/tasks/04-03/p03-preflight/evidence/early01-guardrail-protection.json",
         "https://github.com/HeaInSeo/ieo_poc/actions/runs/52299096129",
-        "https://github.com/HeaInSeo/ieo_poc/actions/runs/52203240991"
+        "https://github.com/HeaInSeo/ieo_poc/actions/runs/52203240991",
+        "reports/tasks/08-05/p11-acceptance-20261228/l03-r2/FREEZE.md"
       ],
-      "next_action": "08-05 제출 SHA의 독립 검토·필수 검사와 조건부 병합, 병합 SHA의 main CI를 대조하고 수용을 기록한다. 이후 선행 04-05·02-08·01-04를 충족한 04-15의 기존 한도 관측을 확인한다. 04-07 독립 평가와 04-08은 대기하며 A2 재전송 금지. 실제 모델 전송은 별도 승인 조건을 유지한다.",
-      "unresolved": "P07에서 요청한 역할별 격리 근거 대조 완료. 이번 보충 결과 독립 검토와 병합·main CI 대기. 운영 제품 계정이나 S3 역할 격리까지 입증하지 않는다."
+      "next_action": "새 회차의 L03 영수증을 먼저 확인하고 일회성 격리 환경에서 실행한다. 원본과 P07을 대조하고 새 head로 재검토한다. 04-07 T08 A2 재전송 금지.",
+      "unresolved": "독립 사전 동결에 따른 새 회차, 검토, CI 대기."
     },
     {
       "task_id": "08-06",
@@ -4384,7 +4385,7 @@
       "task_ids": [
         "08-05"
       ],
-      "execution_state": "격리 합성 2건 · 기존 28/28, 직접 통신 보충 6/6, P07 원본 대조 완료",
+      "execution_state": "기존 28건과 보충 6건은 참고 자료. 보충 L03 미충족. 새 P11-L03-R2 실행 전.",
       "verdict": "미판정",
       "evaluation_closed": false,
       "adoption": "미판정",
@@ -4412,11 +4413,11 @@
           "run_id": "P11-08-05-52299096129",
           "revision": 1,
           "execution_kind": "synthetic",
-          "verdict": "PASS",
+          "verdict": "INCONCLUSIVE",
           "checks": "6/6",
           "latest_report": "reports/tasks/08-05/p11-acceptance-20261228/REPORT.md",
           "candidate_sha": "8a738a440578944fc6df59cefede631eaeb500be",
-          "verification_scope": "역할 Pod 직접 통신 거부 2/2, 동일 수신기 정상 대조 4/4. P07-S0 및 App 재대조는 중복 집계하지 않음.",
+          "verification_scope": "정리 후 체크섬 관측. 6/6 관측값 보존, L03 독립 사전 동결 증거가 없어 수용 제외.",
           "evidence": [
             "reports/tasks/08-05/p11-acceptance-20261228/REPORT.md",
             "reports/tasks/08-05/p11-acceptance-20261228/EXPECTATIONS.md",
@@ -4425,7 +4426,8 @@
             "reports/tasks/08-05/p11-acceptance-20261228/recheck.py",
             "reports/tasks/08-05/p11-acceptance-20261228/test_recheck.py",
             "https://github.com/HeaInSeo/ieo_poc/actions/runs/52299096129"
-          ]
+          ],
+          "observed_at": "2026-12-28T12:57:01.2291060Z"
         }
       ],
       "latest_report": "reports/tasks/08-05/p11-acceptance-20261228/REPORT.md"
@@ -7641,10 +7643,34 @@
         "https://github.com/HeaInSeo/ieo_poc/actions/runs/52299096129",
         "https://github.com/HeaInSeo/ieo_poc/actions/runs/52203240991"
       ]
+    },
+    {
+      "event_id": "08-05-P11-L03-R2-FREEZE-20261228",
+      "event_revision": 1,
+      "task_id": "08-05",
+      "observed_at": "2026-12-28T22:10:16+09:00",
+      "state": "08-05 P11-L03-R2 실행 전. 6a01f19 반려 R1·R2를 기록하고 기존 6건은 수용에서 제외, 관측 시각 복원. 새 독립 사전 기준으로 입장 4·수신기 12·앱 12·역할 직접 6건을 검증한다.",
+      "evidence": [
+        "reports/tasks/08-05/p11-acceptance-20261228/l03-r2/FREEZE.md",
+        "reports/tasks/08-05/p11-acceptance-20261228/REPORT.md",
+        "reports/tasks/08-05/p11-acceptance-20261228/job-excerpt.txt",
+        "reports/tasks/01-03/staged-freeze-20261112/freeze_register.json",
+        "https://github.com/HeaInSeo/ieo_poc/pull/142"
+      ],
+      "freeze": {
+        "item_id": "L03",
+        "decision": "D10",
+        "run_id": "P11-L03-R2",
+        "revision": 2,
+        "owner": "L03-IND-27",
+        "frozen_at": "2026-12-28T22:09:27+09:00",
+        "sha256": "8657b4c9ad03ebb32dcec0532de2ba0dbc9a1b0512e61d03b5e8b0feeb1ef562",
+        "document": "reports/tasks/08-05/p11-acceptance-20261228/l03-r2/FREEZE.md"
+      }
     }
   ],
   "resume": {
-    "last_verified_stage": "08-05 P11 검수 중. 기존 28/28, 보충 6/6, P07-S0의 읽기·쓰기 48건과 API 12건 금지 성공 0, 시험 저장소의 실제 개발·Guardrail App 권한 대조. #141 병합 592e8e7 main CI 4/4 확인. 04-07은 독립 평가 대기.",
+    "last_verified_stage": "08-05 P11-L03-R2 실행 전. 6a01f19 반려 R1·R2를 기록하고 기존 6건은 수용에서 제외, 관측 시각 복원. 새 독립 사전 기준으로 입장 4·수신기 12·앱 12·역할 직접 6건을 검증한다.",
     "workspace": "08-05 검수 작업공간",
     "branch_sha": "task/0805-p11-acceptance · 기준 main 592e8e7 · 보충 실행 8a738a4",
     "plan_and_spec": "v1.3.3-A1·A2·A3·A4·A5·A6·A7 · 명세 9개 중 6개 rev 5 · POC-02 rev 7 · POC-04 rev 6 · POC-07 rev 6 · 프로파일 poc-acceptance-v1.3.3 rev 7(02-08·04-11·07-05)·rev 6(02-02)·rev 5 · contract_revision 4 · package sha256 122b031dd8ba5f7ff8b57545fb96f61acd4d79ad787057edf5780d92f7e494e9 · 런타임 계약 revision 18(단계 8 전 PR, 이 PR) · OpenAPI 0.17.1(이 PR)",
@@ -8046,10 +8072,11 @@
       "reports/tasks/08-05/p11-acceptance-20261228/direct.json",
       "reports/tasks/08-05/p11-acceptance-20261228/job-excerpt.txt",
       "reports/tasks/08-05/p11-acceptance-20261228/recheck.py",
-      "reports/tasks/08-05/p11-acceptance-20261228/test_recheck.py"
+      "reports/tasks/08-05/p11-acceptance-20261228/test_recheck.py",
+      "reports/tasks/08-05/p11-acceptance-20261228/l03-r2/FREEZE.md"
     ],
-    "pending_index_updates": "08-05 검수 중. 35/73 유지. P11 최종 판정은 검수 뒤 기록한다.",
-    "next_action": "08-05 제출 SHA의 독립 검토·필수 검사와 조건부 병합, 병합 SHA의 main CI를 대조하고 수용을 기록한다. 이후 선행 04-05·02-08·01-04를 충족한 04-15의 기존 한도 관측을 확인한다. 04-07 독립 평가와 04-08은 대기하며 A2 재전송 금지. 실제 모델 전송은 별도 승인 조건을 유지한다.",
+    "pending_index_updates": "08-05 수용 보류. 35/73 유지.",
+    "next_action": "새 회차의 L03 영수증을 먼저 확인하고 일회성 격리 환경에서 실행한다. 원본과 P07을 대조하고 새 head로 재검토한다. 04-07 T08 A2 재전송 금지.",
     "resume_check": "git log origin/main, gh pr list, state.json SHA, reports/ 파일을 대조. 이미 병합된 PR·게시된 검토 댓글을 재발행하지 않는다.",
     "current_work": "08-05 P11",
     "blocking": "X-08 검수 완료(이 기록) 뒤에도 실제 모델 호출은 각자의 남은 전제 뒤에만: 02-05 단계 8은 승인된 02-05 예산·예산 이름·상한 코드 PR·단계 3·4 병합(완료)·1c21177 이후 빌드로 재배치, X-02는 executable 등록·의미 검토 등. 모델 호출 없는 작업은 막지 않음. gRPC(X-03·X-04) 미완료는 02-05를 막지 않음(X-04가 늦으면 02-05는 HTTP). 실제 GitHub 수집(1b)은 GH1~GH5 뒤 04-07·05-01~05-03·EARLY-01. 실제 중간 정지는 04-05의 결정안 승인 전 금지 · 단계 4부터 코디네이터 중앙 기록 supervisor는 전달 없는 takeover를 거부하므로 실제 회차(단계 8)는 deliverAssignment 경로로 한다 · 02-05 단계 8과 단계 9 수용 완료. 02-06 선행 조건 충족. 실제 failover 첫 시험은 WAITING_FOR_PREREQUISITE. · 실제 GitHub 권한 회수·head 경쟁·역할 격리는 04-07/P07, 보호 규칙·App 설정은 05-03/P23에서 검증한다.",

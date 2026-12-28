@@ -10,10 +10,11 @@ import time
 
 from admission import NS, verify as admission_check
 from app import ROLES
+import direct
 from manifests import SCRIPT, actor_egress, obj, pod
 
 
-def verify(config, evidence):
+def verify(config, evidence, *, r2=False):
     evidence.mkdir()
     # This checks the dedicated kubeconfig context and Restricted label before any P11 mutations.
     admission_check(str(config), evidence / "admission")
@@ -47,7 +48,19 @@ def verify(config, evidence):
     assert fixtures["development"]["metadata"]["uid"] != fixtures["guardrail"]["metadata"]["uid"]
     write("role-pods.json", [fixtures[role] for role in ROLES])
 
+    def snapshot(phase):
+        rows = {p["metadata"]["name"]: p for p in get("pods")["items"]}
+        names = [*ROLES, "control", *("receiver-" + r for r in ROLES)]
+        write("identity-" + phase + ".json", [rows[name] for name in names])
+        for name in names:
+            pod = rows[name]
+            status, = pod["status"]["containerStatuses"]
+            assert status["ready"] and not status["restartCount"]
+            assert pod["metadata"]["uid"] == fixtures[name]["metadata"]["uid"]
+
     def network_phase(phase, enforce):
+        if r2:
+            snapshot(phase)
         active = {policy["metadata"]["name"]: policy["spec"] for policy in get("networkpolicies")["items"]}
         expected = {policy["metadata"]["name"]: policy["spec"] for policy in actor_egress(enforce)}
         assert all(active[name] == spec for name, spec in expected.items())
@@ -59,7 +72,8 @@ def verify(config, evidence):
                 identifier = f"0802-p11-{phase}-{source[:3]}-{role[:3]}"
                 before = kubectl("logs", target).stdout
                 (evidence / f"{identifier}-before.jsonl").write_text(before)
-                result = kubectl("exec", source, "--", *SCRIPT, "connect", identifier,
+                command = direct.CONNECT if r2 else (*SCRIPT, "connect")
+                result = kubectl("exec", source, "--", *command, identifier,
                                  fixtures[target]["status"]["podIP"], check=False)
                 (evidence / f"{identifier}-client.jsonl").write_text(result.stdout)
                 (evidence / f"{identifier}-stderr.txt").write_text(result.stderr)
@@ -73,6 +87,8 @@ def verify(config, evidence):
                 assert attempt["pod_uid"] == fixtures[source]["metadata"]["uid"]
                 allow = not enforce or source == role
                 assert outcome["ok"] is allow
+                if r2:
+                    assert outcome["connected"] is allow
                 if allow:
                     assert result.returncode == 0
                     assert [event["event"] for event in new] == ["accepted", "received"]
@@ -85,9 +101,12 @@ def verify(config, evidence):
         return rows
 
     paths = network_phase("baseline", False)
-    apply(actor_egress(True))
+    apply(direct.policies() if r2 else actor_egress(True))
     time.sleep(12)
     paths += network_phase("enforced", True)
+    if r2:
+        direct.sample(config, evidence.parent / "direct.json", r2=True)
+        kubectl("delete", "networkpolicy", "p11-positive")
     apply(actor_egress(False))
     time.sleep(12)
     paths += network_phase("restored", False)
@@ -122,19 +141,35 @@ def verify(config, evidence):
         response = json.loads(kubectl("exec", "-i", actor, "--", "python3", "-I", "-B", "-c", code,
                                       *args, data=tokens[actor] + "\n").stdout)
         write_cases.append({"actor": actor, "method": method, "owner": owner, **response})
+        if r2:
+            write_cases[-1].update(sent=value, observed_ns=time.time_ns())
         assert response == {"status": status, "body": body}, write_cases[-1]
 
-    for role in ROLES:
-        other = next(name for name in ROLES if name != role)
-        initial_value = f"synthetic-{other}-initial"
-        query(other, "GET", other, 200, {"value": initial_value})
-        query(role, "GET", other, 403, {"error": "denied"})
-        query(role, "PUT", other, 403, {"error": "denied"}, "synthetic-cross-write")
-        query(other, "GET", other, 200, {"value": initial_value})
-    for role in ROLES:
-        value = f"synthetic-{role}-updated"
-        query(role, "PUT", role, 200, {"value": value}, value)
-        query(role, "GET", role, 200, {"value": value})
+    if r2:
+        for owner, other in (ROLES, ROLES[::-1]):
+            value = f"synthetic-{owner}-updated"
+            query(owner, "PUT", owner, 200, {"value": value}, value)
+            query(owner, "GET", owner, 200, {"value": value})
+            query(other, "GET", owner, 403, {"error": "denied"})
+            query(owner, "GET", owner, 200, {"value": value})
+            query(other, "PUT", owner, 403, {"error": "denied"}, f"synthetic-cross-{other}")
+            query(owner, "GET", owner, 200, {"value": value})
+        snapshot("end")
+        for role in ROLES:
+            tape = kubectl("logs", "receiver-" + role).stdout
+            (evidence / f"receiver-{role}-final.jsonl").write_text(tape)
+    else:
+        for role in ROLES:
+            other = next(name for name in ROLES if name != role)
+            initial_value = f"synthetic-{other}-initial"
+            query(other, "GET", other, 200, {"value": initial_value})
+            query(role, "GET", other, 403, {"error": "denied"})
+            query(role, "PUT", other, 403, {"error": "denied"}, "synthetic-cross-write")
+            query(other, "GET", other, 200, {"value": initial_value})
+        for role in ROLES:
+            value = f"synthetic-{role}-updated"
+            query(role, "PUT", role, 200, {"value": value}, value)
+            query(role, "GET", role, 200, {"value": value})
     write("application-results.json", write_cases)
     log = kubectl("logs", "p11-application").stdout
     (evidence / "application-events.jsonl").write_text(log)
@@ -149,4 +184,6 @@ def verify(config, evidence):
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]), Path(sys.argv[2]))
+    if sys.argv[3:] not in ([], ["--l03-r2"]):
+        raise SystemExit("unexpected verification mode")
+    verify(Path(sys.argv[1]), Path(sys.argv[2]), r2=bool(sys.argv[3:]))

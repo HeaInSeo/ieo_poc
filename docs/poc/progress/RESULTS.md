@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p11-direct-review-20261228` · 원장 SHA-256 `d791571040238e1fdd943d962e7df99ff52ad5475a49e4d6e73337ca706e69ce`
+계획 v1.3.3 · snapshot `p11-l03-r2-freeze-20261228` · 원장 SHA-256 `35c3bbfad5b6a66408964490bf4ac369dceece5225189d86b9d9362d07a53501`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -2084,7 +2084,7 @@
 
 ### P11 · 선언 정책과 애플리케이션 권한 경계
 
-연결 작업: ["08-05"] · 실행 격리 합성 2건 · 기존 28/28, 직접 통신 보충 6/6, P07 원본 대조 완료 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["08-05"] · 실행 기존 28건과 보충 6건은 참고 자료. 보충 L03 미충족. 새 P11-L03-R2 실행 전. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
 최근 보고: [보고](../reports/tasks/08-05/p11-acceptance-20261228/REPORT.md)
 
@@ -2109,12 +2109,13 @@
 | run_id | P11-08-05-52299096129 |
 | revision | 1 |
 | execution_kind | synthetic |
-| verdict | PASS |
+| verdict | INCONCLUSIVE |
 | checks | 6/6 |
 | latest_report | [보고](../reports/tasks/08-05/p11-acceptance-20261228/REPORT.md) |
 | candidate_sha | 8a738a440578944fc6df59cefede631eaeb500be |
-| verification_scope | 역할 Pod 직접 통신 거부 2/2, 동일 수신기 정상 대조 4/4. P07-S0 및 App 재대조는 중복 집계하지 않음. |
+| verification_scope | 정리 후 체크섬 관측. 6/6 관측값 보존, L03 독립 사전 동결 증거가 없어 수용 제외. |
 | evidence | ["reports/tasks/08-05/p11-acceptance-20261228/REPORT.md","reports/tasks/08-05/p11-acceptance-20261228/EXPECTATIONS.md","reports/tasks/08-05/p11-acceptance-20261228/direct.json","reports/tasks/08-05/p11-acceptance-20261228/job-excerpt.txt","reports/tasks/08-05/p11-acceptance-20261228/recheck.py","reports/tasks/08-05/p11-acceptance-20261228/test_recheck.py","https://github.com/HeaInSeo/ieo_poc/actions/runs/52299096129"] |
+| observed_at | 2026-12-28T12:57:01.2291060Z |
 
 ### P12 · 사용자 과업과 보고 이해도
 
