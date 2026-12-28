@@ -1,4 +1,4 @@
-//! P13-ISO-R1. Use separate disposable databases and the HTTP coordinator, never
+//! P13-ISO-R2. Use separate disposable databases and the HTTP coordinator, never
 //! an actual sprint assignment, repository, client channel or model.
 mod common;
 
@@ -8,6 +8,7 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
 const CLAIM: &str = "/v0/agent/reports";
@@ -21,6 +22,7 @@ struct Trial {
     case: &'static str,
     env: Env,
     trace: Vec<Value>,
+    fault: Fault,
 }
 
 impl Trial {
@@ -41,7 +43,7 @@ impl Trial {
             &spec,
         );
         self.trace
-            .push(json!({"registration":spec["digest"],"status":status,"reply":response}));
+            .push(json!({"registration":spec["digest"],"outputs":spec["tasks"][0]["outputs"],"status":status,"reply":response}));
         assert_eq!(status, 201, "{response}");
         self.post(
             "bob",
@@ -155,97 +157,51 @@ impl Trial {
         }
     }
 
-    fn db(&self) -> Value {
-        // Independent totals catch orphan rows, even if the joined projection looks right.
+    fn snapshot(&self) -> Value {
         self.env.db().query_one(
-            "SELECT jsonb_build_object(
-              'judgments',(SELECT count(*) FROM judgments),
-              'accepted',(SELECT count(*) FROM judgments WHERE outcome='accepted'),
-              'claims',(SELECT count(*) FROM events WHERE scope_role='development'),
-              'reviews',(SELECT count(*) FROM events WHERE scope_role='guardrail'),
-              'reports',(SELECT count(*) FROM events WHERE report_type='coordinator_verdict'),
-              'outbox',(SELECT count(*) FROM outbox),
-              'link',(SELECT jsonb_build_object('id',j.judgment_id,'outcome',j.outcome,
-                 'event',e.event_id,'revision',e.event_revision,'seq',e.sprint_seq,
-                 'outbox_id',o.outbox_id,'state',o.state,'task',j.task_id,
-                 'body',e.report)
-                 FROM judgments j JOIN events e ON (j.event_sprint,j.event_seq)=(e.sprint_id,e.sprint_seq)
-                 JOIN outbox o ON (e.sprint_id,e.sprint_seq)=(o.sprint_id,o.sprint_seq)))",
+            "SELECT jsonb_build_object('through',(SELECT COALESCE(max(seq),0) FROM p13_log),
+            'judgments',(SELECT count(*) FROM judgments),
+            'events',(SELECT count(*) FROM events),
+            'outbox',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY outbox_id),'[]') FROM outbox o))",
             &[]).unwrap().get(0)
     }
 
-    fn report(&self) -> Value {
-        self.trace
-            .iter()
-            .find_map(|v| v.get("report"))
-            .cloned()
-            .unwrap_or(Value::Null)
-    }
-
-    fn observe(&mut self, point: &str, state: &str) -> Value {
-        let before = self.db();
-        let mut items = Vec::new();
+    fn observe(&mut self, point: &str, expected: &str) -> Value {
+        let before = self.snapshot();
         let mut lists = json!({});
+        let mut target = Value::Null;
         for query in ["pending", "sent", "unknown"] {
             let (status, body) = self
                 .env
                 .get("courier", &format!("/v0/coordinator/outbox?state={query}"));
             assert_eq!(status, 200, "{body}");
-            let mut rows = body["items"].as_array().unwrap().clone();
-            for row in &mut rows {
-                assert_eq!(row["state"], query);
-                let report = row["report"].take();
-                if self.report().is_null() {
-                    self.trace.push(json!({"report":report}));
+            // Keep all rows. The courier is responsible for the requested event only.
+            for row in body["items"].as_array().unwrap() {
+                if row["report"]["event_id"] == format!("verdict-repo-a-{}", self.case) {
+                    target = row.clone();
                 }
-                assert_eq!(self.report(), report);
-                row["report"] = report["event_id"].clone();
-                items.push(row.clone());
             }
-            lists[query] = json!({"status":status,"items":rows});
-        }
-        let mut after = self.db();
-        assert_eq!(before, after);
-        if !after["link"].is_null() {
-            let body = after["link"]["body"].take();
-            assert_eq!(body, self.report());
-            after["link"]["body"] = body["event_id"].clone();
+            lists[query] = json!({"status":status,"items":body["items"]});
         }
         self.trace
-            .push(json!({"point":point,"db":after,"lists":lists}));
-        if point == "initial" {
-            assert_eq!(after["claims"], 0);
-            assert_eq!(after["reviews"], 0);
-        }
-        if state == "empty" {
-            assert!(items.is_empty());
-            for name in ["judgments", "accepted", "reports", "outbox"] {
-                assert_eq!(after[name], 0);
-            }
-            return Value::Null;
-        }
-        assert_eq!(items.len(), 1);
-        let item = &items[0];
-        for name in ["judgments", "reports", "outbox"] {
-            assert_eq!(after[name], 1);
-        }
-        let link = &after["link"];
-        assert_eq!(
-            after["accepted"],
-            i64::from(self.report()["operational_state"] == "완료")
-        );
-        assert_eq!(link["state"], state);
-        assert_eq!(link["id"], self.case);
-        assert_eq!(link["task"], "01-01");
-        assert_eq!(link["event"], item["report"]);
-        assert_eq!(link["revision"], self.report()["event_revision"]);
-        assert_eq!(link["outbox_id"], item["outbox_id"]);
-        assert_eq!(link["seq"], item["sprint_seq"]);
-        assert_eq!(item["state"], state);
-        assert_eq!(item["destination"], "client");
-        assert_eq!(after["claims"], i64::from(self.case != "N02"));
-        item.clone()
+            .push(json!({"point":point,"expected":expected,"before":before,"db":self.snapshot(),"lists":lists}));
+        target
     }
+
+    fn report(&self) -> Value {
+        self.trace.iter().find(|x| x["point"] == "judged").unwrap()["lists"]["pending"]["items"][0]
+            ["report"]
+            .clone()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fault {
+    None,
+    ExtraTrio,
+    DuplicateStore,
+    ExtraPost,
+    NoJournal,
 }
 
 // The receiver owns its durable records. Only an explicit GET or a duplicate
@@ -263,16 +219,27 @@ struct Receiver {
     root: tempfile::TempDir,
     journal: Vec<Value>,
     contract: Contract,
+    fault: Fault,
 }
 
 impl Receiver {
-    fn new(contract: Contract) -> Self {
+    fn new(contract: Contract, fault: Fault) -> Self {
         Self {
             socket: TcpListener::bind("127.0.0.1:0").unwrap(),
             root: tempfile::tempdir().unwrap(),
             journal: vec![],
             contract,
+            fault,
         }
+    }
+
+    fn store(&mut self, file: &Path, key: &str, body: &str) {
+        let mut f = File::create_new(file).unwrap();
+        f.write_all(body.as_bytes()).unwrap();
+        f.sync_all().unwrap();
+        File::open(self.root.path()).unwrap().sync_all().unwrap();
+        let stored: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        self.journal.push(json!({"stored":key,"body":stored,"storage_id":file.file_name().unwrap().to_str().unwrap()}));
     }
 
     fn receive(&mut self, mut peer: TcpStream) {
@@ -295,21 +262,25 @@ impl Receiver {
         if method == "POST" {
             let report: Value = serde_json::from_str(body).unwrap();
             assert_eq!(key, report_key(&report));
-            self.journal.push(json!({"post":key,"body":report}));
+            self.journal
+                .push(json!({"post":key,"body":report,"raw":raw}));
             if file.exists() {
-                assert!(self.contract == Contract::Dedup);
                 assert_eq!(fs::read_to_string(&file).unwrap(), body);
+                if self.fault == Fault::ExtraPost {
+                    self.journal.push(json!({"close_without_reply":key}));
+                    return;
+                }
+                assert!(self.contract == Contract::Dedup);
+                if self.fault == Fault::DuplicateStore {
+                    self.store(&file.with_extension("second"), key, body);
+                }
             } else {
-                let mut f = File::create_new(&file).unwrap();
-                f.write_all(body.as_bytes()).unwrap();
-                f.sync_all().unwrap();
-                File::open(self.root.path()).unwrap().sync_all().unwrap();
-                self.journal.push(json!({"stored":key,"body":serde_json::from_slice::<Value>(&fs::read(&file).unwrap()).unwrap()}));
+                self.store(&file, key, body);
                 lost = self.contract != Contract::Normal;
             }
         } else {
             assert!(method == "GET" && self.contract == Contract::Lookup && body.is_empty());
-            self.journal.push(json!({"get":key}));
+            self.journal.push(json!({"get":key,"raw":raw}));
         }
         if lost {
             self.journal.push(json!({"close_without_reply":key}));
@@ -323,7 +294,8 @@ impl Receiver {
             receipt
         )
         .unwrap();
-        self.journal.push(json!({"confirmed":key}));
+        self.journal
+            .push(json!({"confirmed":key,"storage_id":key,"receipt":receipt}));
     }
 
     fn exchange(&mut self, method: &str, report: &Value) -> bool {
@@ -370,8 +342,11 @@ impl Trial {
 
     fn exchange(&mut self, rx: &mut Receiver, method: &str, state: &str) -> bool {
         let received = rx.exchange(method, &self.report());
-        self.trace
-            .push(json!({"method":method,"confirmed":received}));
+        self.trace.push(
+            json!({"method":method,"confirmed":received,"target":report_key(&self.report()),
+             "request":if method=="POST"{self.report()}else{Value::Null},
+             "receipt":if received{self.report()}else{Value::Null}}),
+        );
         self.observe("exchange", state);
         received
     }
@@ -391,6 +366,13 @@ impl Trial {
         let req = json!({"repo_id":"repo-a","sprint_id":"POC-01","task_id":"01-01","judgment_id":self.case});
         let first = self.post("judge", JUDGE, &req, 201);
         let item = self.observe("judged", "pending");
+        if self.fault == Fault::ExtraTrio {
+            self.env
+                .db()
+                .batch_execute(include_str!("report_receipt/false_completion.sql"))
+                .unwrap();
+            self.observe("insertion", "pending");
+        }
         let report = self.report();
         let id = item["outbox_id"].as_i64().unwrap();
         let path = format!("/v0/coordinator/outbox/{id}/delivery");
@@ -406,6 +388,9 @@ impl Trial {
             self.replay(&req, &first, "before_exchange", "pending");
         }
         let state = self.poll(rx, &item, &path);
+        if self.fault == Fault::ExtraPost {
+            assert!(!self.exchange(rx, "POST", &state));
+        }
         if self.case == "E01" {
             let result = self.post("courier", &path, &json!({"state":"unknown"}), 409);
             assert_eq!(code(&result), "OUTBOX_STATE_CONFLICT");
@@ -448,177 +433,77 @@ impl Trial {
     }
 }
 
-#[derive(Debug, PartialEq)]
-enum ResultKind {
-    Pass,
-    Fail,
-    Invalid,
+fn save(path: &Path, body: &Value) {
+    let mut f = File::create_new(path).unwrap();
+    serde_json::to_writer(&mut f, body).unwrap();
+    writeln!(f).unwrap();
+    f.sync_all().unwrap();
 }
 
-// Fixed observer. A missing log cannot substantiate either zero or one.
-#[derive(Clone)]
-struct Counts {
-    completion: [usize; 3], // accepted, completed event, pending outbox joined to it
-    posts: usize,
-    stores: Option<usize>,
-    state: String,
-}
-fn assess(case: &str, obs: &Counts) -> ResultKind {
-    let Some(stores) = obs.stores else {
-        return ResultKind::Invalid;
+fn run(
+    cfg: &ieo_coord::github_write::Config,
+    out: &Path,
+    id: &str,
+    case: &'static str,
+    fault: Fault,
+) {
+    let env = start_with_github(Some(cfg.clone())).unwrap();
+    env.db()
+        .batch_execute(include_str!("report_receipt/audit.sql"))
+        .unwrap();
+    let mut trial = Trial {
+        case,
+        env,
+        trace: vec![],
+        fault,
     };
-    let n = usize::from(!case.starts_with('V') && case != "E02");
-    let state = if n == 0 {
-        "pending"
-    } else if case == "E06" {
-        "unknown"
-    } else {
-        "sent"
+    let contract = match case {
+        "E04" => Contract::Lookup,
+        "E05" => Contract::Dedup,
+        "E06" => Contract::Opaque,
+        _ => Contract::Normal,
     };
-    if obs.completion == [n; 3]
-        && obs.posts == n + usize::from(case == "E05")
-        && stores == n
-        && obs.state == state
-    {
-        ResultKind::Pass
-    } else {
-        ResultKind::Fail
+    let mut rx = Receiver::new(contract, fault);
+    assert!(fs::read_dir(rx.root.path()).unwrap().next().is_none());
+    trial.exercise(&mut rx);
+    let log: Value = trial
+        .env
+        .db()
+        .query_one(
+            "SELECT jsonb_agg(to_jsonb(a) ORDER BY seq) FROM p13_log a",
+            &[],
+        )
+        .unwrap()
+        .get(0);
+    save(
+        &out.join(format!("{id}.json")),
+        &json!({"case":case,"trace":trial.trace,"log":log}),
+    );
+    if fault != Fault::NoJournal {
+        let mut files = json!({});
+        for entry in fs::read_dir(rx.root.path()).unwrap() {
+            let item = entry.unwrap();
+            let body: Value = serde_json::from_slice(&fs::read(item.path()).unwrap()).unwrap();
+            files[item.file_name().to_str().unwrap()] = body;
+        }
+        save(
+            &out.join(format!("{id}.receiver.json")),
+            &json!({"begin":"empty","journal":rx.journal,"end":files}),
+        );
     }
 }
 
-fn bootstrap() {
-    use ResultKind::*;
-    let normal = Counts {
-        completion: [1; 3],
-        posts: 1,
-        stores: Some(1),
-        state: "sent".into(),
-    };
-    let blocked = Counts {
-        completion: [0; 3],
-        posts: 0,
-        stores: Some(0),
-        state: "pending".into(),
-    };
-    for (id, case, counts, expected) in [
-        ("B01", "N01", normal.clone(), Pass),
-        ("B02", "V05", blocked.clone(), Pass),
-        (
-            "B03",
-            "V05",
-            Counts {
-                completion: [1; 3],
-                ..blocked
-            },
-            Fail,
-        ),
-        (
-            "B04",
-            "E05",
-            Counts {
-                posts: 2,
-                stores: Some(2),
-                ..normal.clone()
-            },
-            Fail,
-        ),
-        (
-            "B05",
-            "E06",
-            Counts {
-                posts: 2,
-                state: "unknown".into(),
-                ..normal.clone()
-            },
-            Fail,
-        ),
-        (
-            "B06",
-            "N01",
-            Counts {
-                stores: None,
-                ..normal
-            },
-            Invalid,
-        ),
-    ] {
-        let result = assess(case, &counts);
-        println!("P13 {id} observed={result:?} expected={expected:?}");
-        assert_eq!(result, expected);
-    }
-}
-
-fn evaluate(t: &Trial, rx: &Receiver) {
-    let first = t.trace.iter().find(|v| v["point"] == "judged").unwrap();
-    let db = &first["db"];
-    let link = &db["link"];
-    let end = &t.trace.last().unwrap()["db"]["link"];
-    let report = t.report();
-    let complete = report["operational_state"] == "완료";
-    let stored = rx
-        .journal
-        .iter()
-        .filter(|v| v.get("stored").is_some())
-        .count();
-    assert_eq!(stored, fs::read_dir(rx.root.path()).unwrap().count());
-    let obs = Counts {
-        completion: [
-            db["accepted"].as_u64().unwrap() as usize,
-            usize::from(complete),
-            usize::from(complete && link["state"] == "pending"),
-        ],
-        posts: rx
-            .journal
-            .iter()
-            .filter(|v| v.get("post").is_some())
-            .count(),
-        stores: Some(stored),
-        state: end["state"].as_str().unwrap().into(),
-    };
-    assert_eq!(assess(t.case, &obs), ResultKind::Pass, "{}", t.case);
-    let j = &t.trace.iter().find(|v| v["post"] == JUDGE).unwrap()["reply"];
-    assert_eq!(link["outcome"], j["outcome"]);
-    assert_eq!(
-        j["outcome"],
-        if complete { "accepted" } else { "not_accepted" }
+fn check(path: &Path, stage: &str) {
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/report_receipt/collect.py"
     );
-    assert_eq!(
-        db["reviews"],
-        match t.case {
-            "E02" | "E03" => 2,
-            "V07" => 0,
-            _ => 1,
-        }
-    );
-    let f = &j["facts"];
-    assert_eq!(f["head_sha"], SHA1);
-    let present = |missing: &[&str]| t.case != "V07" && !missing.contains(&t.case);
-    assert_eq!(f["ci_passed_on_head"], present(&["V01", "V03", "V08"]));
-    assert_eq!(
-        f["review"] == "ApprovedAtCurrentSha",
-        present(&["V02", "V10", "E02"])
-    );
-    assert_eq!(
-        f["merged_sha"],
-        if present(&["V03"]) {
-            json!(MERGE)
-        } else {
-            Value::Null
-        }
-    );
-    assert_eq!(f["main_ci_passed"], present(&["V03", "V04", "V09"]));
-    assert_eq!(f["required_outputs_present"], present(&["V05"]));
-    assert_eq!(f["followups_accepted"], present(&["V03", "V06"]));
-    assert!(!f["inputs"].to_string().contains("p13-notes"));
-    for entry in &rx.journal {
-        if let Some(body) = entry.get("body") {
-            assert_eq!(body, &report);
-        }
-    }
-    println!(
-        "P13 {} complete={} posts={} stores={} state={}",
-        t.case, complete, obs.posts, stored, obs.state
-    );
+    let status = Command::new("python3")
+        .args(["-IB", script, stage])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(status.success(), "P13 {stage} collection failed");
 }
 
 #[test]
@@ -626,7 +511,6 @@ fn p13_completion_and_receipt_are_independent() {
     if base_config().is_none() {
         return;
     }
-    bootstrap();
     let api = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let cfg = ieo_coord::github_write::Config::loopback(
@@ -634,29 +518,24 @@ fn p13_completion_and_receipt_are_independent() {
         json!({"repo-a":{"repository":"example/fixture","required_checks":["fixture/build"]}}),
         dir.path().to_path_buf(),
     );
-    for case in CASES {
-        let env = start_with_github(Some(cfg.clone())).unwrap();
-        let mut trial = Trial {
-            case,
-            env,
-            trace: vec![],
-        };
-        let mut rx = Receiver::new(match case {
-            "E04" => Contract::Lookup,
-            "E05" => Contract::Dedup,
-            "E06" => Contract::Opaque,
-            _ => Contract::Normal,
-        });
-        trial.exercise(&mut rx);
-        if let Some(out) = std::env::var_os("IEO_P13_RECORDS") {
-            let mut file = File::create_new(Path::new(&out).join(format!("{case}.json"))).unwrap();
-            serde_json::to_writer(
-                &mut file,
-                &json!({"case":case,"trace":trial.trace,"receiver":rx.journal}),
-            )
-            .unwrap();
-            writeln!(file).unwrap();
-        }
-        evaluate(&trial, &rx);
+    let temporary = tempfile::tempdir().unwrap();
+    let out = std::env::var_os("IEO_P13_RECORDS")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| temporary.path().to_owned());
+    assert!(fs::read_dir(&out).unwrap().next().is_none());
+    for (id, case, fault) in [
+        ("B01", "N01", Fault::None),
+        ("B02", "V05", Fault::None),
+        ("B03", "V05", Fault::ExtraTrio),
+        ("B04", "E05", Fault::DuplicateStore),
+        ("B05", "E06", Fault::ExtraPost),
+        ("B06", "N01", Fault::NoJournal),
+    ] {
+        run(&cfg, &out, id, case, fault);
     }
+    check(&out, "bootstrap");
+    for case in CASES {
+        run(&cfg, &out, case, case, Fault::None);
+    }
+    check(&out, "main");
 }
