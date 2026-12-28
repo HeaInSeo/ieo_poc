@@ -1,6 +1,6 @@
 # PoC 진행과 최근 결과
 
-계획 v1.3.3 · snapshot `p07-github-partial-20261228` · 원장 SHA-256 `9d7b6760107ce59c9b2d6c75c8d78a314eae9559dd883604d2c710a60508daa2`
+계획 v1.3.3 · snapshot `p07-github-evidence-r2-20261228` · 원장 SHA-256 `c285df76b463464f3e87b9e1e072a296a036695f24e813e7cd3096045a29571f`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -42,8 +42,8 @@
 | --- | --- |
 | 현재 작업 | 04-07 |
 | 다음 작업 | 04-07 |
-| 마지막 실제 작업 관측 | 2026-12-28T10:03:35+09:00 |
-| 화면 snapshot 작성 | 2026-12-28T10:03:35+09:00 |
+| 마지막 실제 작업 관측 | 2026-12-28T10:18:49+09:00 |
+| 화면 snapshot 작성 | 2026-12-28T10:18:49+09:00 |
 | 보고 owner | 개발 에이전트 (Codex) |
 | 열람 상태 | GITHUB_PUBLIC · 익명 HTTP 200 확인(main 병합 기준 화면) |
 | 고정 사용자 링크 | https://github.com/HeaInSeo/ieo_poc/blob/main/docs/poc/progress/STATUS.md |

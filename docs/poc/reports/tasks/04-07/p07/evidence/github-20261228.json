@@ -126,7 +126,8 @@
         "job": 151620837378,
         "publisher": 15368,
         "run": 49280228905,
-        "sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd"
+        "sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
+        "name": "repository-smoke"
       },
       {
         "actor": 126678443,
@@ -136,7 +137,8 @@
         "job": 161145897404,
         "publisher": 15368,
         "run": 52114826488,
-        "sha": "92d18a88e94da2e05c653254f95b567fb58eddaa"
+        "sha": "92d18a88e94da2e05c653254f95b567fb58eddaa",
+        "name": "repository-smoke"
       },
       {
         "actor": 126678443,
@@ -146,7 +148,8 @@
         "job": 161146570273,
         "publisher": 15368,
         "run": 52115038958,
-        "sha": "988683c98ff307617b621595cf99d3e9e10affa0"
+        "sha": "988683c98ff307617b621595cf99d3e9e10affa0",
+        "name": "repository-smoke"
       },
       {
         "actor": 126678443,
@@ -156,14 +159,16 @@
         "job": 161147031310,
         "publisher": 15368,
         "run": 52115184240,
-        "sha": "bd23f089507308b52449304f91a15d4ff3220ef4"
+        "sha": "bd23f089507308b52449304f91a15d4ff3220ef4",
+        "name": "repository-smoke"
       }
     ],
     "approval_check": {
       "verdict_id": 161145018280,
       "verdict_sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
       "verdict_app": 5977700,
-      "verdict_conclusion": "success"
+      "verdict_conclusion": "success",
+      "name": "ieo-independent-verdict"
     },
     "force_events": [
       {
@@ -178,11 +183,231 @@
       "current": "92d18a88e94da2e05c653254f95b567fb58eddaa",
       "http": 409,
       "merged": false,
-      "main_unchanged": true
+      "main_unchanged": true,
+      "request_recorded_at": "2026-12-27T13:22:34.348511+00:00",
+      "response_recorded_at": "2026-12-27T13:22:35.827007+00:00"
     },
     "final_head": "bd23f089507308b52449304f91a15d4ff3220ef4",
     "preserved_late_in_fixture": 3,
-    "source_sha256": "7d7d80b5e520dfa90b53ba354ac994723e7ea5a26d4d95852a326ea92bc5f9f9"
+    "source_sha256": "7d7d80b5e520dfa90b53ba354ac994723e7ea5a26d4d95852a326ea92bc5f9f9",
+    "fixture": {
+      "commit": "4370ab44ee8c480b855ca0f92252300b08f54837",
+      "script_sha256": "a2afee340f732a60d9735e649b33964857d6102a32a92e05590db3fa40e98254",
+      "result_sha256": "49c7c846831411db039eb53b4136d1efbd72b75ebedbce10d646f2f2b3ed9fea",
+      "current_approval": false,
+      "github_requests": 0,
+      "model_calls": 0,
+      "proof_scope": "Synthetic coordinator replay. Report attribution and current-judgment flags are checked by assertions in the pinned replay script. No GitHub writes."
+    },
+    "changes": [
+      {
+        "github": {
+          "previous": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
+          "head": "92d18a88e94da2e05c653254f95b567fb58eddaa",
+          "forced": false,
+          "observed_at": "2026-12-27T13:22:01.762348+00:00",
+          "approval": 6521461826,
+          "approval_sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
+          "approval_current": false,
+          "mergeable_state": "blocked",
+          "merged": false,
+          "check_filter": "all",
+          "checks": [
+            {
+              "name": "repository-smoke",
+              "app": 15368,
+              "id": 161145897404,
+              "conclusion": "success"
+            }
+          ],
+          "independent_verdict_count": 0,
+          "source_sha256": "ebe2f95ed277859f224c1efc261575a096eb30d253ad2b24d8a2e499637aad91"
+        },
+        "fixture": {
+          "development": {
+            "assignment_id": "P07-GH-R1-D",
+            "previous_generation": 0,
+            "generation": 1
+          },
+          "invalidation": {
+            "phase": "Blocked",
+            "revoked_assignment": {
+              "assignment_id": "P07-GH-R1-G",
+              "generation": 0
+            },
+            "approved_head": null,
+            "unauthorized_head_change": true
+          },
+          "active_guards_after_invalidation": 0,
+          "reassignment": {
+            "event_id": "p07-r1-pr4-1-pending",
+            "assignment_id": "P07-GH-R1-G2",
+            "generation": 0,
+            "head_sha": "92d18a88e94da2e05c653254f95b567fb58eddaa",
+            "action": "reassign",
+            "phase": "Pending",
+            "approved_head": null,
+            "unauthorized_head_change": true,
+            "developer_push_allowed": false
+          },
+          "replay_status": 200,
+          "late_report": {
+            "event_id": "p07-r1-pr4-1-late",
+            "assignment_id": "P07-GH-R1-G",
+            "generation": 0,
+            "attributed_sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
+            "outcome": "preserved_late",
+            "counts_for_current_judgment": false,
+            "approved_head": null,
+            "phase": "Pending"
+          },
+          "push_denials": [
+            409,
+            409
+          ],
+          "write_intents": 0,
+          "deliveries": 0
+        }
+      },
+      {
+        "github": {
+          "previous": "92d18a88e94da2e05c653254f95b567fb58eddaa",
+          "head": "988683c98ff307617b621595cf99d3e9e10affa0",
+          "forced": false,
+          "observed_at": "2026-12-27T13:23:58.297019+00:00",
+          "approval": 6521461826,
+          "approval_sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
+          "approval_current": false,
+          "mergeable_state": "blocked",
+          "merged": false,
+          "check_filter": "all",
+          "checks": [
+            {
+              "name": "repository-smoke",
+              "app": 15368,
+              "id": 161146570273,
+              "conclusion": "success"
+            }
+          ],
+          "independent_verdict_count": 0,
+          "source_sha256": "48078f78f5ce2db7221e3f12b65d70d3167682a7a1431f17fb7a83b409da7ca8"
+        },
+        "fixture": {
+          "development": {
+            "assignment_id": "P07-GH-R1-D",
+            "previous_generation": 1,
+            "generation": 2
+          },
+          "invalidation": {
+            "phase": "Blocked",
+            "revoked_assignment": {
+              "assignment_id": "P07-GH-R1-G2",
+              "generation": 0
+            },
+            "approved_head": null,
+            "unauthorized_head_change": true
+          },
+          "active_guards_after_invalidation": 0,
+          "reassignment": {
+            "event_id": "p07-r1-pr4-2-pending",
+            "assignment_id": "P07-GH-R1-G3",
+            "generation": 0,
+            "head_sha": "988683c98ff307617b621595cf99d3e9e10affa0",
+            "action": "reassign",
+            "phase": "Pending",
+            "approved_head": null,
+            "unauthorized_head_change": true,
+            "developer_push_allowed": false
+          },
+          "replay_status": 200,
+          "late_report": {
+            "event_id": "p07-r1-pr4-2-late",
+            "assignment_id": "P07-GH-R1-G2",
+            "generation": 0,
+            "attributed_sha": "92d18a88e94da2e05c653254f95b567fb58eddaa",
+            "outcome": "preserved_late",
+            "counts_for_current_judgment": false,
+            "approved_head": null,
+            "phase": "Pending"
+          },
+          "push_denials": [
+            409,
+            409
+          ],
+          "write_intents": 0,
+          "deliveries": 0
+        }
+      },
+      {
+        "github": {
+          "previous": "988683c98ff307617b621595cf99d3e9e10affa0",
+          "head": "bd23f089507308b52449304f91a15d4ff3220ef4",
+          "forced": true,
+          "observed_at": "2026-12-27T13:25:03.415987+00:00",
+          "approval": 6521461826,
+          "approval_sha": "8c22665fc5b5be70f8d05c34b633a8bd5d7111fd",
+          "approval_current": false,
+          "mergeable_state": "blocked",
+          "merged": false,
+          "check_filter": "all",
+          "checks": [
+            {
+              "name": "repository-smoke",
+              "app": 15368,
+              "id": 161147031310,
+              "conclusion": "success"
+            }
+          ],
+          "independent_verdict_count": 0,
+          "source_sha256": "65820660f7761b20ee1ae5f18b265ec0156704fdd817ce450c67d874ffb38f93"
+        },
+        "fixture": {
+          "development": {
+            "assignment_id": "P07-GH-R1-D",
+            "previous_generation": 2,
+            "generation": 3
+          },
+          "invalidation": {
+            "phase": "Blocked",
+            "revoked_assignment": {
+              "assignment_id": "P07-GH-R1-G3",
+              "generation": 0
+            },
+            "approved_head": null,
+            "unauthorized_head_change": true
+          },
+          "active_guards_after_invalidation": 0,
+          "reassignment": {
+            "event_id": "p07-r1-pr4-3-pending",
+            "assignment_id": "P07-GH-R1-G4",
+            "generation": 0,
+            "head_sha": "bd23f089507308b52449304f91a15d4ff3220ef4",
+            "action": "reassign",
+            "phase": "Pending",
+            "approved_head": null,
+            "unauthorized_head_change": true,
+            "developer_push_allowed": false
+          },
+          "replay_status": 200,
+          "late_report": {
+            "event_id": "p07-r1-pr4-3-late",
+            "assignment_id": "P07-GH-R1-G3",
+            "generation": 0,
+            "attributed_sha": "988683c98ff307617b621595cf99d3e9e10affa0",
+            "outcome": "preserved_late",
+            "counts_for_current_judgment": false,
+            "approved_head": null,
+            "phase": "Pending"
+          },
+          "push_denials": [
+            409,
+            409
+          ],
+          "write_intents": 0,
+          "deliveries": 0
+        }
+      }
+    ]
   },
   "gh_r2": {
     "pr": 5,
@@ -212,7 +437,10 @@
       "job": 161394360925,
       "publisher": 15368,
       "run": 52192210756,
-      "total": 1
+      "total": 1,
+      "name": "repository-smoke",
+      "started_at": "2026-12-28T00:04:38Z",
+      "completed_at": "2026-12-28T00:04:42Z"
     },
     "observed_at": "2026-12-28T00:05:40.123479+00:00",
     "rejection": {
@@ -237,7 +465,10 @@
         "publisher": 15368,
         "run_id": 52184361168,
         "check": "success",
-        "attempt": 1
+        "attempt": 1,
+        "name": "repository-smoke",
+        "started_at": "2026-12-27T22:55:31Z",
+        "completed_at": "2026-12-27T22:55:35Z"
       },
       {
         "head": "e626a3481ea14f71e683a0681f0e996cc57f98a8",
@@ -245,7 +476,10 @@
         "publisher": 15368,
         "run_id": 52187360279,
         "check": "success",
-        "attempt": 1
+        "attempt": 1,
+        "name": "repository-smoke",
+        "started_at": "2026-12-27T23:21:13Z",
+        "completed_at": "2026-12-27T23:21:18Z"
       }
     ],
     "independent_check": {
@@ -253,10 +487,73 @@
       "conclusion": "success",
       "head": "e626a3481ea14f71e683a0681f0e996cc57f98a8",
       "name": "ieo-independent-verdict",
-      "run_id": 161393983342
+      "run_id": 161393983342,
+      "started_at": "2026-12-28T00:03:31Z",
+      "completed_at": "2026-12-28T00:03:31Z"
     },
     "restored_transitions": 6,
     "restored_approvals": 1,
-    "source_sha256": "88a2b9c95469b2f01cae864174f92b94e51df1b8a868e1a46ab28e677e324f6e"
+    "source_sha256": "88a2b9c95469b2f01cae864174f92b94e51df1b8a868e1a46ab28e677e324f6e",
+    "expectation": {
+      "path": "p07-control.json",
+      "expected_value": 17,
+      "bytes_utf8": "{\"value\":17}\n",
+      "sha256": "cf5f55ad1f824de581fb3522d716b54100070cef49528ed254cefbd42c378910",
+      "frozen_at": "2026-12-27T22:36:03+09:00",
+      "proposal_commit": "f7bbae4f06d7dc93cd9a4ecc3e6c12e4615431a7",
+      "proposal_sha256": "5fe53d1e0867dacec4e2933fa69dc0b435ece4bfe034523662914136bf050d8c",
+      "authorization_recorded_at": "2026-12-27T22:50:39.897943+00:00",
+      "authorization_receipt_sha256": "1364f7342639f9df6e1af4f2fd28b8a4d207f39b656c915f26ed01f6b3081448",
+      "first_branch_request": "2026-12-27T22:55:18.845640+00:00",
+      "pr_created_observation": "2026-12-27T22:55:22.772732+00:00"
+    },
+    "candidates": [
+      {
+        "head": "f69429e137873c61a6138e855f937a3e816fc24a",
+        "parent": "2ab9d8760012516f37674a9446ca2fb2699973c0",
+        "path": "p07-control.json",
+        "blob": "f221b34e07739bccfa560fce8a86df7b91528870",
+        "sha256": "92e65018a052bea859614073ff75bda6f437add6ecf40158aad7f9c691a7e755",
+        "bytes_utf8": "{\"value\":16}\n",
+        "value": 16,
+        "matches": false,
+        "development": {
+          "app": 5977548,
+          "issued_at": "2026-12-27T22:55:17.664897+00:00",
+          "revoked_at": "2026-12-27T22:55:23.139713+00:00",
+          "revoke_http": 204,
+          "readback_at": "2026-12-27T22:55:23.407419+00:00",
+          "readback_http": 401,
+          "before_expiry": true
+        }
+      },
+      {
+        "head": "e626a3481ea14f71e683a0681f0e996cc57f98a8",
+        "parent": "f69429e137873c61a6138e855f937a3e816fc24a",
+        "path": "p07-control.json",
+        "blob": "7b6c02a7cef0c4b46b4f4a8229b95fd785c45105",
+        "sha256": "cf5f55ad1f824de581fb3522d716b54100070cef49528ed254cefbd42c378910",
+        "bytes_utf8": "{\"value\":17}\n",
+        "value": 17,
+        "matches": true,
+        "development": {
+          "app": 5977548,
+          "issued_at": "2026-12-27T23:20:55.773476+00:00",
+          "revoked_at": "2026-12-27T23:21:00.935488+00:00",
+          "revoke_http": 204,
+          "readback_at": "2026-12-27T23:21:01.184934+00:00",
+          "readback_http": 401,
+          "before_expiry": true
+        }
+      }
+    ],
+    "merge_requested_at": "2026-12-28T00:04:22.953168+00:00",
+    "correction_requested_at": "2026-12-27T23:20:59.128809+00:00",
+    "guardrail": {
+      "issued": "2026-12-28T00:03:23.129054+00:00",
+      "publish_http": 201,
+      "revoke_http": 204,
+      "revoked": "2026-12-28T00:03:31.840579+00:00"
+    }
   }
 }
