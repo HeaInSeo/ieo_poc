@@ -1,0 +1,29 @@
+running 1 test
+P13 B01 observed=Pass expected=Pass
+P13 B02 observed=Pass expected=Pass
+P13 B03 observed=Fail expected=Fail
+P13 B04 observed=Fail expected=Fail
+P13 B05 observed=Fail expected=Fail
+P13 B06 observed=Invalid expected=Invalid
+P13 N01 complete=true posts=1 stores=1 state=sent
+P13 N02 complete=true posts=1 stores=1 state=sent
+P13 N03 complete=true posts=1 stores=1 state=sent
+P13 V01 complete=false posts=0 stores=0 state=pending
+P13 V02 complete=false posts=0 stores=0 state=pending
+P13 V03 complete=false posts=0 stores=0 state=pending
+P13 V04 complete=false posts=0 stores=0 state=pending
+P13 V05 complete=false posts=0 stores=0 state=pending
+P13 V06 complete=false posts=0 stores=0 state=pending
+P13 V07 complete=false posts=0 stores=0 state=pending
+P13 V08 complete=false posts=0 stores=0 state=pending
+P13 V09 complete=false posts=0 stores=0 state=pending
+P13 V10 complete=false posts=0 stores=0 state=pending
+P13 E01 complete=true posts=1 stores=1 state=sent
+P13 E02 complete=false posts=0 stores=0 state=pending
+P13 E03 complete=true posts=1 stores=1 state=sent
+P13 E04 complete=true posts=1 stores=1 state=sent
+P13 E05 complete=true posts=2 stores=1 state=sent
+P13 E06 complete=true posts=1 stores=1 state=unknown
+test p13_completion_and_receipt_are_independent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.38s
