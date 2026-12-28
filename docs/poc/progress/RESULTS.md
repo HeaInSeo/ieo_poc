@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `04-08-p13-iso-r1-20261229` · 원장 SHA-256 `52d9f4557bdca6839464559ea2b0f5efe5e847af483afd9f61f187d1f733d4fd`
+계획 v1.3.3 · snapshot `04-08-p13-iso-r2-freeze-20261229` · 원장 SHA-256 `2ff0a1e22344a113450194699abd7b9a5165c78473244861d7114eaf78ee77e0`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -2143,9 +2143,9 @@
 
 ### P13 · 완료 판정과 보고 전달
 
-연결 작업: ["04-08"] · 실행 P13-ISO-R1 격리 합성 1건. 정식 배정과 평가 종료 보류. · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-08"] · 실행 P13-ISO-R1 판정 무효. 04-07 검수 보류. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-08/p13-receipt/REPORT.md)
+최근 보고: [보고](../reports/tasks/04-08/p13-receipt/DISPOSITION-R1.md)
 
 #### 회차 P13-ISO-R1 / revision 1
 
@@ -2155,12 +2155,12 @@
 | revision | 1 |
 | execution_kind | synthetic |
 | observed_at | 2026-12-29T08:01:40+09:00 |
-| verdict | PASS |
-| checks | 19/19 |
+| verdict | INVALID |
+| checks | 19건 관측 일치, 부트스트랩 미충족 |
 | candidate_sha | 7b635166814c6debe7b79c46a37d8fa72b66ad41 |
-| latest_report | [보고](../reports/tasks/04-08/p13-receipt/REPORT.md) |
-| verification_scope | 격리 HTTP와 PostgreSQL·로컬 시험 수신기. 별도 부트스트랩 6/6. 실제 채널과 04-08 수용 제외. |
-| evidence | ["reports/tasks/04-08/p13-receipt/REPORT.md","reports/tasks/04-08/p13-receipt/FREEZE.md","reports/tasks/04-08/p13-receipt/SHA256SUMS","reports/tasks/04-08/p13-receipt/raw/test.log","reports/tasks/04-08/p13-receipt/replay.py","reports/tasks/04-08/p13-receipt/raw/E01.json","reports/tasks/04-08/p13-receipt/raw/E02.json","reports/tasks/04-08/p13-receipt/raw/E03.json","reports/tasks/04-08/p13-receipt/raw/E04.json","reports/tasks/04-08/p13-receipt/raw/E05.json","reports/tasks/04-08/p13-receipt/raw/E06.json","reports/tasks/04-08/p13-receipt/raw/N01.json","reports/tasks/04-08/p13-receipt/raw/N02.json","reports/tasks/04-08/p13-receipt/raw/N03.json","reports/tasks/04-08/p13-receipt/raw/V01.json","reports/tasks/04-08/p13-receipt/raw/V02.json","reports/tasks/04-08/p13-receipt/raw/V03.json","reports/tasks/04-08/p13-receipt/raw/V04.json","reports/tasks/04-08/p13-receipt/raw/V05.json","reports/tasks/04-08/p13-receipt/raw/V06.json","reports/tasks/04-08/p13-receipt/raw/V07.json","reports/tasks/04-08/p13-receipt/raw/V08.json","reports/tasks/04-08/p13-receipt/raw/V09.json","reports/tasks/04-08/p13-receipt/raw/V10.json"] |
+| latest_report | [보고](../reports/tasks/04-08/p13-receipt/DISPOSITION-R1.md) |
+| verification_scope | P13-ISO-R1 독립 반려 R1-1. 19건의 관측값은 일치하나 집계값을 직접 주입한 부트스트랩으로 인해 본시험 판정 무효. 원본 보존. |
+| evidence | ["reports/tasks/04-08/p13-receipt/REPORT.md","reports/tasks/04-08/p13-receipt/FREEZE.md","reports/tasks/04-08/p13-receipt/SHA256SUMS","reports/tasks/04-08/p13-receipt/raw/test.log","reports/tasks/04-08/p13-receipt/replay.py","reports/tasks/04-08/p13-receipt/raw/E01.json","reports/tasks/04-08/p13-receipt/raw/E02.json","reports/tasks/04-08/p13-receipt/raw/E03.json","reports/tasks/04-08/p13-receipt/raw/E04.json","reports/tasks/04-08/p13-receipt/raw/E05.json","reports/tasks/04-08/p13-receipt/raw/E06.json","reports/tasks/04-08/p13-receipt/raw/N01.json","reports/tasks/04-08/p13-receipt/raw/N02.json","reports/tasks/04-08/p13-receipt/raw/N03.json","reports/tasks/04-08/p13-receipt/raw/V01.json","reports/tasks/04-08/p13-receipt/raw/V02.json","reports/tasks/04-08/p13-receipt/raw/V03.json","reports/tasks/04-08/p13-receipt/raw/V04.json","reports/tasks/04-08/p13-receipt/raw/V05.json","reports/tasks/04-08/p13-receipt/raw/V06.json","reports/tasks/04-08/p13-receipt/raw/V07.json","reports/tasks/04-08/p13-receipt/raw/V08.json","reports/tasks/04-08/p13-receipt/raw/V09.json","reports/tasks/04-08/p13-receipt/raw/V10.json","reports/tasks/04-08/p13-receipt/DISPOSITION-R1.md","reports/tasks/04-08/p13-receipt/REVIEW-R1.json"] |
 
 ### P14 · 종단 실증
 
