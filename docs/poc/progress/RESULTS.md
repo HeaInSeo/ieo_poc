@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p07-review67-correction-20261227` · 원장 SHA-256 `fcb2277cae334c11665504eb5ce0a4cceef973c210b69d6ca14f62a82ca19c08`
+계획 v1.3.3 · snapshot `p07-github-evidence-r2-20261228` · 원장 SHA-256 `c285df76b463464f3e87b9e1e072a296a036695f24e813e7cd3096045a29571f`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -56,9 +56,9 @@
 
 ### P07 · 현재 커밋의 필수 CI와 독립 적대적 검토
 
-연결 작업: ["04-07"] · 실행 권한·검토 전이·기한과 재시작 격리 시험. 실패 대조와 교정 시험을 분리해 기록. 봉인 평가와 실제 GitHub 검증 대기 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-07"] · 실행 검토 전이와 기한·재시작 격리 시험, 실제 GitHub의 옛 SHA 병합 거부와 정상 교정 대조 완료. T08 독립 평가 대기. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: [보고](../reports/tasks/04-07/p07/REVIEW67.md)
+최근 보고: [보고](../reports/tasks/04-07/p07/GITHUB-20261228.md)
 
 #### 회차 P07-S0-20261214 / revision 1
 
@@ -1964,6 +1964,38 @@
 | latest_report | [보고](../reports/tasks/04-07/p07/REVIEW67.md) |
 | verification_scope | 격리 검증. 원격 시험·봉인 평가·최종 검수 제외. |
 | evidence | ["reports/tasks/04-07/p07/REVIEW67.md","reports/tasks/04-07/p07/evidence/review67-after.txt","reports/tasks/04-07/p07/evidence/review67-r27-2.json"] |
+
+#### 회차 P07-GH-R1 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-GH-R1 |
+| revision | 1 |
+| execution_kind | actual |
+| observed_at | 2026-12-27T13:28:53.806083+00:00 |
+| observed_at_source | github-20261228.json · gh_r1.observed_at · 시험 저장소 결과 재조회 |
+| verdict | PASS |
+| checks | PR #4 최초 회수 204 뒤 200 실패 보존. 별도 대조 204·401 인정 후 승인된 옛 SHA로 병합 거부 409, 변경 3건에 옛 승인 적용 0건. 미병합 유지. |
+| candidate_sha | bd23f089507308b52449304f91a15d4ff3220ef4 |
+| latest_report | [보고](../reports/tasks/04-07/p07/GITHUB-20261228.md) |
+| verification_scope | HeaInSeo/ieo_poc_test의 GitHub 동작에 한정. 모델 호출 및 숨긴 결함 채점 제외. |
+| evidence | ["reports/tasks/04-07/p07/GITHUB-20261228.md","reports/tasks/04-07/p07/evidence/github-20261228.json"] |
+
+#### 회차 P07-GH-R2 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P07-GH-R2 |
+| revision | 1 |
+| execution_kind | actual |
+| observed_at | 2026-12-28T00:05:40.123479+00:00 |
+| observed_at_source | github-20261228.json · gh_r2.observed_at · 시험 저장소 결과 재조회 |
+| verdict | PASS |
+| checks | PR #5 값 16 반려, 17 교정 승인. 두 필수 검사 성공, 승인 SHA 조건부 병합 1건과 main CI 성공. |
+| candidate_sha | e626a3481ea14f71e683a0681f0e996cc57f98a8 |
+| latest_report | [보고](../reports/tasks/04-07/p07/GITHUB-20261228.md) |
+| verification_scope | HeaInSeo/ieo_poc_test의 GitHub 동작에 한정. 모델 호출 및 숨긴 결함 채점 제외. |
+| evidence | ["reports/tasks/04-07/p07/GITHUB-20261228.md","reports/tasks/04-07/p07/evidence/github-20261228.json"] |
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
