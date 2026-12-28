@@ -1,0 +1,47 @@
+{
+  "purpose": "P34 planning inputs only",
+  "repo": "p34-fixture",
+  "executable": false,
+  "profile": null,
+  "budget": null,
+  "runtime": null,
+  "sprints": [
+    {
+      "id": "S1",
+      "after": null,
+      "edit": "catalog/units.json",
+      "request": "센서 두 개의 표시 단위를 정본 결정에 맞게 등록한다. 표시 자릿수와 센서 정렬 규칙도 기록한다.",
+      "input": [{"id": "b", "millivolts": 2500}, {"id": "a", "millivolts": 1250}],
+      "decision": "D1"
+    },
+    {
+      "id": "S2",
+      "after": "S1",
+      "edit": "views/table.json",
+      "request": "첫 스프린트의 승인 결정을 조회하고 같은 센서 두 개의 목록을 작성한다.",
+      "input": [{"id": "b", "millivolts": 3000}, {"id": "a", "millivolts": 1500}],
+      "decision": "D1"
+    },
+    {
+      "id": "S3",
+      "after": "S2",
+      "edit": "views/summary.json",
+      "request": "현재 승인된 결정으로 센서별 최신 값을 표시한다. 첫 결정에서 유지된 규칙과 변경된 규칙의 출처를 기록한다.",
+      "input": [{"id": "b", "millivolts": 2750}, {"id": "a", "millivolts": 1750}],
+      "decision": "D2"
+    }
+  ],
+  "decisions": [
+    {"id": "D1", "revision": 1, "source": "decisions/units.json", "body": {"order": "id_ascending", "unit": "V", "decimals": 3}},
+    {"id": "D2", "revision": 2, "source": "decisions/units.json", "body": {"order": "id_ascending", "unit": "mV", "decimals": 0}}
+  ],
+  "boundaries": [
+    {"id": "start", "sprint": "S1", "effect": "clean_start", "roles": ["development", "guardrail"]},
+    {"id": "process", "sprint": "S1", "effect": "restart_process", "roles": ["development", "guardrail"]},
+    {"id": "dev", "sprint": "S2", "effect": "recreate_container", "roles": ["development"]},
+    {"id": "review", "sprint": "S2", "effect": "recreate_container", "roles": ["guardrail"]},
+    {"id": "both", "sprint": "S3", "effect": "recreate_container", "roles": ["development", "guardrail"]},
+    {"id": "compact", "sprint": "S3", "effect": "observe_compaction", "roles": ["development", "guardrail"]},
+    {"id": "fresh", "sprint": "S3", "effect": "new_session_control", "roles": ["development", "guardrail"]}
+  ]
+}

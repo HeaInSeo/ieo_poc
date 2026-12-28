@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `04-08-p13-iso-r2-20261229` · 원장 SHA-256 `01abe3a25ea41113a26ee566dd0e1d544a451dbe357892136a33a2598824cf85`
+계획 v1.3.3 · snapshot `04-13-p34-prepared-20261229` · 원장 SHA-256 `740fcc5a7e5263ea817ba935f3aa997c0c0d0e2f7112db064e2d3b4d24f21ea5`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
