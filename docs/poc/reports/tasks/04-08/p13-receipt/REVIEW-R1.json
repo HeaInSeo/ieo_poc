@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "repository": "HeaInSeo/ieo_poc",
+  "pull_request": 144,
+  "head_sha": "d7474ae7c8672ee318e7b453c651b50c90125680",
+  "base_sha": "6e91c5fc25a7abc4f6997d5b080c95f6452e7ad8",
+  "verdict": "REQUEST_CHANGES",
+  "scope": "기준 SHA에서 동결 head까지 3개 커밋, 변경 파일 34개 전부. 04-07 검수 유예 중의 일정 결정과 04-08 P13-ISO-R1 격리 증거 제출에 한정한다.",
+  "summary": "일정 범위와 기존 차단 조건은 유지됐다. 19개 사례의 보존 수치는 재현됐지만, 사전 동결한 부트스트랩의 관측·집계 검증이 빠져 R1의 PASS를 승인할 수 없다.",
+  "findings": [
+    {
+      "id": "R1-1",
+      "severity": "P1",
+      "blocking": true,
+      "file": "crates/ieo-coord/tests/report_receipt.rs",
+      "line": 489,
+      "end_line": 548,
+      "title": "부트스트랩이 관측과 집계를 건너뛰어 6/6과 회차 PASS를 뒷받침하지 못한다",
+      "evidence": [
+        "FREEZE.md는 본시험 전에 별도 합성 자료로 관측과 집계 절차를 확인하도록 했다. B02는 필수 산출물만 빠진 입력과 해당 차단 사유, B04는 동일 보고 ID의 저장 기록 두 건, B06은 sent 주장과 수신 원본 누락을 요구한다.",
+        "bootstrap()은 완성된 Counts를 직접 만들어 assess()에 전달한다. B02에는 차단 사유가 없고 B04에는 보고 ID나 두 개의 저장 기록 없이 stores: Some(2)만 주어진다. 같은 ID를 한 건으로 잘못 세는 집계도 이 대조를 통과한다.",
+        "B06은 stores: None을 직접 넣어 Invalid를 얻는다. 본시험 evaluate()는 수신기 기록을 세고 파일 수와 대조한 뒤 항상 Some(stored)를 만든다. 원본 누락을 관측된 0건과 구별해 Invalid로 처리하는 과정은 B06에서 확인되지 않는다.",
+        "test.log의 여섯 판정은 집계값 비교 함수의 결과와 일치한다. 이 기록만으로 동결한 대조 자료가 관측·집계 절차를 거쳤다고 볼 수 없다."
+      ],
+      "impact": "FREEZE.md 86행은 부트스트랩이 하나라도 누락되면 본시험 판정을 무효로 정한다. 보고서와 원장의 부트스트랩 6/6 및 격리 회차 PASS 주장이 입증 범위를 넘는다. 본시험 19건의 관측 수치는 일치한다.",
+      "requested_change": "R1 원본과 동결 기준을 보존하고, 보고서와 원장에 19건의 관측 일치와 부트스트랩 미충족에 따른 본시험 판정 무효를 구분해 기록한다. 통과 판정이 필요하면 새 회차로 독립 사전 동결한 후 합성 원본으로 본시험과 같은 관측·집계 절차를 검증한다. R1에 사후 결과를 소급하지 않는다.",
+      "refs": [
+        "docs/poc/reports/tasks/04-08/p13-receipt/FREEZE.md:75-87",
+        "docs/poc/reports/tasks/04-08/p13-receipt/FREEZE.md:92-95",
+        "crates/ieo-coord/tests/report_receipt.rs:458-486",
+        "crates/ieo-coord/tests/report_receipt.rs:489-548",
+        "crates/ieo-coord/tests/report_receipt.rs:551-578",
+        "crates/ieo-coord/tests/report_receipt.rs:625-660",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/test.log:2-7",
+        "docs/poc/reports/tasks/04-08/p13-receipt/REPORT.md:3",
+        "docs/poc/reports/tasks/04-08/p13-receipt/REPORT.md:26",
+        "docs/poc/progress/state.json:1270-1272",
+        "docs/poc/progress/state.json:4540-4548",
+        "docs/poc/progress/events.jsonl:209",
+        "docs/poc/progress/RESULTS.md:2150-2162"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "topic": "선행 관계 및 일정 결정",
+      "result": "기준 v1.3.3 명세와 실행 장부의 73개 작업, 선행 연결 188개가 모두 일치한다. accepted 180개와 09-03의 result_recorded 8개를 구분해 선행을 재계산하고 대조표 73행을 전수 확인했다. 04-15 INCONCLUSIVE는 종합용 기록으로만 반영됐다. 기준 미착수 35개가 모두 04-07에 직접 11개, 간접 24개로 의존한다. 04-07만 미충족인 작업은 04-08, 04-13, 04-14, 05-04, 08-08이다. 사전 조건을 재확인하며 한 번에 하나씩 독립 준비 또는 격리 시험만 허용한다.",
+      "refs": [
+        "docs/poc/Console_Coordinator_PoC_Execution_Ledger_v1.3.3.md:40",
+        "docs/poc/Console_Coordinator_PoC_Execution_Ledger_v1.3.3.md:119-127",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:2139-2189",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:4605-4650",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/schedule.py:12-28",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/schedule.py:37-103",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md:10-84",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:7-23"
+      ]
+    },
+    {
+      "topic": "L03·D10 등록과 코드 고정",
+      "freeze_commit": "a0ea988c78eab4c205bb67a2bf96bd33fd59c770",
+      "candidate_commit": "7b635166814c6debe7b79c46a37d8fa72b66ad41",
+      "freeze_sha256": "d66515d9a86e8bb314638527bf63afd56daca2e0040d1fdd015a2b6b7446c95f",
+      "result": "2026-12-29 KST 기준 IND-P13-01의 07:54:50 동결과 07:55:24 원장 등록이 첫 커밋에 함께 있다. 08:01:18 시험 코드 커밋 뒤 보존된 사건의 시각은 08:01:33~08:01:40이다. 동결 내용과 후보 코드가 head까지 동일하며 SHA256SUMS 21개가 일치한다. 동결 선후는 로컬 이력과 보존 시각을 기준으로 확인했다.",
+      "refs": [
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:155-161",
+        "docs/poc/reports/tasks/04-08/p13-receipt/FREEZE.md:5-17",
+        "docs/poc/progress/events.jsonl:207-209",
+        "docs/poc/progress/state.json:7874-7892",
+        "docs/poc/reports/tasks/04-08/p13-receipt/SHA256SUMS:1-21",
+        "docs/poc/reports/tasks/04-08/p13-receipt/REPORT.md:7-10"
+      ]
+    },
+    {
+      "topic": "본시험 관측값 독립 검산",
+      "result": "공통 spec 함수의 정의와 기준 명세로 합성 배정의 등록 digest를 복원해 19건 모두 대조했다. 정상 3건, 위반 10건, 경계 6건의 입력, claim 중복과 검토 개정 역순, 증거 누락 사유, 판정 요청 58회, DB와 outbox 조회 관측점 127개, 재처리 38회, 보고 ID·개정·본문과 수신 기록을 확인했다. 완료 8건, 차단 11건, 전송 9회, 저장 8건, 완료 보고 최종 sent 7건과 unknown 1건이다. 미완료 보고 pending 11건은 별도다. E04는 조회, E05는 동일 본문 재요청으로 각각 1건 저장을 확인했고 E06은 추가 전송 없이 unknown을 유지했다.",
+      "registration_sha256": "f66c488507c6e1e52f066499bfb2b75a079417f82cd146bb6b0fa12d3cf8f709",
+      "refs": [
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:374-381",
+        "docs/poc/reports/tasks/04-08/p13-receipt/FREEZE.md:19-71",
+        "crates/ieo-coord/tests/common/mod.rs:331-376",
+        "crates/ieo-coord/tests/common/mod.rs:530-545",
+        "crates/ieo-coord/tests/report_receipt.rs:35-155",
+        "crates/ieo-coord/tests/report_receipt.rs:158-247",
+        "crates/ieo-coord/tests/report_receipt.rs:268-351",
+        "crates/ieo-coord/tests/report_receipt.rs:387-448",
+        "crates/ieo-coord/tests/report_receipt.rs:579-620",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/test.log:8-29",
+        "docs/poc/reports/tasks/04-08/p13-receipt/REPORT.md:14-26",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/N01.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/N02.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/N03.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V01.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V02.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V03.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V04.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V05.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V06.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V07.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V08.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V09.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/V10.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/E01.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/E02.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/E03.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/E04.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/E05.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/raw/E06.json:1",
+        "docs/poc/reports/tasks/04-08/p13-receipt/replay.py:90-104"
+      ]
+    },
+    {
+      "topic": "원장과 차단 조건",
+      "result": "02-07·04-04·04-05·04-06의 검수 완료가 유지된다. 기존 사건 206건과 04-07 기존 증거 참조 346개가 보존됐다. 04-07은 진행, 04-08은 조건 대기·unverified, P13은 미판정·평가 미종료다. 04-15는 조건 대기다. 총 검수 완료 36/73, 정식 배정과 최종 검수의 차단 해제는 각각 0건이다. 실행 정책·DB·서명 대상 명세·프로파일 변경이 없으며 다음 04-13은 합성 준비로 제한된다.",
+      "refs": [
+        "docs/poc/progress/state.json:481-498",
+        "docs/poc/progress/state.json:837-907",
+        "docs/poc/progress/state.json:1253-1273",
+        "docs/poc/progress/state.json:1301",
+        "docs/poc/progress/state.json:1360-1371",
+        "docs/poc/progress/state.json:1388-1398",
+        "docs/poc/progress/state.json:4528-4548",
+        "docs/poc/progress/state.json:7933-7936",
+        "docs/poc/progress/state.json:8345-8352",
+        "docs/poc/progress/TASKS.md:41-42",
+        "docs/poc/progress/STATUS.md:13-19",
+        "docs/poc/progress/RESUME.md:13-21",
+        "docs/poc/progress/RESULTS.md:2144-2162"
+      ]
+    }
+  ],
+  "checks": [
+    "로컬 Git 객체에서 지정한 두 SHA를 직접 비교했다. git diff --check에서 오류가 없었다.",
+    "지정된 Python -IB로 schedule.py --check, replay.py, render_progress.py --check를 실행했다. 대조표와 보존본 집계, 원장 파생 파일 5개가 일치했다. replay.py 90~104행은 부트스트랩의 원본 관측 과정을 검증하지 않는다.",
+    "별도 메모리 내 검산으로 선행 그래프, 동결 해시, 합성 등록 digest, 19개 원본과 원장 변경을 대조했다. 실제 시험 재실행, 서버·GitHub·별도 모델 호출, 저장소 변경은 하지 않았다."
+  ],
+  "acceptance_limits": [
+    "검토 대상은 PR #144의 동결 head에 제출된 합성 격리 증거와 일정 결정이다. 04-07·04-08 정식 검수, P13 전체 수용, 후속 배정이나 S0~S3 진입을 승인하지 않는다.",
+    "04-07 숨긴 결함 독립 평가는 관리 권한 분리와 독립 복구 수단 확인까지 보류한다. T08 A2는 원 ID의 독립 증거로만 대조하며 재전송·새 자격 발급·예산 초기화를 금지한다. 04-15 자연 한도 실측과 별도 모델 실측의 기존 조건을 유지한다.",
+    "로컬 자료로 확인 가능한 범위에 한정한다. 독립 담당의 실제 열람 이력, 외부 CI·게시 상태, 실제 실행 환경과 사후 정리, 제품 수신 채널의 보장은 별도로 확인하지 않았다."
+  ],
+  "reviewed_at": "2026-12-29T08:10:43+09:00"
+}
