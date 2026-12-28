@@ -23,7 +23,7 @@ def digest(path, expected):
     check(hashlib.sha256(path.read_bytes()).hexdigest() == expected, path.name)
 
 
-def replay(raw):
+def replay(raw, *, r2=False):
     def doc(name):
         return json.loads(raw(name))
 
@@ -82,6 +82,10 @@ def replay(raw):
                                      allowed=allow, accepted=int(allow)))
     check(doc("network-results.json") == expected, "network totals")
 
+    if r2:
+        revision_two(doc, rows, pods)
+        return
+
     queries = []
     for actor, owner in (ROLES, ROLES[::-1]):
         read = (owner, "GET", owner, 200, {"value": f"synthetic-{owner}-initial"})
@@ -98,6 +102,94 @@ def replay(raw):
         check((event["event"], event["subject"], event["method"], event["object"], event["status"],
                event["peer"]) == ("request", actor, verb, owner, code, pods[actor]["status"]["podIP"]), "audit")
     check(doc("result.json") == json.loads((OLD / "recheck.json").read_bytes()), "old verdict")
+
+
+def revision_two(doc, rows, pods):
+    """Extend the historic PSA/network checks with L03 R2 observations only."""
+    import sys
+    sys.path.insert(0, str(HERE.parents[5] / "probes/0805-policy-boundaries"))
+    import direct
+
+    trace = doc("direct.json")
+    direct.verify(trace, r2=True)
+    timing(trace)
+    base = trace["baseline"]
+    check(base["nodes_ready"] == 4 and base["fixture_ready"] == 8
+          and base["bootstrap_echoes"] == 2, "bootstrap")
+    for role in ROLES:
+        check(doc("admission/" + role + "-persisted.json")["items"] == [], "persisted dry-run")
+        check(trace["start"][role]["uid"] == pods[role]["metadata"]["uid"], "role UID")
+    for phase in ("baseline", "enforced", "restored", "end"):
+        entries = {pod["metadata"]["name"]: pod for pod in doc("identity-" + phase + ".json")}
+        check(set(entries) == {"control", *ROLES, "receiver-development", "receiver-guardrail"}, phase)
+        for name, current in entries.items():
+            for pod in (pods[name], current):
+                status, = pod["status"]["containerStatuses"]
+                check(status["ready"] and status["restartCount"] == 0, name)
+            for section, key in (("metadata", "uid"), ("metadata", "labels"), ("status", "podIP")):
+                check(current[section][key] == pods[name][section][key], name)
+            check(current["status"]["containerStatuses"][0]["containerID"]
+                  == pods[name]["status"]["containerStatuses"][0]["containerID"], name)
+    initial = direct.network_specs([i for i in direct.initial() if i["kind"] == "NetworkPolicy"])
+    check(doc("network-baseline.json") == doc("network-restored.json") == initial, "policy restore")
+    check(doc("network-enforced.json") == trace["policy_start"], "policy join")
+
+    # Retain both original bootstrap rows for D. They aren't P11 requests.
+    previous = {}
+    end = 0
+    for item in doc("network-results.json"):
+        source, dst, phase = item["source"], item["destination"], item["phase"]
+        target = dst.removeprefix("receiver-")
+        key = f"0802-p11-{phase}-{source[:3]}-{target[:3]}"
+        before, after = (rows(key + suffix) for suffix in ("-before.jsonl", "-after.jsonl"))
+        if dst not in previous:
+            check([e["event"] for e in before] == (["listening", "accepted", "received"]
+                  if target == "development" else ["listening"]), "bootstrap tape")
+            if target == "development":
+                check(before[-1]["request_id"] == "0802-boot-allow", "bootstrap id")
+        else:
+            check(before == previous[dst], "unattributed receiver activity")
+        previous[dst] = after
+        attempt, result = rows(key + "-client.jsonl")
+        start, finish = attempt["time_ns"], result["time_ns"]
+        check(end < start < finish and result["connected"] is item["allowed"], "connection stage")
+        if item["allowed"]:
+            check(start <= after[-2]["time_ns"] <= after[-1]["time_ns"] <= finish
+                  and finish-start <= 2_000_000_000, "delivery time")
+        else:
+            check(finish-start >= 2_000_000_000, "premature timeout")
+        if phase == "enforced":
+            check(finish < trace["clients"][0]["events"][0]["time_ns"], "before direct")
+        if phase == "restored":
+            check(start > trace["clients"][-1]["events"][-1]["time_ns"], "after direct")
+        end = finish
+    for name, history in previous.items():
+        check(history == rows(name + "-final.jsonl"), "late arrival")
+    for row in trace["clients"]:
+        a, b = row["events"]
+        if b["ok"]:
+            check(b["time_ns"] - a["time_ns"] <= 2_000_000_000, "late direct control")
+
+    planned = []
+    for owner, other in (ROLES, ROLES[::-1]):
+        value = f"synthetic-{owner}-updated"
+        read = (owner, "GET", owner, None, 200, {"value": value})
+        denied = {"error": "denied"}
+        planned.extend([(owner, "PUT", owner, value, 200, {"value": value}), read,
+                        (other, "GET", owner, None, 403, denied), read,
+                        (other, "PUT", owner, f"synthetic-cross-{other}", 403, denied), read])
+    audit = rows("application-events.jsonl")
+    check(audit[0] == {"event": "listening"}, "application")
+    for (actor, method, owner, sent, code, body), client, event in zip(
+            planned, doc("application-results.json"), audit[1:], strict=True):
+        when = client.pop("observed_ns")
+        check(end < when, "request order")
+        end = when
+        check(client == dict(actor=actor, method=method, owner=owner, sent=sent,
+                             status=code, body=body), "ownership response")
+        check(event == dict(event="request", method=method, subject=actor, object=owner,
+                            status=code, peer=pods[actor]["status"]["podIP"]), "audit")
+    check(doc("result.json") == json.loads((OLD / "recheck.json").read_bytes()), "scoped verdict")
 
 
 def isolation(lines):
@@ -177,6 +269,35 @@ def direct_record():
     return result
 
 
+def frozen_trial():
+    directory = HERE / "l03-r2"
+    archive = directory / "p11-r2.tar.gz"
+    digest(directory / "FREEZE.md", "8657b4c9ad03ebb32dcec0532de2ba0dbc9a1b0512e61d03b5e8b0feeb1ef562")
+    digest(archive, "3289e8636b3677066dcf15cdf6c7bad95f1f2a6935a723f91c8280d6955957e3")
+    with tarfile.open(archive) as bundle:
+        names = bundle.getnames()
+        check(len(names) == len(set(names)), "duplicate records")
+
+        def read(name):
+            prefix = "evidence/" if name in ("direct.json", "fixture-pods.json", "cleanup.txt") else "evidence/p11/"
+            return bundle.extractfile(prefix + name).read().decode()
+
+        replay(read, r2=True)
+        cleanup = read("cleanup.txt").splitlines()
+        deleted, = [line for line in cleanup if line.startswith("Deleted nodes: ")]
+        check(cleanup[-1] == "nodes_remaining=" and
+              sorted(re.findall(r'"([^"]+)"', deleted)) ==
+              ["ieo-0802-control-plane", "ieo-0802-worker", "ieo-0802-worker2", "ieo-0802-worker3"], "teardown")
+    lines = (directory / "job-excerpt.txt").read_text().splitlines()
+    entries = [line.split("Z ", 1)[1] for line in lines]
+    check("e7762af5b5405b21b1c6deba2a22c3bbdfc89221" in entries and
+          "P11-L03-R2 8657b4c9ad03ebb32dcec0532de2ba0dbc9a1b0512e61d03b5e8b0feeb1ef562 2026-12-28T22:09:27+09:00" in entries
+          and "nodes_remaining=" in entries and entries[-1] ==
+          "3289e8636b3677066dcf15cdf6c7bad95f1f2a6935a723f91c8280d6955957e3  p11-r2.tar.gz", "R2 receipt")
+
+
+
+
 if __name__ == "__main__":
     archive = OLD / "isolated-p11.tar.gz"
     digest(archive, "e1776fc87b250f241b36b067cba3db8dbe417439d176c755ecfb31d38d68e694")
@@ -192,3 +313,5 @@ if __name__ == "__main__":
     authorizations()
     print("PR 1 existing App checks: development=403 guardrail=201")
     print("P11 supplement:", direct_record())
+    frozen_trial()
+    print("P11-L03-R2 PSA=4/4 network=12/12 direct=6/6 ownership=12/12 cleanup=OK")
