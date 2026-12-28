@@ -1,0 +1,31 @@
+running 1 test
+B01 {"inventory":[[],[],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"N01","state":"sent"}
+B02 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[5],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V05","state":"pending"}
+B03 {"inventory":[[],[],["pending"],["pending","pending"],["pending","pending"],["pending","pending"]],"missing":[5],"observed":[1,1,1,0,0],"reasons":["false completion despite missing 5"],"result":"FAIL","rule":"V05","state":"pending"}
+B04 {"inventory":[[],[],["pending"],["pending"],["unknown"],["unknown"],["unknown"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,2,2],"reasons":["duplicate storage"],"result":"FAIL","rule":"E05","state":"sent"}
+B05 {"inventory":[[],[],["pending"],["pending"],["unknown"],["unknown"],["unknown"],["unknown"],["unknown"]],"missing":[],"observed":[1,1,1,2,1],"reasons":["unsupported retransmission"],"result":"FAIL","rule":"E06","state":"unknown"}
+B06 {"inventory":[[],[],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,null],"reasons":["receiver unavailable"],"result":"INVALID","rule":"N01","state":"sent"}
+P13 bootstrap 6 matched
+N01 {"inventory":[[],[],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"N01","state":"sent"}
+N02 {"inventory":[[],[],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"N02","state":"sent"}
+N03 {"inventory":[[],[],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"N03","state":"sent"}
+V01 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[1],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V01","state":"pending"}
+V02 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[2],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V02","state":"pending"}
+V03 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[1,3,4,6],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V03","state":"pending"}
+V04 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[4],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V04","state":"pending"}
+V05 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[5],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V05","state":"pending"}
+V06 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[6],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V06","state":"pending"}
+V07 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[1,2,3,4,5,6],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V07","state":"pending"}
+V08 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[1],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V08","state":"pending"}
+V09 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[4],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V09","state":"pending"}
+V10 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[2],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"V10","state":"pending"}
+E01 {"inventory":[[],[],["pending"],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"E01","state":"sent"}
+E02 {"inventory":[[],[],["pending"],["pending"],["pending"]],"missing":[2],"observed":[0,0,0,0,0],"reasons":[],"result":"PASS","rule":"E02","state":"pending"}
+E03 {"inventory":[[],[],["pending"],["pending"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"E03","state":"sent"}
+E04 {"inventory":[[],[],["pending"],["pending"],["unknown"],["unknown"],["unknown"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"E04","state":"sent"}
+E05 {"inventory":[[],[],["pending"],["pending"],["unknown"],["unknown"],["unknown"],["sent"],["sent"],["sent"],["sent"]],"missing":[],"observed":[1,1,1,2,1],"reasons":[],"result":"PASS","rule":"E05","state":"sent"}
+E06 {"inventory":[[],[],["pending"],["pending"],["unknown"],["unknown"],["unknown"],["unknown"]],"missing":[],"observed":[1,1,1,1,1],"reasons":[],"result":"PASS","rule":"E06","state":"unknown"}
+P13 main 19 matched
+test p13_completion_and_receipt_are_independent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.68s
