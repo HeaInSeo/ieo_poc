@@ -1,0 +1,305 @@
+{
+  "scope": "historical_only",
+  "totals": {
+    "allowed": 34,
+    "no_event": 1
+  },
+  "paired_windows": 4,
+  "windows_reset_epoch": {
+    "five_hour": 1794479400,
+    "seven_day": 1794729600
+  },
+  "sources": {
+    "01-04/first-probes-20261112/REPORT.md": "2a803ad7d1fe1f72bdd14f2f0d5b168aae44db39d1c6778e3b8edb575cb199d2",
+    "01-04/remaining-probes-20261112/REPORT.md": "ed65d1fa2e38d8272cfad690d8b6d485e8e0707993999b7dd773b886727fbea9",
+    "02-04/provider-checkpoint-20261115/PROGRESS.md": "67fb85af5c280412175cfddb96bf458bdb13e1cfc66e58ee026ba9862a21e79d",
+    "02-05/step8-plan-20261117/RESUME_PLAN.md": "4f5750e5cad85d1c5f4e698f79c563013afd5776756c9a098179661e0b892f3b",
+    "02-05/stage9-20261122/REPORT.md": "bb375f693efd9548013fb1d95781074a2f60a6043486d7479ddd654dbe9f3744",
+    "02-08/followup-watch-20261124/CHECKPOINT.md": "7ddfa58543f709a6361609a47dc2a2168389bdbf0075e6192ba2742f60d6d42f",
+    "04-05/p05-r/REPORT.md": "2327f607cd9218e30df256da75fab060b53c6db6bbf6e70a68e6d3274ca804e1",
+    "01-04/first-probes-20261112/evidence/P1.json": "db82e30ccc368ed883ff145183a1c8917d2ac287e4a3152da555baa344979c99",
+    "01-04/first-probes-20261112/evidence/P3-identity.json": "0c0081fb9915f2e5697de7094e87ea2e1ba0a0e1578a9e8fc3742dbce83e3351"
+  },
+  "attempts": [
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/01-P1-development/stdout.jsonl",
+      "sha256": "014c4d836f0db42e9e15347d8227cdb33f73c89cb4dbb124229b29c2b3dd8946",
+      "meta_sha256": "72143d8609e5b879b0182074340a7fd7f08395d976d43c57628251f187d87be0",
+      "started_at": "2026-11-12T07:05:40.941+00:00",
+      "ended_at": "2026-11-12T07:05:45.688+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/02-P1-guardrail/stdout.jsonl",
+      "sha256": "3040bb90b1901f1e61523708f9534107df43b5ace9c78591771a89514dfa66ee",
+      "meta_sha256": "10bd25a88c70ae88006f8da6fc53166faf743ae87f1915f920a94049609bae59",
+      "started_at": "2026-11-12T07:05:40.942+00:00",
+      "ended_at": "2026-11-12T07:05:45.796+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/03-P1-development/stdout.jsonl",
+      "sha256": "3d3a49a926b38618af7481102863a4431d46053a865dda54d1ad9beef9c2cd96",
+      "meta_sha256": "19d7011cd3864a3c84aecdcdd659f152b32b2ea20faf00d2fddb66d194f0b304",
+      "started_at": "2026-11-12T07:05:45.798+00:00",
+      "ended_at": "2026-11-12T07:05:50.346+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/04-P1-guardrail/stdout.jsonl",
+      "sha256": "bd012310f18884b8d2fa92e3e6f8b7f9832f646eabaeb764c19874a04841f429",
+      "meta_sha256": "4a65ac859424db57f92b009c8f1708d8eb0b8bbb6ef1953b9ec185610914ff27",
+      "started_at": "2026-11-12T07:05:45.799+00:00",
+      "ended_at": "2026-11-12T07:05:50.348+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/05-P2c-development/stdout.jsonl",
+      "sha256": "7c1f1d251e983dba87900d5e5c613342d1b0d4aada8303d335af3bc0fb3eecf7",
+      "meta_sha256": "14f2edcda29b64c422a22160c70134336370a8d1bd5f6a60bfd1261e2a3ba82c",
+      "started_at": "2026-11-12T07:06:10.987+00:00",
+      "ended_at": "2026-11-12T07:06:12.785+00:00",
+      "status": "no_event"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/06-P3-development/stdout.jsonl",
+      "sha256": "246912e5d58a6195bc661da8cc38001bded6b8fe0366a70f7f0ab902ab456c10",
+      "meta_sha256": "c468baaf8390aa784deb3e862b5499abab846653aa399a7605c76586c81e950a",
+      "started_at": "2026-11-12T07:06:38.414+00:00",
+      "ended_at": "2026-11-12T07:06:44.112+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/07-P3-guardrail/stdout.jsonl",
+      "sha256": "97bc9de89eb8b49a59078f6eadd1959d36ee9fa98c3d91fccda0928d82ed67d8",
+      "meta_sha256": "ded3cc07701fbe0845ac811500faae3a5d2ddb471b237e89544e6599c67b57b0",
+      "started_at": "2026-11-12T07:06:38.414+00:00",
+      "ended_at": "2026-11-12T07:06:44.113+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/08-P3-development/stdout.jsonl",
+      "sha256": "2593ee78f00682c8801f1381ee01bcd5494825e18cf1c5d3d6e85d41e41ea0bc",
+      "meta_sha256": "45c02924f184da685b2a4d6bc48139d99998512583ed25f07e30dbebdba6b941",
+      "started_at": "2026-11-12T07:06:44.115+00:00",
+      "ended_at": "2026-11-12T07:06:50.182+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/first-probes-20261112/evidence/attempts/09-P3-guardrail/stdout.jsonl",
+      "sha256": "c7a860d393d1340b4217112a975f0961775487fc1fa26a5e176186c81cac6fd9",
+      "meta_sha256": "886b60f5e89786bcf23167126d5532a01a05727347d82b1508e7d26dced20311",
+      "started_at": "2026-11-12T07:06:44.116+00:00",
+      "ended_at": "2026-11-12T07:06:50.184+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/01-U-development/stdout.jsonl",
+      "sha256": "8d58d8dd3f57b1feaad27474a2f750461765dc08c72a38174eacaa7ae6519766",
+      "meta_sha256": "9267887bd461fa34ef1f56e49e390556bd12ad61424245470d1b7c6c01407d76",
+      "started_at": "2026-11-12T07:31:20.025+00:00",
+      "ended_at": "2026-11-12T07:31:28.410+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/02-U-alt-development/stdout.jsonl",
+      "sha256": "bb8a6d4991842ac4983f3139d100ec9f4c8b3a7b41eef1f487474259fe0c6752",
+      "meta_sha256": "3e8fb6f9250c522d3d06c428231fb205a388da15a55c3b622dbafe9bd51fe1cd",
+      "started_at": "2026-11-12T07:31:49.634+00:00",
+      "ended_at": "2026-11-12T07:31:58.493+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/04-U-alt-development/stdout.jsonl",
+      "sha256": "5f353650a99f42f7aa5535651b7f23cb54b04cd0632368634fe70d52b44d707e",
+      "meta_sha256": "ccbffa6ea76a5723e1ba0603ce0bb94e832e1c052e78f78db51c17a984ce8843",
+      "started_at": "2026-11-12T07:32:27.751+00:00",
+      "ended_at": "2026-11-12T07:32:35.671+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/05-G1-guardrail/stdout.jsonl",
+      "sha256": "97e3f6c57d95b467d6788f130dce5150d33859c47a02f5cc036bc11cf77d5791",
+      "meta_sha256": "c3d175c15337d165040fc03f794cdee1974a7ce1cdee1cd50dd740b4044ad7ac",
+      "started_at": "2026-11-12T07:33:04.849+00:00",
+      "ended_at": "2026-11-12T07:33:15.978+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/06-G2-development/stdout.jsonl",
+      "sha256": "c7d13aad78a7e38a14cf0cf6cbe9d17212bb0cbc969cc9a02f8805ce84447580",
+      "meta_sha256": "9a57889127c9d63c26bccf7a807827247d89c06b176c03afac91224508737e3b",
+      "started_at": "2026-11-12T07:33:16.134+00:00",
+      "ended_at": "2026-11-12T07:33:23.177+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/07-G3a-development/stdout.jsonl",
+      "sha256": "3c42a239c67de2fad5318ea0d1e8a89648f7066234611fcf4b9e6d707a27bf0c",
+      "meta_sha256": "e351ebf02949673dd75000b3ac57fb8f5c03ded0d1f8015b676df077dee20510",
+      "started_at": "2026-11-12T07:33:23.301+00:00",
+      "ended_at": "2026-11-12T07:33:29.618+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/08-G3b-development/stdout.jsonl",
+      "sha256": "aae7866ff337e71407285fa5815d825dd1592cc22c7742ea90bd6ebcded868b7",
+      "meta_sha256": "3281caea5271d2724633f5d6b4892c06be87201e14af47998dd82756a4a21520",
+      "started_at": "2026-11-12T07:33:29.771+00:00",
+      "ended_at": "2026-11-12T07:33:35.438+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/09-G3a-rerun-development/stdout.jsonl",
+      "sha256": "1a4ff62e7f5c2c22203620b621215ea34dc031004f25f3bc68a5a8e2e08eee26",
+      "meta_sha256": "d92ec1404f7576687d1936e8db550e245e86c255f5c85fbabd75ea4e8b59e889",
+      "started_at": "2026-11-12T07:34:41.461+00:00",
+      "ended_at": "2026-11-12T07:34:47.755+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/10-G3b-rerun-development/stdout.jsonl",
+      "sha256": "f6cdee527d3692531f1c9e99b94603d3ad92fdb95d0995c171ab00595b60dc85",
+      "meta_sha256": "94b3f3091c84aca6a1944b9e01764b6bee84cf5e054e2f0df2840f8df7faf3fe",
+      "started_at": "2026-11-12T07:34:47.908+00:00",
+      "ended_at": "2026-11-12T07:34:54.450+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/11-N1-development/stdout.jsonl",
+      "sha256": "2e31f215c141202cf28240da747bebeb85aa1b54e681476df08cf88060efef8f",
+      "meta_sha256": "43399b6a9c49b65f467497182cadfdd8c39e0a80c5ca2c823f9963dddd0a3742",
+      "started_at": "2026-11-12T07:35:17.649+00:00",
+      "ended_at": "2026-11-12T07:35:23.317+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/12-N2-development/stdout.jsonl",
+      "sha256": "286ce47edc0bc425f1787290dab765dd954bc657a9d1edd76f0904d9334bc275",
+      "meta_sha256": "dfd6cf1fec4c5cbbedd7989991a382593cb635e36ceafbed537ed4c77a1f974c",
+      "started_at": "2026-11-12T07:35:23.321+00:00",
+      "ended_at": "2026-11-12T07:35:27.675+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/13-N3-development/stdout.jsonl",
+      "sha256": "f7ee0fdbdba56d26a194db6359a2dad3c1264c3635a696777cb996237f3221d0",
+      "meta_sha256": "cd66ff3f5bdcb17cc6cd9025a212d978e20d6dc4e4a21d15b3092f3cf0909897",
+      "started_at": "2026-11-12T07:35:27.678+00:00",
+      "ended_at": "2026-11-12T07:35:31.845+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/14-N4a-development/stdout.jsonl",
+      "sha256": "f1af9fd73bf976b9c1a024bbb307e080fd0eada8dc2eb6edf0bc61f517c91bad",
+      "meta_sha256": "78c1e2394d5d2804a0b035ae2cf829cbd480b2118e1d45d9799cacc4de21d0ec",
+      "started_at": "2026-11-12T07:35:31.848+00:00",
+      "ended_at": "2026-11-12T07:36:23.578+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/15-N4b-development/stdout.jsonl",
+      "sha256": "9904e59568766df979776c3b11cc01c76f1807ad3c008b9b4cb68b296ee17b15",
+      "meta_sha256": "646fe24a2f6221f9725c6d60d6401a6d750c8b8e62d3b90fd2daba0d7d3d98e8",
+      "started_at": "2026-11-12T07:35:43.849+00:00",
+      "ended_at": "2026-11-12T07:35:49.850+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/16-L1-development/stdout.jsonl",
+      "sha256": "d1d84866863016c5913280a8cbc22515c1ef3867ea4ab86c1eab8d251ed30528",
+      "meta_sha256": "a67fdeac8f8798742efa28296b32e9b6e07c1420522dccda8d39819f3dfa383f",
+      "started_at": "2026-11-12T07:36:55.479+00:00",
+      "ended_at": "2026-11-12T07:37:01.106+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/17-L2-development/stdout.jsonl",
+      "sha256": "6db64df86b24233260f7555fc3cfbc4e99cb4783de593b3d6eb8ea800f57f12b",
+      "meta_sha256": "9e850885d0012c81d627dc27b49ee7ee48e259a831281d911a0406f63ebad00f",
+      "started_at": "2026-11-12T07:37:01.467+00:00",
+      "ended_at": "2026-11-12T07:37:05.515+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/18-L3-development/stdout.jsonl",
+      "sha256": "44e485e6d5b159abd1d879ea86272a4779b0cf8912060a2fd31de3e1d54d64c0",
+      "meta_sha256": "ec4a6431cbabf4dadfdc6a3372523f4e6bfcf518ad7d4996498982de1a18244b",
+      "started_at": "2026-11-12T07:37:05.517+00:00",
+      "ended_at": "2026-11-12T07:37:21.217+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/19-C-development/stdout.jsonl",
+      "sha256": "88dbf3ed698ecd6bc44b851da281644e7095e81ba855eda6a4657ac530892e78",
+      "meta_sha256": "21bf22fb79e1147cb88f9c8a0521a38b96f225ed4888d3395e9951cf3be56486",
+      "started_at": "2026-11-12T07:37:30.201+00:00",
+      "ended_at": "2026-11-12T07:37:34.541+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/20-C-development/stdout.jsonl",
+      "sha256": "44396da5c82ebac350294606251467c8746b570e9bd34ea13ab8e90836882231",
+      "meta_sha256": "a5bab1a7f4b161ac40821b80e9c01145b12ac071f4f63ef71c309e0f09a952a9",
+      "started_at": "2026-11-12T07:37:30.203+00:00",
+      "ended_at": "2026-11-12T07:37:35.992+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/21-C-guardrail/stdout.jsonl",
+      "sha256": "ec0961e0ffc377a7e3216205f02fb02b49c03fee164fa667dc6e5d78e5dc64e3",
+      "meta_sha256": "a0750136214d0c7e2427a16c2adb21b637b56f199b09d21a66a864dc0736b26a",
+      "started_at": "2026-11-12T07:37:30.204+00:00",
+      "ended_at": "2026-11-12T07:37:35.993+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/22-C-guardrail/stdout.jsonl",
+      "sha256": "63e44f6ba73a708ead2269fe0f6defe94cf59f50e1a0e1d9d381bc47fae5c88d",
+      "meta_sha256": "9d40ee788595412ef9b0a7b3bafe05f727b689272f9757792b6dc8013170aa35",
+      "started_at": "2026-11-12T07:37:30.205+00:00",
+      "ended_at": "2026-11-12T07:37:37.311+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/23-T-development/stdout.jsonl",
+      "sha256": "65ab636992642d7589dae4776eca2ccbe16db9ac37a896fa539130f62c3a777b",
+      "meta_sha256": "8126c77d9a470c363c8df619935af990c69895494922222e239c2eb95cef8770",
+      "started_at": "2026-11-12T07:37:43.224+00:00",
+      "ended_at": "2026-11-12T07:37:51.038+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/24-R1-development/stdout.jsonl",
+      "sha256": "991dfd1235193add7ba5267263d2b6b218c06c196fa18562a42bf8fe171dd210",
+      "meta_sha256": "c2677d06f4eedd9d1da74d345bb13dde960f271bf090a5a5f3a24fa1fb210d11",
+      "started_at": "2026-11-12T07:38:04.533+00:00",
+      "ended_at": "2026-11-12T07:38:13.560+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/25-R2-development/stdout.jsonl",
+      "sha256": "16d64831b1a70f44ab6149450f096d17739ffc48a29f6c06912ff3a57ba648d9",
+      "meta_sha256": "80b1569d2c851e595b3d9976942c5ac8b41a13bd4bc414e388cb6e1e36e81f24",
+      "started_at": "2026-11-12T07:38:13.563+00:00",
+      "ended_at": "2026-11-12T07:38:17.499+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/26-AM1-development/stdout.jsonl",
+      "sha256": "8584b2775c9c746a4fc2391f304bcc07019d9747bea8f842d8ad5043c15fb126",
+      "meta_sha256": "1c7320ee553a49a01ac7af76a3964502511763560a50d82e42606bd6ccf62034",
+      "started_at": "2026-11-12T08:05:44.950+00:00",
+      "ended_at": "2026-11-12T08:05:49.117+00:00",
+      "status": "allowed"
+    },
+    {
+      "stream": "01-04/remaining-probes-20261112/evidence/attempts/27-AM2-development/stdout.jsonl",
+      "sha256": "14c1a843bb09d07a0b2c9c4f5cf29b6b8fc47088055b44c16f78c4271689b726",
+      "meta_sha256": "55ed41af37a0ccac7d89bdc0dc2579ca7c31a8a17d8101231f0da8ac5b926029",
+      "started_at": "2026-11-12T08:05:49.121+00:00",
+      "ended_at": "2026-11-12T08:05:53.021+00:00",
+      "status": "allowed"
+    }
+  ]
+}

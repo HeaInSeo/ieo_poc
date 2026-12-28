@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `p05q-l03-20261228` · 원장 SHA-256 `de8589c1efb6acb7271166af1d134c29c6d6a347b18ec6cfae4e8a6f125b071b`
+계획 v1.3.3 · snapshot `p11-accepted-p05q-wait-20261228` · 원장 SHA-256 `8d82e69edfe4a62a2cf8f37bbf5f46bf02046c7ace16f5bfa6e8afc3a83a4a1e`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -40,9 +40,9 @@
 
 ### P05 · PID 1과 에이전트 장애 복구
 
-연결 작업: ["04-05","04-15"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-05","04-15"] · 실행 P05-R은 04-05 검수 완료. P05-Q는 기존 관측 대조만 수행, 새 실측 0회. · 판정 INCONCLUSIVE · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/04-15/p05-q/REPORT.md)
 
 회차 없음 · 미실행
 
