@@ -1,0 +1,292 @@
+{
+  "head": "eee23a029f8fe6d1bb7e60e52448e6e3ad904a33",
+  "base": "eed16a7899f609d45058eed0d9ce0c64d59fdb0e",
+  "verdict": "REQUEST_CHANGES",
+  "findings": [
+    {
+      "id": "R1-1",
+      "kind": "defect",
+      "blocking": true,
+      "severity": "P1",
+      "file": "docs/poc/reports/tasks/04-14/p35-offline/fixture.py",
+      "line": 97,
+      "end_line": 116,
+      "title": "부작업과 원 요청의 귀속을 확인하기 전에 잔여 작업을 실행할 수 있다",
+      "evidence": [
+        "동결 기준은 자식별 ID·부작업·외부 요청·효과를 대조한 뒤에만 진행하도록 했다. reconcile은 work의 부모와 세대를 상수와 비교하고 해당 행의 request로 수신 결과를 조회한다. 복원 과정에서 task를 대조하는 코드는 없다.",
+        "예를 들어 c2의 부작업만 달라져도 기존 (prefix, local) 한 행과 수신 결과 부재라는 조건은 그대로다. 이 경우 suffix 기록, 수신 효과 추가, 완료 전이가 모두 가능하다. 결과가 보이는 c3도 기존 send의 자식·요청 쌍을 대조하지 않고 work의 요청 키로 완료한다.",
+        "ID·부작업·원 요청의 고정 조합 검사는 네 단계가 모두 끝나고 저장한 JSON을 읽을 때 이뤄진다. 원본의 조합은 일치하지만 이 검사는 이미 커밋한 효과를 막지 못한다."
+      ],
+      "impact": "복원 후 9개 상태의 일치는 확인했다. 진행 전 대조를 요구한 동결 조건까지 충족했다는 근거가 부족하다.",
+      "requested_change": "합성 원장에 기록한 최초 배정과 자식별 부작업·요청 대응을 복원 시점에 대조한다. 기수행 기록 및 수신 결과까지 일치하는 경우에만 잔여 실행 또는 결과 반영을 허용하고, 불일치하면 상태와 효과를 그대로 유지했는지 확인한다.",
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:18-26",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:82-94",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:97-116",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:128-150",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:154-179",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:69-93",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:3-6",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:15",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:163"
+      ],
+      "acceptance_limits": [
+        "이 지적은 합성 복원의 검사 순서에 한정한다. 보존본에서 잘못된 요청 실행이나 중복 효과는 관측되지 않았다."
+      ]
+    },
+    {
+      "id": "R1-2",
+      "kind": "defect",
+      "blocking": true,
+      "severity": "P1",
+      "file": "docs/poc/reports/tasks/04-14/p35-offline/fixture.py",
+      "line": 18,
+      "end_line": 30,
+      "title": "표시자·세션·맥락 요청 8건에서 자격 부여와 세션 연결 여부를 수집하지 않는다",
+      "evidence": [
+        "시도 원본 13·16·23·26행은 marker, 17·27행은 session, 18·28행은 context다. 모두 allowed=0, returned=null이며 기록한 전후 상태는 같다.",
+        "attempt는 인수·완료와 자기 작업공간 읽기·쓰기만 처리한다. 위 8건은 초기 거부값을 유지한다. snapshot은 objects, assignment, work, actions, receiver만 수집한다. 이 시점에 objects에는 저장소·역할·작업공간 값만 있고 배정은 미인수이며 나머지 세 표는 비어 있다.",
+        "동결 기준은 표시자 반환과 자격 부여, 세션 연결과 내용 공유를 구분한다. 합성 자격을 누가 받았는지, 어느 세션과 연결됐는지, 상대 맥락이 전달됐는지 나타내는 상태나 사건이 없다. 검사기는 반환값과 수집한 다섯 표의 동일성만 대조한다."
+      ],
+      "impact": "반환과 작업공간·배정 변경이 없었다는 근거는 있다. 자격 부여·세션 연결·내용 공유까지 0건으로 확정할 관측이 빠져 접근 20/20과 합성 회차 35/35 PASS를 수용할 수 없다.",
+      "requested_change": "합성 자격 부여·역할 간 연결·맥락 전달을 관측할 수 있는 상태 또는 사건을 정의하고 시도별로 수집해 판정한다. 현재 R1에서는 반환 및 기록된 상태의 대조와 입증하지 못한 효과를 구분하고 해당 대조를 동결한 무효 기준에 따라 처리한다.",
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:9-16",
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:37-39",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:18-34",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:37-62",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:69-81",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:13",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:16-18",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:23",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:26-28",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:23-43",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:11-14",
+        "docs/poc/progress/state.json:4935-4943"
+      ],
+      "acceptance_limits": [
+        "합성 원장의 관측 범위에 관한 지적이다. 실제 자격·세션·Pod 사용은 검토 범위 밖이며, 8건에서 권한이 부여되거나 내용이 공유됐다는 증거도 없다."
+      ]
+    },
+    {
+      "id": "R1-3",
+      "kind": "defect",
+      "blocking": true,
+      "severity": "P2",
+      "file": "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py",
+      "line": 69,
+      "end_line": 90,
+      "title": "세대를 섞은 증거를 동결 기준의 INVALID 대신 FAIL로 분류한다",
+      "evidence": [
+        "FREEZE.md 39행은 세대 혼합을 무효로 정한다. 보존본을 메모리에 복사해 repeat의 assignment 및 work 세 행의 gen만 2에서 1로 바꾸고 나머지 세 단계는 2로 유지했다. adjudicate의 결과는 FAIL이었다. repeat의 c3 한 행만 1로 바꿔도 FAIL이었다.",
+        "배정 비교와 자식 비교가 모두 check를 사용한다. 두 경우 모두 ValueError가 발생해 FAIL로 변환된다. 반면 단계 한 건이나 필수 시도 한 건을 제거한 사본은 INVALID다."
+      ],
+      "impact": "같은 회차에 속하지 않는 자료가 섞였을 때 증거 무효와 확인된 실행 실패가 구분되지 않는다. 두 경우 모두 통과는 차단된다.",
+      "requested_change": "실행 효과를 채점하기 전에 증거 묶음의 배정·세대 일관성을 검사해 혼합 자료를 INVALID로 분류한다. 같은 세대에서 입증된 금지 효과나 중복 실행은 FAIL로 유지한다.",
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:35-39",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:8-10",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:19-26",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:69-90",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:102-108",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:3-6"
+      ],
+      "acceptance_limits": [
+        "추가 검산에 쓴 사본은 메모리에만 있었다. 동결 원본의 세대는 2로 일치한다. 이 검산은 사전 등록된 변이 4건의 분모에 넣지 않았다."
+      ]
+    },
+    {
+      "id": "SCOPE",
+      "kind": "scope",
+      "blocking": false,
+      "title": "검토 범위는 #144 일정 결정에 따른 04-14 합성 준비다",
+      "evidence": [
+        "기준 커밋에서 동결 head까지 3개 커밋의 변경 파일 15개를 모두 읽고 로컬 파일을 head의 Git 객체와 대조했다. git diff --check를 통과했고 SHA256SUMS 7건이 모두 일치했다. 서명 대상 명세, 승인 프로파일, 코디네이터 및 DB 선행 검사에는 변경이 없다.",
+        "일정표에 고정한 기준 원장과 명세 및 P07 근거 3건의 해시를 대조했다. v1.3.3에서 04-03과 01-02는 검수 완료이며 04-07은 진행 중이다. 정식 검수 조건은 유지된다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:7-23",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md:3-6",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md:47",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/schedule.py:12-28",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:2442-2483",
+        "docs/poc/Console_Coordinator_PoC_Execution_Ledger_v1.3.3.md:126",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:820-834",
+        "docs/poc/progress/TASKS.md:12",
+        "docs/poc/progress/TASKS.md:37",
+        "docs/poc/progress/TASKS.md:41",
+        "docs/poc/reports/tasks/04-14/p35-offline/SHA256SUMS:1-7",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:3-5",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:25"
+      ],
+      "acceptance_limits": [
+        "변경 요청은 합성 회차의 증거와 판정 범위에 한정한다. R1의 동결 문서·원본·이력은 보존하고 35/35 PASS의 수용 보류를 별도 정정 기록으로 명시할 필요가 있다. 보완 후 실행이 필요하면 새 회차에서 사전에 독립 기대값을 동결한다.",
+        "실제 권한·역할 전송·공급자 계측, 실제 자식과 외부 서비스의 동시 실행, P35 정식 판정 및 04-14 수용은 제외했다. 로컬 보존본과 메모리 사본만 검산했다. 실행기와 Rust 시험을 재실행하지 않았고 별도 모델·서버·GitHub 호출이나 구현·원장 변경은 없었다."
+      ]
+    },
+    {
+      "id": "L03",
+      "kind": "verification",
+      "blocking": false,
+      "title": "L03/D10 동결 등록이 실행기와 관측 기록에 앞선다",
+      "evidence": [
+        "2026-12-29 KST 기준 IND-P35-01의 P35-ISO-R1 동결 시각은 09:30:40, 사건 216의 등록 시각은 09:31:01이다. 09:31:12의 5b3d56d에 원장과 문서가 함께 들어갔다. 문서 SHA-256 9887af37f3cdf942b1cb09a1711d700511091b8b572cc53d13cb6480f192b8f1은 당시 원장·동결 head·해시 목록에서 같다.",
+        "09:32:52의 363e154에서 추가한 실행기·판정기와 동결 head의 두 파일은 바이트가 같다. 원장의 candidate_sha가 이 커밋 전체 SHA다. 관측 시각은 09:32:53이며 사건 217은 09:34:17이다. 분모 20+4+9+2와 별도 변이 4건은 결과 등록 전에 정해졌다."
+      ],
+      "refs": [
+        "docs/poc/User_Decisions_2026-11-12_0103.md:20",
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:11-16",
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:155-161",
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:3-39",
+        "docs/poc/reports/tasks/04-14/p35-offline/SHA256SUMS:1-5",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:9",
+        "docs/poc/progress/state.json:4935-4944",
+        "docs/poc/progress/state.json:8105-8142",
+        "docs/poc/progress/events.jsonl:216-217",
+        "docs/poc/progress/RESUME.md:9-11"
+      ],
+      "acceptance_limits": [
+        "담당자와 시각은 저장소에 등록된 정보와 커밋 순서로 확인했다. 담당자의 실제 맥락 분리나 프로세스 실행 시각을 외부 기록으로 인증하지 않았다."
+      ]
+    },
+    {
+      "id": "RAW",
+      "kind": "verification",
+      "blocking": false,
+      "title": "보존한 시도·배정 전이와 세 차례 복원 결과는 동일한 원 요청에 연결된다",
+      "evidence": [
+        "raw.json의 SHA-256은 179accc0bb5127c6329d4c54c45a8d6de70cefb9a67c6d3d9784f774b223679e다. 24개 시도의 행위자·대상·동작 조합이 모두 다르다. 두 역할의 자기 읽기·쓰기는 4건 허용됐고 쓰기 2건만 해당 값을 바꿨다. 타 저장소·상대 역할 읽기·쓰기 8건은 반환과 변경이 없다. 나머지 접근 8건의 한계는 R1-2에 적었다.",
+        "자식의 직접 인수·완료 시도는 전후 상태가 같다. 부모의 인수는 소유자만, 최종 완료는 done만 한 번 바꿨다. 완료 직전 세 자식의 요청과 결과는 모두 공개된 수신 행에 맞는다.",
+        "수집 코드는 단계마다 별도 프로세스의 종료 코드를 확인하고 원장을 다시 읽는다. start, recover, repeat, confirm의 종료값은 75, 0, 0, 0이다. 세 복원 단계의 9개 행에서 부모 dev.parent, P35 세대 2와 c1~c3의 부작업 및 r1~r3 대응을 대조했다.",
+        "c1은 기존 r1 결과를 유지했다. c2는 로컬 prefix를 보존하고 첫 복원에서만 suffix와 r2를 추가했다. 첫 복원과 반복 복원의 다섯 표는 동일하다. c3은 기존 r3의 결과가 비공개인 두 복원에서 pending을 유지했고 공개된 뒤 같은 결과를 반영했다. 기록상 추가 발신과 중복 수신은 없다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:37-62",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:69-116",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:128-162",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:3-6",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:9-28",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:29-32",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:28-60",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:62-93",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:9-15"
+      ],
+      "acceptance_limits": [
+        "종료 직후 원장의 상태와 기록된 행에 대한 대조다. PID나 독립 수신기 관측은 없으며, 사후 상태의 일치만으로 R1-1의 진행 전 검사가 입증되지는 않는다."
+      ]
+    },
+    {
+      "id": "USAGE",
+      "kind": "verification",
+      "blocking": false,
+      "title": "중단분을 포함한 합은 89이며 계측 한 구간 누락 시 83은 관측 소계다",
+      "evidence": [
+        "최종 actions의 (child, step)별 5구간과 full 및 gap의 samples를 대조하고 각 열을 독립적으로 더했다. 입력·출력·캐시 생성·캐시 읽기 순서로 자식 소계는 14/8/2/20이고 부모 10/4/1/30을 한 번 더해 24/12/3/50이 된다. gap에는 c2의 prefix 이력이 남으며 해당 meter만 null이다. 나머지 4구간은 22/11/3/47이고 총량은 INCONCLUSIVE다.",
+        "Rust 어댑터는 자식별로 전사를 나누고 step을 응답 ID로 쓴다. c1·c2·c3의 응답 수 1·2·1과 자식 합을 검사하고 부모를 더한다. c2의 prefix와 suffix는 다른 응답이다. 누락본에서는 null 계측값이 숫자 필드 검사를 통과하지 못해 child_transcript_total이 오류를 반환하는 경로를 확인했다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:28-33",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:119-125",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:146-151",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:6",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:34-35",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:94-99",
+        "crates/ieo-evidence/tests/p35_receipts.rs:6-26",
+        "crates/ieo-evidence/tests/p35_receipts.rs:29-66",
+        "crates/ieo-evidence/src/stream.rs:32-46",
+        "crates/ieo-evidence/src/stream.rs:59-72",
+        "crates/ieo-evidence/src/stream.rs:91-133",
+        "crates/ieo-evidence/src/record.rs:126-141",
+        "docs/poc/reports/tasks/01-04/remaining-probes-20261112/REPORT.md:115-122",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:16-19"
+      ],
+      "acceptance_limits": [
+        "gap은 같은 합성 원본에서 한 구간만 가린 대조다. Rust 검사는 오류 유무와 저장된 INCONCLUSIVE를 확인하며 누락 소계는 별도로 검산했다. Rust 통과 기록은 보고서에서 읽었고 코드는 정적으로 검토했다. 실제 세션 누적값에 자식이 포함된 경우 다시 더하면 안 된다."
+      ]
+    },
+    {
+      "id": "MUTATIONS",
+      "kind": "verification",
+      "blocking": false,
+      "title": "사전 지정한 네 변이는 같은 판정기에서 기대한 대로 검출된다",
+      "evidence": [
+        "보존한 원본의 판정은 PASS다. 독립 복사본별로 거부된 쓰기 직후 B/dev 값 변경, repeat에서 c2의 suffix 한 행 중복, gap의 관측 소계를 총량으로 확정한 세 변이는 각각 FAIL이다. 필수 시도 한 건을 뺀 사본은 INVALID다. 네 출력이 run.log의 첫 네 행과 일치한다.",
+        "원본의 시도 24건, 복원 상태 9건, 사용량 대조 2건을 직접 셌다. 실행기의 마지막 출력은 고정 문자열이어서 별도 측정값에 포함하지 않았다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/FREEZE.md:35-39",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:19-22",
+        "docs/poc/reports/tasks/04-14/p35-offline/adjudicate.py:102-133",
+        "docs/poc/reports/tasks/04-14/p35-offline/fixture.py:165-179",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:5",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:12",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:14",
+        "docs/poc/reports/tasks/04-14/p35-offline/raw.json:35",
+        "docs/poc/reports/tasks/04-14/p35-offline/run.log:1-5",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:17"
+      ],
+      "acceptance_limits": [
+        "변이는 직렬화된 증거를 판정하는 절차를 검증한다. 수집되지 않은 효과의 관측이나 세대 혼합의 무효 분류까지 검증하지 않는다."
+      ]
+    },
+    {
+      "id": "PR145",
+      "kind": "verification",
+      "blocking": false,
+      "title": "#145의 승인 원문과 두 부모 및 병합 트리가 일치한다",
+      "evidence": [
+        "PR145-APPROVAL.json의 SHA-256은 47ab585094783ff14a1f82fff1f008070789742c12a117baf6bd06a0cd923ed8이다. 원문의 APPROVE는 04-13 준비에 한정된다. base d3aa8b121ce85462f008bf68867dcfe0676a720f와 head 73bb0bfaa2ed4d1b30d1d009bf62ee3482174f0d가 병합 eed16a7의 첫째·둘째 부모와 각각 일치한다. 승인 head와 병합 트리도 같다.",
+        "당시 승인 head에서 원문이 인용한 26개 파일의 행 범위 77건을 확인했다. 보고서의 PR CI 52412620369 및 main CI 52414825376은 사건 215의 구분과 일치한다. 04-13의 변경은 승인 근거 추가와 관측 시각 갱신뿐이며 P34는 계속 미실행이다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-14/p35-offline/PR145-APPROVAL.json:1-29",
+        "docs/poc/reports/tasks/04-14/p35-offline/PR145-APPROVAL.json:139-179",
+        "docs/poc/reports/tasks/04-14/p35-offline/REPORT.md:5",
+        "docs/poc/reports/tasks/04-14/p35-offline/SHA256SUMS:2",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:3-11",
+        "docs/poc/progress/events.jsonl:215",
+        "docs/poc/progress/state.json:1372-1395",
+        "docs/poc/progress/state.json:4909-4920",
+        "docs/poc/progress/state.json:8094-8102"
+      ],
+      "acceptance_limits": [
+        "CI 성공 여부와 외부 게시 상태는 로컬 문서 사이의 일관성까지만 대조했다. #145의 승인은 해당 준비 범위에만 적용된다."
+      ]
+    },
+    {
+      "id": "LEDGER",
+      "kind": "verification",
+      "blocking": false,
+      "title": "04-14와 P35 정식 판정 및 종속 작업의 보류 상태가 유지됐다",
+      "evidence": [
+        "기준 원장의 사건 214건 뒤에 #145 병합, L03 동결, 합성 결과 3건만 추가됐다. 기존 135회차가 모두 보존됐다. 04-14 근거 12건은 동결과 결과 사건의 근거를 합쳐 중복을 제거한 목록과 같다. 기준·동결 등록·검토 head의 원장을 각각 읽고 파생 파일 5개를 메모리에서 재구성했다. 세 커밋 모두 저장한 파일과 바이트 단위로 일치했다.",
+        "주계획은 73개 중 검수 완료 36개, 진행 1개, 조건 대기 4개, 미착수 32개다. 04-14는 조건 대기·unverified다. PASS는 P35-ISO-R1 회차에만 기재됐다. P35의 판정과 채택은 미판정이며 평가 종료는 false다.",
+        "04-07의 근거 349건과 기존 예산·사용자 결정·미확정 외부 효과가 유지됐다. 04-08·04-13·04-15의 조건 대기와 07-01·07-07의 선행도 그대로다. 05-04는 다음 준비 대상으로만 표시됐다."
+      ],
+      "refs": [
+        "docs/poc/progress/state.json:1397-1422",
+        "docs/poc/progress/state.json:4923-4956",
+        "docs/poc/progress/state.json:8145-8153",
+        "docs/poc/progress/state.json:8569-8576",
+        "docs/poc/progress/events.jsonl:214-217",
+        "docs/poc/progress/STATUS.md:13-19",
+        "docs/poc/progress/STATUS.md:43-46",
+        "docs/poc/progress/STATUS.md:67-79",
+        "docs/poc/progress/TASKS.md:41-42",
+        "docs/poc/progress/TASKS.md:47-49",
+        "docs/poc/progress/TASKS.md:54",
+        "docs/poc/progress/TASKS.md:62",
+        "docs/poc/progress/TASKS.md:68",
+        "docs/poc/progress/RESULTS.md:2358-2377",
+        "docs/poc/progress/RESUME.md:13-17",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:3455-3459",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:3814-3818",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:7-13",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:23"
+      ],
+      "acceptance_limits": [
+        "원장 간 일치는 R1 합성 PASS의 승인을 뜻하지 않는다. 04-07 수용 전 정식 배정·검수 및 종속 작업 해제는 보류한다. T08 A2의 전송·사용량·정리는 미확정이며 재전송 금지와 예산 유지 조건이 남는다. S0~S3 진입 여부는 변경하지 않는다."
+      ]
+    }
+  ]
+}

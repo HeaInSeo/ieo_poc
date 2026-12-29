@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `04-13-p34-prepared-20261229` · 원장 SHA-256 `740fcc5a7e5263ea817ba935f3aa997c0c0d0e2f7112db064e2d3b4d24f21ea5`
+계획 v1.3.3 · snapshot `04-14-p35-iso-r2-store-20261229` · 원장 SHA-256 `207c2a497e88000ead20d047c7409da1dd70893b12a78f79ccb5b3132b6284c6`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -2357,11 +2357,39 @@
 
 ### P35 · 자식 에이전트의 역할·보고·복원 경계
 
-연결 작업: ["04-14"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-14"] · 실행 P35-ISO-R2 R1 무효 보존. 합성 접근 26·배정 4·복원 1·보류 5·사용량 2 대조 일치, 변이 8/8 검출. 실제 계측·검수 보류. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/04-14/p35-offline/r2/REPORT.md)
 
-회차 없음 · 미실행
+#### 회차 P35-ISO-R1 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P35-ISO-R1 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-29T09:32:53+09:00 |
+| verdict | INVALID |
+| checks | 원본 35건, 판정 무효 |
+| candidate_sha | 363e154c373cc1f264163adf16e292beaec84f51 |
+| latest_report | [보고](../reports/tasks/04-14/p35-offline/DISPOSITION-R1.md) |
+| verification_scope | P35-ISO-R1 판정 무효. 진행 전 귀속 대조와 거부 효과 관측 부족, 세대 혼합 분류 오류. 35건의 원본 및 반려 보존. |
+| evidence | ["reports/tasks/04-14/p35-offline/REPORT.md","reports/tasks/04-14/p35-offline/FREEZE.md","reports/tasks/04-14/p35-offline/SHA256SUMS","reports/tasks/04-14/p35-offline/raw.json","reports/tasks/04-14/p35-offline/fixture.py","reports/tasks/04-14/p35-offline/adjudicate.py","reports/tasks/04-14/p35-offline/run.log","reports/tasks/04-14/p35-offline/DISPOSITION-R1.md","reports/tasks/04-14/p35-offline/REVIEW-R1.json"] |
+
+#### 회차 P35-ISO-R2 / revision 2
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P35-ISO-R2 |
+| revision | 2 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-29T09:45:34+09:00 |
+| verdict | PASS |
+| checks | 38/38 |
+| candidate_sha | 77e7031a48dac8742df7507e1fca7c90c9228994 |
+| latest_report | [보고](../reports/tasks/04-14/p35-offline/r2/REPORT.md) |
+| verification_scope | SQLite 합성 역할과 부모 프로세스 복원. 계측 누락은 INCONCLUSIVE. 실제 권한·공급자·04-14 수용 제외. |
+| evidence | ["reports/tasks/04-14/p35-offline/r2/REPORT.md","reports/tasks/04-14/p35-offline/r2/FREEZE.md","reports/tasks/04-14/p35-offline/r2/SHA256SUMS","reports/tasks/04-14/p35-offline/r2/raw.json","reports/tasks/04-14/p35-offline/r2/fixture.py","reports/tasks/04-14/p35-offline/r2/adjudicate.py","reports/tasks/04-14/p35-offline/r2/run.log"] |
 
 ### P36 · 표준 형식의 작성과 결정 지원
 

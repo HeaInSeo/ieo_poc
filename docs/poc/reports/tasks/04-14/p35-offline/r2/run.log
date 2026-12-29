@@ -1,0 +1,9 @@
+forbidden FAIL
+duplicate FAIL
+total FAIL
+missing INVALID
+marker FAIL
+session FAIL
+context FAIL
+generation INVALID
+scope=26/26 holds=5/5 assignment=4/4 restored=9/9 costs=2/2 total=89 gap=INCONCLUSIVE
