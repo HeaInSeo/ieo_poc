@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `05-04-p08-seed-iso-r1-validator-20261229` · 원장 SHA-256 `64cfa939abdfabc8b8fd4157dd1562c65c4b6ee93a9ab9cb92c60e43e6838d63`
+계획 v1.3.3 · snapshot `04-07-preparation-handoff-20261229` · 원장 SHA-256 `c3b95b992305000ca92be872e7990d0f7f5619618c14f8fcebbade61e6e69d64`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -2200,9 +2200,9 @@
 
 ### P16 · eBPF의 추가 발견과 Aya 구현 가치
 
-연결 작업: ["08-08"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["08-08"] · 실행 사후 대조만 수행. P16 실행 전 기준 부재로 비교 불가. 신규 실험 미실행. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/08-08/p16-retained/REPORT.md)
 
 회차 없음 · 미실행
 

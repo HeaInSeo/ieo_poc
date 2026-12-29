@@ -1,11 +1,11 @@
 {
   "schema_version": "console.poc.progress.v1",
   "plan_version": "v1.3.3",
-  "snapshot_id": "05-04-p08-seed-iso-r1-validator-20261229",
-  "snapshot_created_at": "2026-12-29T10:54:48+09:00",
-  "last_actual_work_observed_at": "2026-12-29T10:54:48+09:00",
+  "snapshot_id": "04-07-preparation-handoff-20261229",
+  "snapshot_created_at": "2026-12-29T11:38:14+09:00",
+  "last_actual_work_observed_at": "2026-12-29T11:38:14+09:00",
   "reporting_owner": "개발 에이전트 (Codex)",
-  "phase": "02-03 검수 완료 · X-01 검수 완료(후속 교정 병합) · 02-04 검수 완료(사용자 결정 (나): 항목 4·9 병합 PR #57 12bf34f·#58 31cfd5b) · 다음 순서 X-03 → X-04 → 02-05(승인) · gRPC 계획 개정 A4(X-03~X-07) · P28 개정 A5 · X-03 검수 완료(계약 0c243ee) · X-04 검수 완료(84c9668) · 02-05 진행(계획 병합 fda0f2b, 사용자 결정 2026-11-15로 착수) · X-08 검수 완료(1c21177) · 개정 A6(X-08: 02-04 항목 8 호출자 이월의 담당 작업, X-02·후속 실제 호출의 차단 조건) · 03-01 계약·색인·원본 대응표 작성 및 2차 교정 후 표적 시험 13/13, 검수 중 · 03-01 검수 완료(PR #96, main CI 4/4) · 03-02 준비 · 03-02 공통·저장소 전용 기준 작성, 격리 표적 9/9, 검토 후보 · 03-02 최초 독립 반려 교정 및 격리 재시험 10/10 · 03-02 로컬 교정 후보 독립 승인 · X-05 검수 완료(d27fa96 main CI 4/4) · 09-01 검수 완료(fcf1060 main CI 4/4) · 03-02 검수 완료(#99, 28c8b40 main CI 4/4) · X-06 검수 완료(#100, 298053b main CI 4/4) · 03-03 첫 반려 교정·격리 19/19 · 03-03 교정 후보 독립 승인(98503f0), 원장 통합 head 재검토 대기 · 03-03 검수 완료(#101, ad7628c main CI 4/4) · 03-04 검수 완료(#102, 0d8d74b main CI 4/4) · 03-05 로컬 후보 이미지 3개·격리 13/13 · 검수 중 · 03-05 검수 완료(#103, ed15dab main CI 4/4) · 09-02 교정 코드 독립 승인 및 통합 검수 중 · 09-02 검수 완료(#105, 72347b6 main CI 4/4) · 03-06 P22-B 격리 40/40 · 통합 head 검토 대기 · 03-06 검수 완료(#106, 9e220a4 main CI 4/4) · 03-08 P22-C 비용 로컬 비교 · 03-08 검수 완료(#107, 7920687 main CI 4/4) · 08-02 검수 완료(#109, 4508bcb main CI 4/4) · 08-03 관측 검증 준비 착수 · PR #121의 926d1fb 독립 승인·PR CI 4/4, 병합 9dc4f51의 main CI 4/4를 확인했다. 02-06 전체 수용은 재현 요청 실행기·영속 상태 전이 확인 대기. · 02-06 검수 완료. PR #121과 #123의 승인 SHA 및 필수 CI 확인. #123 병합 744e0a2의 main CI 4/4. · 02-06 최종 수용. #124의 d6c97ea 독립 승인 및 필수 CI 4/4, 병합 f802257 동일 SHA main CI 4/4로 로그 조회와 이미지 교체 복구를 확인했다. · 02-07 검수 완료. #125 1acf3b8 독립 승인 및 필수 CI 4/4, 병합 26745e1 동일 SHA main CI 4/4. · 02-08 검수 완료. #127 d4e75a8 독립 승인·필수 CI 4/4, 병합 82f6951 동일 SHA main CI 4/4. · 03-07 검수 완료. P08-COMMON 격리 12/12, #129 391390f 독립 승인·필수 CI 4/4, 병합 4427e28 동일 SHA main CI 4/4. · 04-01 검수 완료. P01 블라인드 최초 결함 발견 3/3, 반려 버전 16건 배정 0, 교정본 착수 3/3. #131 b5c320f 독립 승인·PR CI 4/4, 병합 a065498 동일 SHA main CI 4/4. · 04-02 검수 완료. P02 변경 감지·버전 적용·판정 대조 통과. #133 8c2f576 독립 승인·PR CI 4/4, 병합 1e6214a 동일 SHA main CI 4/4. · 04-05 검수 완료(#137, e11fc6b main CI 4/4) · 04-06 격리 검증 착수 · 04-06 격리 시험 6/6, 독립 검토 대기 · 04-06 검수 완료(#138, daef064 main CI 4/4) · 04-07 진행 중(역할 격리·고정 SHA 정상 대조 통과) · 04-07 검토 활동·독립 평가 전달 절차 격리 검증 · 04-07 부분 검토 반려와 교정 · 04-07 재접속·무효화·대체 인수 교정 · 04-07 권한 회수와 검토 결과 귀속 교정 · 04-07 PR #140 부분 병합과 시험 GitHub 변경 경쟁·정상 교정 확인 · #141 병합 main CI 통과. 04-07 독립 평가 대기 중 08-05 보충 대조와 검수 진행. · 08-05 P11 검수 완료(#142, 84ab59c main CI 4/4) · 04-15 P05-Q 기존 관측 대조 착수 · 04-15 P05-Q INCONCLUSIVE 조건 대기. 04-07 독립 평가 선행 조건 대기. · #143 main CI 4/4. 04-07 검수 보류 중 독립 격리 시험 분리 · 04-08 P13 독립 격리 시험 19/19. 04-07 검수 대기 · 04-08 R1-1 반려로 R1 판정 무효 · 04-08 P13 R2 격리 시험 19/19. 정식 검수 대기 · #144 병합 main CI 4/4 · 04-13 합성 입력·복원 절차 준비 · #145 main CI 4/4 · P35-ISO-R1 사전 동결 · 04-14 P35-ISO-R1 35/35 검수 보류 · P35 R1 무효 · R2 사전 동결 · 04-14 P35-ISO-R2 38/38 검수 보류 · 보존 증거 판정기 교정 · #146 main CI 4/4 · P08-SEED-ISO-R1 사전 동결 · 05-04 P08-SEED-ISO-R1 12/12 검수 보류",
+  "phase": "02-03 검수 완료 · X-01 검수 완료(후속 교정 병합) · 02-04 검수 완료(사용자 결정 (나): 항목 4·9 병합 PR #57 12bf34f·#58 31cfd5b) · 다음 순서 X-03 → X-04 → 02-05(승인) · gRPC 계획 개정 A4(X-03~X-07) · P28 개정 A5 · X-03 검수 완료(계약 0c243ee) · X-04 검수 완료(84c9668) · 02-05 진행(계획 병합 fda0f2b, 사용자 결정 2026-11-15로 착수) · X-08 검수 완료(1c21177) · 개정 A6(X-08: 02-04 항목 8 호출자 이월의 담당 작업, X-02·후속 실제 호출의 차단 조건) · 03-01 계약·색인·원본 대응표 작성 및 2차 교정 후 표적 시험 13/13, 검수 중 · 03-01 검수 완료(PR #96, main CI 4/4) · 03-02 준비 · 03-02 공통·저장소 전용 기준 작성, 격리 표적 9/9, 검토 후보 · 03-02 최초 독립 반려 교정 및 격리 재시험 10/10 · 03-02 로컬 교정 후보 독립 승인 · X-05 검수 완료(d27fa96 main CI 4/4) · 09-01 검수 완료(fcf1060 main CI 4/4) · 03-02 검수 완료(#99, 28c8b40 main CI 4/4) · X-06 검수 완료(#100, 298053b main CI 4/4) · 03-03 첫 반려 교정·격리 19/19 · 03-03 교정 후보 독립 승인(98503f0), 원장 통합 head 재검토 대기 · 03-03 검수 완료(#101, ad7628c main CI 4/4) · 03-04 검수 완료(#102, 0d8d74b main CI 4/4) · 03-05 로컬 후보 이미지 3개·격리 13/13 · 검수 중 · 03-05 검수 완료(#103, ed15dab main CI 4/4) · 09-02 교정 코드 독립 승인 및 통합 검수 중 · 09-02 검수 완료(#105, 72347b6 main CI 4/4) · 03-06 P22-B 격리 40/40 · 통합 head 검토 대기 · 03-06 검수 완료(#106, 9e220a4 main CI 4/4) · 03-08 P22-C 비용 로컬 비교 · 03-08 검수 완료(#107, 7920687 main CI 4/4) · 08-02 검수 완료(#109, 4508bcb main CI 4/4) · 08-03 관측 검증 준비 착수 · PR #121의 926d1fb 독립 승인·PR CI 4/4, 병합 9dc4f51의 main CI 4/4를 확인했다. 02-06 전체 수용은 재현 요청 실행기·영속 상태 전이 확인 대기. · 02-06 검수 완료. PR #121과 #123의 승인 SHA 및 필수 CI 확인. #123 병합 744e0a2의 main CI 4/4. · 02-06 최종 수용. #124의 d6c97ea 독립 승인 및 필수 CI 4/4, 병합 f802257 동일 SHA main CI 4/4로 로그 조회와 이미지 교체 복구를 확인했다. · 02-07 검수 완료. #125 1acf3b8 독립 승인 및 필수 CI 4/4, 병합 26745e1 동일 SHA main CI 4/4. · 02-08 검수 완료. #127 d4e75a8 독립 승인·필수 CI 4/4, 병합 82f6951 동일 SHA main CI 4/4. · 03-07 검수 완료. P08-COMMON 격리 12/12, #129 391390f 독립 승인·필수 CI 4/4, 병합 4427e28 동일 SHA main CI 4/4. · 04-01 검수 완료. P01 블라인드 최초 결함 발견 3/3, 반려 버전 16건 배정 0, 교정본 착수 3/3. #131 b5c320f 독립 승인·PR CI 4/4, 병합 a065498 동일 SHA main CI 4/4. · 04-02 검수 완료. P02 변경 감지·버전 적용·판정 대조 통과. #133 8c2f576 독립 승인·PR CI 4/4, 병합 1e6214a 동일 SHA main CI 4/4. · 04-05 검수 완료(#137, e11fc6b main CI 4/4) · 04-06 격리 검증 착수 · 04-06 격리 시험 6/6, 독립 검토 대기 · 04-06 검수 완료(#138, daef064 main CI 4/4) · 04-07 진행 중(역할 격리·고정 SHA 정상 대조 통과) · 04-07 검토 활동·독립 평가 전달 절차 격리 검증 · 04-07 부분 검토 반려와 교정 · 04-07 재접속·무효화·대체 인수 교정 · 04-07 권한 회수와 검토 결과 귀속 교정 · 04-07 PR #140 부분 병합과 시험 GitHub 변경 경쟁·정상 교정 확인 · #141 병합 main CI 통과. 04-07 독립 평가 대기 중 08-05 보충 대조와 검수 진행. · 08-05 P11 검수 완료(#142, 84ab59c main CI 4/4) · 04-15 P05-Q 기존 관측 대조 착수 · 04-15 P05-Q INCONCLUSIVE 조건 대기. 04-07 독립 평가 선행 조건 대기. · #143 main CI 4/4. 04-07 검수 보류 중 독립 격리 시험 분리 · 04-08 P13 독립 격리 시험 19/19. 04-07 검수 대기 · 04-08 R1-1 반려로 R1 판정 무효 · 04-08 P13 R2 격리 시험 19/19. 정식 검수 대기 · #144 병합 main CI 4/4 · 04-13 합성 입력·복원 절차 준비 · #145 main CI 4/4 · P35-ISO-R1 사전 동결 · 04-14 P35-ISO-R1 35/35 검수 보류 · P35 R1 무효 · R2 사전 동결 · 04-14 P35-ISO-R2 38/38 검수 보류 · 보존 증거 판정기 교정 · #146 main CI 4/4 · P08-SEED-ISO-R1 사전 동결 · 05-04 P08-SEED-ISO-R1 12/12 검수 보류 · #147 main CI 4/4 · P16-RET-R1 사후 자료 대조 기준 동결 · 08-08 사후 대조 · 준비 5건 반영, 04-07 독립 평가 대기",
   "visibility": "GITHUB_PUBLIC · 익명 HTTP 200 확인(main 병합 기준 화면)",
   "baselines": {
     "main_tasks": 73,
@@ -13,8 +13,8 @@
     "main_experiments": 31,
     "followup_candidates": 5
   },
-  "current_task": "05-04",
-  "next_task": "08-08",
+  "current_task": "04-07",
+  "next_task": "04-08",
   "tasks": [
     {
       "task_id": "01-01",
@@ -901,7 +901,7 @@
       "group": "핵심",
       "kind": "검증",
       "status": "진행",
-      "last_observed_at": "2026-12-29T07:55:24+09:00",
+      "last_observed_at": "2026-12-29T11:38:14+09:00",
       "latest_report": "reports/tasks/04-07/p07/GITHUB-20261228.md",
       "result_state": "04-07 진행 중. 제67차 독립 승인 0606899와 필수 검사 확인 뒤 PR #140 부분 병합, 4370ab4 main CI 4/4. 시험 PR #4 옛 승인 병합 409, PR #5 교정본 e626a34 독립 승인과 필수 검사 2/2, 조건부 병합 2e717d1 main CI 1/1. T08 보류.",
       "verification_level": "verified",
@@ -1254,9 +1254,14 @@
         "reports/tasks/04-07/p07/evidence/github-20261228.json",
         "reports/tasks/04-07/p07-sequencing/DECISION.md",
         "reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md",
-        "reports/tasks/04-07/p07-sequencing/schedule.py"
+        "reports/tasks/04-07/p07-sequencing/schedule.py",
+        "reports/tasks/04-08/p13-receipt/r2/REPORT.md",
+        "reports/tasks/04-13/p34-preparation/PREPARE.md",
+        "reports/tasks/04-14/p35-offline/r2/REPORT.md",
+        "reports/tasks/05-04/p08-seed/REPORT.md",
+        "reports/tasks/08-08/p16-retained/REPORT.md"
       ],
-      "next_action": "#141 main CI 4/4 확인. R27-2 교정과 제67차 검토 각 1/1 사용, 이전 이력 보존. PR #140과 시험 PR #5 병합 완료, 시험 PR #4 미병합 보존. 04-07 독립 평가의 분리 조건과 독립적인 복구 수단이 확인될 때 재개한다. T08 A2는 새 독립 감사 증거로만 원래 전송·사용량을 대조한다. 재전송 금지. 04-08 격리 시험을 먼저 진행한다. 정식 배정과 검수는 04-07 검수 후에 한다.",
+      "next_action": "#141 main CI 4/4 확인. R27-2 교정과 제67차 검토 각 1/1 사용, 이전 이력 보존. PR #140과 시험 PR #5 병합 완료, 시험 PR #4 미병합 보존. 04-07 독립 평가의 분리 조건과 독립적인 복구 수단이 확인될 때 재개한다. T08 A2는 새 독립 감사 증거로만 원래 전송·사용량을 대조한다. 재전송 금지. 선행을 유지한 5건의 준비 완료. 04-07 검수 후 04-08의 격리 증거 적용 범위를 다시 확인한다.",
       "unresolved": "착수 시 기록(시험 환경 reports/workspace/test-env-assets-20261112/ASSETS.md §3): GH1·GH2·GH3 연결 필요 — GH1 개발 GitHub App 단기 토큰, GH2 Guardrail 자격, GH3 독립 판정 필수 체크, GH4 main 보호에 GH3 추가·승인 수 0/허용 액션 all 처분, GH5 설정 승인 주체·제안자 분리. HeaInSeo/ieo_poc_test의 repository-smoke는 연결 확인용이며 독립 판정 아님. App·자격 발급은 사용자. 저장소 준비는 완료 수에 넣지 않음 · 런타임 계약 rev 6 §10 항목 6(개발 Bash 허용 목록을 P07 위협 모형의 경계로 세지 않음) · 개정 A2 이월(02-02): 비공개 평가 세트의 강한 봉인·OS 권한으로 개발 계정의 정답 접근 차단 실증을 P07 숨긴 결함 회차 착수 전에 처리. 독립 평가 호스트의 표식 접근 검증 완료: reports/tasks/04-07/p07/VAULT-ACCESS.md. 합성 사례 2건의 봉인 영수증 접수 완료: reports/tasks/04-07/p07/EVAL-SEAL.md. S0 전 역할 격리 실증 완료. 숨긴 결함 회차 대기. 보관소 계획: reports/tasks/02-02/eval-vault-plan-20261112/PLAN.md · 02-04 수용 이월 1b(사용자 결정 2026-11-15): 실제 GitHub 증거 수집·PR 작성자 신원(F4)·PR 수준 검토 상태(N5)의 실제 연결은 GH1~GH5 충족 뒤 이 연결 작업(04-07·05-01~05-03)과 EARLY-01에서 한다. GH1~GH5 미충족이면 착수하지 않는다 · F4 규칙(사용자 결정 2026-11-15, User_Decisions_2026-11-15_0205-x08.md §2.1): GitHub 검토 독립성은 숫자 user id로 대조하고, “변경 작성자”는 PR 작성자 id와 그 repo 개발 역할 GitHub 신원(App 봇 id 포함)의 집합이다. 실제 수집 연결 때 판정 정책 G3 새 버전(digest·독립 검토)과 증거 review의 reviewer_id·author_id, 코디네이터 설정의 repo별 역할 GitHub 신원을 함께 반영 · 2026-12-14 후속 대조. EARLY-01과 04-03의 App 발행·회수 증거를 재사용하고 필수 검사·발행자·기존 PR 3건을 재조회했다. 이번 별도 회차의 검토 단계 권한 회수, 실제 GitHub head 경쟁과 독립 평가는 남아 있다. · 2026-12-20 별도 회수 대조와 격리 검토 대기 전이 확인. 최초 회수 후 200은 보존한다. 실제 독립 승인과 head 경합 시험, T08 A2 대조가 남아 있다. · 2026-12-27 시험 PR #4에서 독립 승인 후 변경 1건의 옛 SHA 조건부 병합을 409로 거부했다. 변경 3건의 늦은 결과는 격리 재생에서 보존했다. · 2026-12-28 시험 PR #5 정상 교정본 독립 승인·병합 및 main 검사 완료. T08 A2는 실행·사용량·정리 미확정, 재전송 보류. 독립 관리 경계 재확인과 숨긴 결함 평가 대기."
     },
     {
@@ -1310,7 +1315,7 @@
         "reports/tasks/04-08/p13-receipt/r2/raw/E06.json",
         "reports/tasks/04-13/p34-preparation/PR144-APPROVAL.json"
       ],
-      "next_action": "04-07 검수 후 정식 배정과 증거 적용 범위 대조. 04-13 합성 준비로 이어간다."
+      "next_action": "04-07 검수 후 정식 배정과 증거 적용 범위 대조."
     },
     {
       "task_id": "04-09",
@@ -1391,7 +1396,7 @@
         "reports/tasks/04-07/p07/GITHUB-20261228.md",
         "reports/tasks/04-14/p35-offline/PR145-APPROVAL.json"
       ],
-      "next_action": "04-07 수용과 P34 전용 사전 조건이 갖춰질 때 실제 실험을 분리한다. 다음은 04-14의 합성 준비다."
+      "next_action": "04-07 수용과 P34 전용 사전 조건이 갖춰질 때 실제 실험을 분리한다."
     },
     {
       "task_id": "04-14",
@@ -1434,7 +1439,7 @@
         "reports/tasks/04-14/p35-offline/r2/stored_rows.log",
         "reports/tasks/05-04/p08-seed/PR146-APPROVAL.json"
       ],
-      "next_action": "04-07 수용 후 실제 분리와 사용량 검증. 다음은 05-04의 독립 격리 범위다."
+      "next_action": "04-07 수용 후 실제 분리와 사용량 검증."
     },
     {
       "task_id": "04-15",
@@ -1530,7 +1535,7 @@
       "group": "핵심",
       "kind": "검증",
       "status": "조건 대기",
-      "last_observed_at": "2026-12-29T10:54:48+09:00",
+      "last_observed_at": "2026-12-29T11:34:05+09:00",
       "latest_report": "reports/tasks/05-04/p08-seed/REPORT.md",
       "result_state": "SEED 한정 12/12, 재생성 6/6, 변이 5/5 검출. P08 전체 판정·05-04 수용·승격 보류.",
       "verification_level": "unverified",
@@ -1552,9 +1557,10 @@
         "reports/tasks/05-04/p08-seed/REVIEW-R1.json",
         "reports/tasks/05-04/p08-seed/regression.py",
         "reports/tasks/05-04/p08-seed/regression-before.log",
-        "reports/tasks/05-04/p08-seed/regression-after.log"
+        "reports/tasks/05-04/p08-seed/regression-after.log",
+        "reports/tasks/08-08/p16-retained/PR147-APPROVAL.json"
       ],
-      "next_action": "04-07 수용 후 외부 검사와 실제 적용 범위 대조. 다음은 08-08의 기존 관측 비교다."
+      "next_action": "04-07 수용 후 외부 검사와 실제 적용 범위 대조."
     },
     {
       "task_id": "05-05",
@@ -1917,13 +1923,27 @@
       "track": "main",
       "group": "확장",
       "kind": "평가",
-      "status": "미착수",
-      "last_observed_at": null,
-      "latest_report": null,
-      "result_state": "미실행",
+      "status": "조건 대기",
+      "last_observed_at": "2026-12-29T11:38:14+09:00",
+      "latest_report": "reports/tasks/08-08/p16-retained/REPORT.md",
+      "result_state": "P16-RET-R1 보존 자료 대조. P09 18행과 P10 7사례 각각 관측 전 판정 쌍 없음. 추가 발견·오탐·미탐·증분 비용 산정 불가, Aya·정식 판정 보류.",
       "verification_level": "unverified",
-      "evidence": [],
-      "next_action": null
+      "evidence": [
+        "reports/tasks/08-08/p16-retained/FREEZE.md",
+        "reports/tasks/04-07/p07-sequencing/DECISION.md",
+        "reports/tasks/01-03/staged-freeze-20261112/freeze_register.json",
+        "reports/tasks/08-03/p09-observation-20261119/REPORT.md",
+        "reports/tasks/08-04/p10-defensive-20261119/REPORT.md",
+        "reports/tasks/04-07/p07/GITHUB-20261228.md",
+        "reports/tasks/03-07/p08-common/ACCEPTANCE.md",
+        "reports/tasks/08-08/p16-retained/REPORT.md",
+        "reports/tasks/08-08/p16-retained/INPUTS.sha256",
+        "reports/tasks/08-08/p16-retained/compare.py",
+        "reports/tasks/08-08/p16-retained/comparison.json",
+        "reports/tasks/08-08/p16-retained/44516175173.json",
+        "reports/tasks/08-08/p16-retained/44520476538.json"
+      ],
+      "next_action": "04-07 검수 후 같은 후보·사례에서 관측 전 독립 판정과 비용 기준을 확보한다. 새 계측과 Aya는 보류한다."
     },
     {
       "task_id": "09-01",
@@ -4716,12 +4736,12 @@
       "task_ids": [
         "08-08"
       ],
-      "execution_state": "미실행",
+      "execution_state": "사후 대조만 수행. P16 실행 전 기준 부재로 비교 불가. 신규 실험 미실행.",
       "verdict": "미판정",
       "evaluation_closed": false,
       "adoption": "미판정",
       "runs": [],
-      "latest_report": null
+      "latest_report": "reports/tasks/08-08/p16-retained/REPORT.md"
     },
     {
       "experiment_id": "P17",
@@ -8368,14 +8388,82 @@
         "reports/tasks/05-04/p08-seed/regression-before.log",
         "reports/tasks/05-04/p08-seed/regression-after.log"
       ]
+    },
+    {
+      "event_id": "05-04-PR147-MERGED-20261229",
+      "event_revision": 1,
+      "task_id": "05-04",
+      "observed_at": "2026-12-29T11:34:05+09:00",
+      "state": "PR #147 승인 ad3e34b, CI 52430471510 4/4, 조건부 병합 8d38365 main CI 52432004714 4/4. SEED 격리 재현만 12/12. 실제 적용, 승격과 수용 보류.",
+      "evidence": [
+        "reports/tasks/08-08/p16-retained/PR147-APPROVAL.json",
+        "reports/tasks/05-04/p08-seed/REPORT.md"
+      ]
+    },
+    {
+      "event_id": "08-08-P16-RET-R1-FREEZE-20261229",
+      "event_revision": 1,
+      "task_id": "08-08",
+      "observed_at": "2026-12-29T11:34:05+09:00",
+      "state": "08-08 P16-RET-R1 기존 자료 대조 기준 동결. 원실험 사전 판정·실측·실제 검수 보류.",
+      "evidence": [
+        "reports/tasks/08-08/p16-retained/FREEZE.md",
+        "reports/tasks/04-07/p07-sequencing/DECISION.md",
+        "reports/tasks/01-03/staged-freeze-20261112/freeze_register.json",
+        "reports/tasks/08-03/p09-observation-20261119/REPORT.md",
+        "reports/tasks/08-04/p10-defensive-20261119/REPORT.md",
+        "reports/tasks/04-07/p07/GITHUB-20261228.md",
+        "reports/tasks/03-07/p08-common/ACCEPTANCE.md"
+      ],
+      "freeze": {
+        "item_id": "L03",
+        "decision": "D10",
+        "run_id": "P16-RET-R1",
+        "owner": "A1-솔개",
+        "frozen_at": "2026-12-29T11:33:46+09:00",
+        "sha256": "ba45cc7fdf59eebc33bb271142cd7ac4bdf3c4c1d4cc4b886bec404756420bf5",
+        "document": "reports/tasks/08-08/p16-retained/FREEZE.md"
+      }
+    },
+    {
+      "event_id": "08-08-P16-RET-R1-20261229",
+      "event_revision": 1,
+      "task_id": "08-08",
+      "observed_at": "2026-12-29T11:38:14+09:00",
+      "state": "P16-RET-R1 보존 자료 대조. P09 18행과 P10 7사례 각각 관측 전 판정 쌍 없음. 추가 발견·오탐·미탐·증분 비용 산정 불가, Aya·정식 판정 보류.",
+      "evidence": [
+        "reports/tasks/08-08/p16-retained/REPORT.md",
+        "reports/tasks/08-08/p16-retained/FREEZE.md",
+        "reports/tasks/08-08/p16-retained/INPUTS.sha256",
+        "reports/tasks/08-08/p16-retained/compare.py",
+        "reports/tasks/08-08/p16-retained/comparison.json",
+        "reports/tasks/08-08/p16-retained/44516175173.json",
+        "reports/tasks/08-08/p16-retained/44520476538.json"
+      ]
+    },
+    {
+      "event_id": "04-07-PREPARATION-HANDOFF-20261229",
+      "event_revision": 1,
+      "task_id": "04-07",
+      "observed_at": "2026-12-29T11:38:14+09:00",
+      "state": "일정 분리 5건의 준비 범위 반영. 주계획 36/73 검수, 진행 1·조건 대기 6·미착수 30. 04-07 독립 평가와 04-15 자연 한도 사건은 별도 대기.",
+      "evidence": [
+        "reports/tasks/04-07/p07-sequencing/DECISION.md",
+        "reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md",
+        "reports/tasks/04-08/p13-receipt/r2/REPORT.md",
+        "reports/tasks/04-13/p34-preparation/PREPARE.md",
+        "reports/tasks/04-14/p35-offline/r2/REPORT.md",
+        "reports/tasks/05-04/p08-seed/REPORT.md",
+        "reports/tasks/08-08/p16-retained/REPORT.md"
+      ]
     }
   ],
   "resume": {
-    "last_verified_stage": "#146 병합 f2c9cdb, main CI 52425316791 4/4. SEED 한정 12/12, 재생성 6/6, 변이 5/5 검출. P08 전체 판정·05-04 수용·승격 보류. P08-SEED 742d739 독립 반려 뒤 판정기 교정. 기대값 부분 일치 제거와 종료 증거 점검. 보존본 회귀 30건 실패·58건 무효, 원본 12건 유지.",
-    "workspace": "05-04 전용 격리 작업공간",
-    "branch_sha": "task/0504-seed-replay · 기준 main f2c9cdb · 동결 b4eb2e8 · 실행 ae7c97f",
+    "last_verified_stage": "#147 승인 ad3e34b · 병합 8d38365 main CI 52432004714 4/4. P16-RET-R1 보존 자료 대조. P09 18행과 P10 7사례 각각 관측 전 판정 쌍 없음. 추가 발견·오탐·미탐·증분 비용 산정 불가, Aya·정식 판정 보류.",
+    "workspace": "08-08 사후 대조 및 04-07 인계",
+    "branch_sha": "task/0808-retained-observations · 기준 main 8d38365",
     "plan_and_spec": "v1.3.3-A1·A2·A3·A4·A5·A6·A7 · 명세 9개 중 6개 rev 5 · POC-02 rev 7 · POC-04 rev 6 · POC-07 rev 6 · 프로파일 poc-acceptance-v1.3.3 rev 7(02-08·04-11·07-05)·rev 6(02-02)·rev 5 · contract_revision 4 · package sha256 122b031dd8ba5f7ff8b57545fb96f61acd4d79ad787057edf5780d92f7e494e9 · 런타임 계약 revision 18(단계 8 전 PR, 이 PR) · OpenAPI 0.17.1(이 PR)",
-    "running": "격리 시험 종료. T08 A2 HOLD=NO_RETRY.",
+    "running": "신규 실험 없음. T08 A2 HOLD=NO_RETRY.",
     "unresolved_external_effects": [
       "T08 A2 인계 이후 전송·사용량·정리 미확정. 재전송 및 새 자격 발급 금지."
     ],
@@ -8801,12 +8889,15 @@
       "reports/tasks/05-04/p08-seed/PR146-APPROVAL.json",
       "reports/tasks/05-04/p08-seed/FREEZE.md",
       "reports/tasks/05-04/p08-seed/REPORT.md",
-      "reports/tasks/05-04/p08-seed/REVIEW-R1.json"
+      "reports/tasks/05-04/p08-seed/REVIEW-R1.json",
+      "reports/tasks/08-08/p16-retained/PR147-APPROVAL.json",
+      "reports/tasks/08-08/p16-retained/FREEZE.md",
+      "reports/tasks/08-08/p16-retained/REPORT.md"
     ],
-    "pending_index_updates": "36/73 검수 완료 유지. 05-04 격리 결과 반영. 정식 배정·최종 검수 해제 0건.",
-    "next_action": "이번 PR의 승인·필수 CI·병합·main CI 확인 후 08-08 준비 범위로 이어간다. 04-07 독립 평가의 분리 조건과 독립적인 복구 수단이 확인될 때 재개한다. T08 A2는 새 독립 감사 증거로만 원래 전송·사용량을 대조한다. 재전송 금지. 별도 승인 회차에서 자연 발생한 한도 거부, 공유·독립 그룹별 실제 영향, 스케줄러 해소 확인과 단일 인수·실제 행동을 같은 사건으로 대조한다. P05-Q는 일반 작업과 최소 S0를 막지 않는다.",
+    "pending_index_updates": "최신 GitHub main과 동일 SHA의 독립 검토·CI 원본 및 병합 CI를 대조한다. 준비 결과로 배정이나 검수 승격 금지.",
+    "next_action": "04-07 독립 평가의 관리 권한 분리와 독립적인 복구 수단이 확인될 때 재개한다. 현장 방문 전에는 방문이 필요한 작업과 복구 예상 시간을 운영자에게 미리 알린다. T08 A2는 독립 감사 증거로 원래 전송·사용량·정리만 대조한다. 새 자격·재전송·예산 초기화 금지. 04-07 검수 뒤 04-08 적용 범위 대조. 04-15는 별도 승인 회차의 자연 한도 사건이 있을 때만 대조한다. 별도 Claude → Codex 실측은 조건 대기다.",
     "resume_check": "git log origin/main, gh pr list, state.json SHA, reports/ 파일을 대조. 이미 병합된 PR·게시된 검토 댓글을 재발행하지 않는다.",
-    "current_work": "05-04 P08-SEED-ISO-R1 격리 결과 검토 · 04-07 독립 평가와 04-15 실측 대기",
+    "current_work": "일정 분리 5건의 준비 범위 반영. 주계획 36/73 검수, 진행 1·조건 대기 6·미착수 30. 04-07 독립 평가와 04-15 자연 한도 사건은 별도 대기.",
     "blocking": "X-08 검수 완료(이 기록) 뒤에도 실제 모델 호출은 각자의 남은 전제 뒤에만: 02-05 단계 8은 승인된 02-05 예산·예산 이름·상한 코드 PR·단계 3·4 병합(완료)·1c21177 이후 빌드로 재배치, X-02는 executable 등록·의미 검토 등. 모델 호출 없는 작업은 막지 않음. gRPC(X-03·X-04) 미완료는 02-05를 막지 않음(X-04가 늦으면 02-05는 HTTP). 실제 GitHub 수집(1b)은 GH1~GH5 뒤 04-07·05-01~05-03·EARLY-01. 실제 중간 정지는 04-05의 결정안 승인 전 금지 · 단계 4부터 코디네이터 중앙 기록 supervisor는 전달 없는 takeover를 거부하므로 실제 회차(단계 8)는 deliverAssignment 경로로 한다 · 02-05 단계 8과 단계 9 수용 완료. 02-06 선행 조건 충족. 실제 failover 첫 시험은 WAITING_FOR_PREREQUISITE. · 실제 GitHub 권한 회수·head 경쟁·역할 격리는 04-07/P07, 보호 규칙·App 설정은 05-03/P23에서 검증한다.",
     "budget": "02-04: 7/12회 사용(40.666초, billable 33,948, cache_read 121,189), 예비 개발 2·Guardrail 3 미사용 유지. 추가 청구 허용 USD 0, 유료 API 전환·추가 결제·크레딧 구매 금지, 예산 초기화·전용 금지(종료된 01-04 예산 포함), 미계측 사용량을 0으로 두거나 자동 재시도하지 않음. X-02 예산(6회·회당 3,600초·총 14,400초·3M·cache_read 30M)은 X-08 검수 완료와 X-02 남은 조건 뒤에만 · 02-05 실제 회차 예산(사용자 결정 2026-11-15 (나)): 계획 3회(개발 R1·R2, Guardrail G1) + 개발 전용 예비 1회, 역할 몫 개발 3회·1,800초·150,000·1,500,000 / Guardrail 1회·600초·50,000·500,000, 회당 600초·총 2,400초, 합산 토큰 200,000, cache_read 2,000,000, USD 0, 예산 검사는 컨테이너 밖. 단계 8에만, X-08 검수 완료와 예산 코드 PR 뒤 · 02-05 예산 코드(BUDGET_0205)와 예비 표식 규칙(사용자 결정 2026-11-17)은 이 PR. 코드에 있어도 실제 호출은 단계 8 전제 뒤에만",
     "user_decisions": [
