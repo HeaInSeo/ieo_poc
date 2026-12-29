@@ -1,0 +1,36 @@
+Python 3.6.8
+Python 3.11.13
+8.0.0
+    "gitVersion": "v1.35.0",
+test_ambiguous_context_stops_before_queries (__main__.Comparison) ... ok
+test_bad_reference_before_read (__main__.Comparison) ... ok
+test_counts_and_redaction (__main__.Comparison) ... ok
+test_empty (__main__.Comparison) ... ok
+test_history_diff_and_missing_vm (__main__.Comparison) ... ok
+test_malformed_or_unready (__main__.Comparison) ... ok
+test_read_error (__main__.Comparison) ... ok
+test_reordered (__main__.Comparison) ... ok
+test_same_counts_different_identity (__main__.Comparison) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.024s
+
+OK
+test_ambiguous_context_stops_before_queries (__main__.Comparison.test_ambiguous_context_stops_before_queries) ... ok
+test_bad_reference_before_read (__main__.Comparison.test_bad_reference_before_read) ... ok
+test_counts_and_redaction (__main__.Comparison.test_counts_and_redaction) ... ok
+test_empty (__main__.Comparison.test_empty) ... ok
+test_history_diff_and_missing_vm (__main__.Comparison.test_history_diff_and_missing_vm) ... ok
+test_malformed_or_unready (__main__.Comparison.test_malformed_or_unready) ... ok
+test_read_error (__main__.Comparison.test_read_error) ... ok
+test_reordered (__main__.Comparison.test_reordered) ... ok
+test_same_counts_different_identity (__main__.Comparison.test_same_counts_different_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.022s
+
+OK
+AMBIGUOUS_CONTEXT held=1 inventory_commands=0
+SYNTHETIC virsh=test kubectl=loopback initial=1 equal=1 changed=1 incomplete=1
+AMBIGUOUS_CONTEXT held=1 inventory_commands=0
+SYNTHETIC virsh=test kubectl=loopback initial=1 equal=1 changed=1 incomplete=1

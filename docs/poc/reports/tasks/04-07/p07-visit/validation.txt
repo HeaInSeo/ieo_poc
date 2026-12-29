@@ -1,0 +1,32 @@
+Python 3.6.8
+Python 3.11.13
+8.0.0
+    "gitVersion": "v1.35.0",
+test_bad_reference_before_read (__main__.Comparison) ... ok
+test_counts_and_redaction (__main__.Comparison) ... ok
+test_empty (__main__.Comparison) ... ok
+test_history_diff_and_missing_vm (__main__.Comparison) ... ok
+test_malformed_or_unready (__main__.Comparison) ... ok
+test_read_error (__main__.Comparison) ... ok
+test_reordered (__main__.Comparison) ... ok
+test_same_counts_different_identity (__main__.Comparison) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.021s
+
+OK
+test_bad_reference_before_read (__main__.Comparison.test_bad_reference_before_read) ... ok
+test_counts_and_redaction (__main__.Comparison.test_counts_and_redaction) ... ok
+test_empty (__main__.Comparison.test_empty) ... ok
+test_history_diff_and_missing_vm (__main__.Comparison.test_history_diff_and_missing_vm) ... ok
+test_malformed_or_unready (__main__.Comparison.test_malformed_or_unready) ... ok
+test_read_error (__main__.Comparison.test_read_error) ... ok
+test_reordered (__main__.Comparison.test_reordered) ... ok
+test_same_counts_different_identity (__main__.Comparison.test_same_counts_different_identity) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.018s
+
+OK
+SYNTHETIC virsh=test kubectl=loopback initial=1 equal=1 changed=1 incomplete=1
+SYNTHETIC virsh=test kubectl=loopback initial=1 equal=1 changed=1 incomplete=1
