@@ -1,0 +1,6 @@
+skip FAIL
+image INVALID
+profile INVALID
+reuse INVALID
+missing INVALID
+cases=12/12 pairs=6/6 go version go1.26.9 linux/amd64 {'pass': 16, 'fail': 6} skipped=0

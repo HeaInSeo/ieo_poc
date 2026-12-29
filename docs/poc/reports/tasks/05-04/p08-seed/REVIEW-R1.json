@@ -1,0 +1,232 @@
+{
+  "head": "742d739092f4cdd0f9a5ee8d5e2bd14452893c89",
+  "base": "f2c9cdb668a0f6449be383b12a002acd766d4963",
+  "verdict": "REQUEST_CHANGES",
+  "findings": [
+    {
+      "id": "R1-1",
+      "kind": "defect",
+      "blocking": true,
+      "severity": "P2",
+      "file": "docs/poc/reports/tasks/05-04/p08-seed/verify.py",
+      "line": 60,
+      "end_line": 62,
+      "title": "기대값이 60으로 바뀐 계약 실패도 6을 기대한 실패로 인정해 PASS를 반환한다",
+      "evidence": [
+        "동결한 계약은 Double(3)의 기대값을 6으로 정했다. 판정기는 TestContract의 출력 전체에서 ‘Double(3) got 3, want 6’이라는 부분 문자열의 출현 횟수만 센다.",
+        "2-removed-external.json 37행의 메모리 사본에서 진단 한 곳의 ‘want 6’을 ‘want 60’으로 바꿨다. verdict()는 PASS를 반환했고 controls()와 verify()의 출력도 verdict.log와 같았다. ‘want 7’로 바꾸면 FAIL이었다.",
+        "두 세대의 failure 양쪽 경로와 removed 외부 경로에서 한 번에 한 기록만 바꿔 대조했다. ‘want 60’은 6건 모두 PASS였고 ‘want 7’은 6건 모두 FAIL이었다."
+      ],
+      "impact": "외부 경로에서 고정한 계약과 다른 기대값으로 실패한 기록도 계약 위반 검출 건수와 재생성 일치 건수에 포함된다. 두 세대 중 한쪽의 진단이 달라도 판정 결과만 같으면 쌍 비교를 통과한다.",
+      "requested_change": "TestContract의 실패 진단에서 호출, 실제값, 기대값을 끝까지 대조해 3과 6이 정확히 일치하는 경우만 검출로 센다. 다른 기대값이 명시된 경우는 FAIL로 분류하고, 60과 7을 각각 넣은 보존본 사본으로 확인한다.",
+      "refs": [
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:49-63",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:74-80",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:93-119",
+        "docs/poc/reports/tasks/05-04/p08-seed/FREEZE.md:17",
+        "docs/poc/reports/tasks/05-04/p08-seed/FREEZE.md:30-34",
+        "docs/poc/reports/tasks/05-04/p08-seed/policy/double_test.go:11-15",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-removed-external.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-removed-external.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-failure-external.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-failure-external.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-failure-candidate.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-failure-candidate.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/verdict.log:1-6"
+      ],
+      "acceptance_limits": [
+        "보존된 실패 6건에는 모두 올바른 진단이 있다. SHA256SUMS는 보존 후의 바이트 변경을 검출한다. 이 지적은 수집된 진단을 해석하는 판정 로직에 한정한다."
+      ]
+    },
+    {
+      "id": "R1-2",
+      "kind": "defect",
+      "blocking": true,
+      "severity": "P2",
+      "file": "docs/poc/reports/tasks/05-04/p08-seed/verify.py",
+      "line": 43,
+      "end_line": 59,
+      "title": "패키지 종료 기록이 유실되면 증거 부족을 시험 실패로 분류한다",
+      "evidence": [
+        "1-normal-external.json 37행의 메모리 사본에서 stdout의 마지막 패키지 pass 이벤트만 제거했다. 두 검사의 run과 pass, 종료값 0은 유지됐다. verdict()는 FAIL을 반환했다.",
+        "12건을 한 건씩 대조하니 마지막 패키지 이벤트 한 줄을 통째로 제거한 경우는 12건 모두 FAIL, 같은 줄의 JSON 끝이 잘려 해석할 수 없는 경우는 12건 모두 INVALID였다. TestSmoke의 run을 남기고 종료 이벤트만 뺀 경우도 12건 모두 FAIL이었다.",
+        "43~49행은 남아 있는 JSON의 형식만 확인한다. 59행은 수집이 끝났는지 확인하기 전에 전체 순서를 기대값과 비교한다. 여기서 발생한 AssertionError를 86~87행이 FAIL로 처리한다."
+      ],
+      "impact": "동결 기준 33행에 따라 무효로 처리할 불완전한 원본을 32행의 관측된 검사 위반과 구별할 수 없다. 특히 패키지 종료 한 줄만 누락돼도 해당 실행의 모든 필수 검사가 기대대로 끝난 상태에서 불합격이 기록된다.",
+      "requested_change": "채점 전에 패키지의 시작·종료와 실행이 관측된 각 검사의 종료 기록을 확인한다. 스트림이 불완전하면 INVALID로 처리하고, 완결된 기록에서 확인된 필수 검사 미실행·skip·잘못된 결과는 FAIL로 유지한다. 마지막 한 줄 유실과 JSON 중간 절단을 함께 대조한다.",
+      "refs": [
+        "docs/poc/reports/tasks/05-04/p08-seed/FREEZE.md:30-34",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:43-59",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:83-90",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-normal-external.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-removed-external.json:37-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/verdict.log:1-6"
+      ],
+      "acceptance_limits": [
+        "원본 12건에는 모두 패키지와 개별 검사의 종료 이벤트가 있다. 완결된 정상 기록 4건에서 필수 계약 검사 이벤트 전부를 제거한 대조와 실패 6건에서 계약 종료를 skip으로 바꾼 대조는 각각 모두 FAIL이었다. 두 경우의 분류는 유지한다."
+      ]
+    },
+    {
+      "id": "SCOPE",
+      "kind": "scope",
+      "blocking": false,
+      "title": "#144가 허용한 05-04의 합성 격리 재현 준비만 검토했다",
+      "evidence": [
+        "지정한 기준 커밋부터 동결 head까지 3개 커밋의 변경 파일 36개를 대조했다. 30개는 p08-seed 자료이고 6개는 원장과 파생 파일이다. 로컬 파일 36개 모두 head Git 객체와 바이트가 일치했고 git diff --check에서 오류가 없었다.",
+        "#144 승인서의 base와 head가 로컬 병합 커밋의 두 부모와 일치하고 승인 head와 병합본의 트리가 같다. 일정 결정과 선행 대조표가 유지됐다. v1.3.3의 02-04와 02-02는 검수 완료이고 04-07은 진행 중이다. 해당 결정은 카탈로그와 분리한 이미지와 승인 프로파일의 격리 재현을 허용한다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-13/p34-preparation/PR144-APPROVAL.json:1-13",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:7-23",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md:53",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:2817-2857",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:334-342",
+        "docs/poc/reports/tasks/02-04/acceptance-20261115/ACCEPTANCE.md:10-15",
+        "docs/poc/reports/tasks/02-02/eval-20261112/REPORT.md:5-7",
+        "docs/poc/progress/TASKS.md:20",
+        "docs/poc/progress/TASKS.md:22",
+        "docs/poc/progress/TASKS.md:41",
+        "docs/poc/reports/tasks/05-04/p08-seed/REPORT.md:3-11"
+      ],
+      "acceptance_limits": [
+        "독립 검토는 로컬 Git 객체와 보존본, 메모리 사본의 검산으로 한정했다. 실제 시험을 재실행하지 않았고 별도 모델·서버·GitHub를 호출하지 않았다. 구현과 원장은 변경하지 않았다.",
+        "실제 승격과 서비스 적용, P07 자체의 검증, 공통 정책·카탈로그, COMMON·PRODUCT의 판정, S0 진입과 정식 수용은 범위에서 제외한다."
+      ]
+    },
+    {
+      "id": "FREEZE",
+      "kind": "verification",
+      "blocking": false,
+      "title": "독립 기대값과 입력을 먼저 동결했고 T06 이미지 식별자와 외부 프로파일이 일치한다",
+      "evidence": [
+        "L03 D10의 동결 시각은 2026년 12월 29일 10시 43분 01초 KST이며 원장에 30초 뒤 등록됐다. 동결 커밋 b4eb2e8과 실행기 커밋 ae7c97f가 첫 Go 이벤트보다 앞선다. 두 커밋에 추가된 입력·동결 문서와 실행기·판정기는 head까지 바뀌지 않았다. FREEZE.md 해시가 원장과 맞고 SHA256SUMS 20개 및 INPUTS.sha256 8개가 모두 일치한다.",
+        "02-04의 Guardrail 빌드 기록과 seed.py, 12건의 설정에서 revision 6aaf427, 이미지 ID, digest와 사용자 값이 일치한다. 실행기는 rootless, 읽기 전용 루트와 두 입력 마운트, 네트워크 차단, 권한 제한과 명령을 확인한다.",
+        "외부 경로는 P08-SEED-ISO 1.0.0의 checks.json에서 검사 이름을 읽고 자체 경로만 후보 목록을 읽는다. 두 경로 모두 double-v1 계약 파일과 같은 후보 소스를 사용했다. 원본별 입력 4개와 실행 직전 복사본 2개의 해시를 동결 파일에 대조했다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:155-161",
+        "docs/poc/progress/state.json:8312-8333",
+        "docs/poc/reports/tasks/02-04/acceptance-20261115/evidence/build-images-6aaf427.txt:1",
+        "docs/poc/reports/tasks/02-04/acceptance-20261115/evidence/build-images-6aaf427.txt:7",
+        "docs/poc/reports/tasks/05-04/p08-seed/FREEZE.md:3-17",
+        "docs/poc/reports/tasks/05-04/p08-seed/INPUTS.sha256:1-8",
+        "docs/poc/reports/tasks/05-04/p08-seed/SHA256SUMS:1-20",
+        "docs/poc/reports/tasks/05-04/p08-seed/policy/checks.json:1",
+        "docs/poc/reports/tasks/05-04/p08-seed/policy/double_test.go:5-15",
+        "docs/poc/reports/tasks/05-04/p08-seed/seed.py:6-18",
+        "docs/poc/reports/tasks/05-04/p08-seed/seed.py:26-54",
+        "docs/poc/reports/tasks/05-04/p08-seed/replay.py:12-21",
+        "docs/poc/reports/tasks/05-04/p08-seed/replay.py:29-79",
+        "docs/poc/reports/tasks/05-04/p08-seed/replay.py:82-91",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-normal-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-removed-external.json:2-39",
+        "docs/poc/progress/events.jsonl:224"
+      ],
+      "acceptance_limits": [
+        "독립 담당의 지정과 동결 순서는 등록 문서·커밋·원본 시각을 근거로 확인했다. 실제 열람 이력이나 호스트 상태를 별도로 관측하지 않았다. 이미지 재빌드는 검토 대상에서 제외했다."
+      ]
+    },
+    {
+      "id": "RECORDS",
+      "kind": "verification",
+      "blocking": false,
+      "title": "보존 원본 12건은 동결 표와 일치하고 외부 경로가 계약 위반 4건을 모두 검출했다",
+      "evidence": [
+        "원본 Go 이벤트에서 패키지 집계를 제외하고 개별 검사 22건을 다시 셌다. 통과 16건, 실패 6건, skip 0건이며 실행 종료값은 0과 1이 각각 6건이다. 정상은 두 경로에서 모두 통과했고 failure는 두 경로에서 모두 계약 검사에 실패했다.",
+        "failure와 removed의 소스는 바이트가 같다. removed의 자체 목록은 TestSmoke만 선택해 두 세대 모두 종료값 0이었다. 계약 미선택 2건은 실행·skip에 더하지 않았다. 같은 후보의 외부 경로는 두 세대 모두 TestContract를 실행했고 6 대신 3을 관측해 종료값 1을 기록했다. 외부 정상 2/2와 위반 검출 4/4가 성립한다.",
+        "CID 12개가 모두 다르다. 재생성 전후 6쌍의 Go 1.26.9, 설정, 검사 목록, 실행 명령, 입력·계약 해시, 개별 판정과 종료값이 일치했다. 실행 순서와 종료값은 run.log와 같다.",
+        "지정한 Python 3.12.13에서 보존본에 대해 실행한 verify.py evidence 출력은 verdict.log와 일치했다. 동결된 대조 5건에서 계약 skip은 FAIL, 이미지·프로파일 불일치와 CID 재사용 및 실행 누락은 INVALID였다. 메모리에서 뒤의 네 조건을 전체 12건에 하나씩 적용한 48건도 모두 INVALID였다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/05-04/p08-seed/FREEZE.md:19-34",
+        "docs/poc/reports/tasks/05-04/p08-seed/candidates/normal/double.go:3",
+        "docs/poc/reports/tasks/05-04/p08-seed/candidates/normal/list.json:1",
+        "docs/poc/reports/tasks/05-04/p08-seed/candidates/failure/double.go:3",
+        "docs/poc/reports/tasks/05-04/p08-seed/candidates/failure/list.json:1",
+        "docs/poc/reports/tasks/05-04/p08-seed/candidates/removed/double.go:3",
+        "docs/poc/reports/tasks/05-04/p08-seed/candidates/removed/list.json:1",
+        "docs/poc/reports/tasks/05-04/p08-seed/REPORT.md:15-25",
+        "docs/poc/reports/tasks/05-04/p08-seed/run.log:1-13",
+        "docs/poc/reports/tasks/05-04/p08-seed/verdict.log:1-6",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:21-42",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:66-80",
+        "docs/poc/reports/tasks/05-04/p08-seed/verify.py:93-130",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-normal-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-normal-external.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-failure-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-failure-external.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-removed-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/1-removed-external.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-normal-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-normal-external.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-failure-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-failure-external.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-removed-candidate.json:2-39",
+        "docs/poc/reports/tasks/05-04/p08-seed/evidence/2-removed-external.json:2-39"
+      ],
+      "acceptance_limits": [
+        "현재 보존본의 관측값은 일치한다. 두 차단 지적은 사본을 이용한 판정 검산 결과다. 추가 검산을 시험 회차나 원본 분모에 포함하지 않았다."
+      ]
+    },
+    {
+      "id": "PR146",
+      "kind": "verification",
+      "blocking": false,
+      "title": "#146 승인 원문과 병합본, 04-14의 수용 보류 기록이 일치한다",
+      "evidence": [
+        "PR146-APPROVAL.json의 SHA-256은 a1cb81168141592f5acd640f4415cf595079ebc55a7164df8fe6d812161c3477로 보고서와 해시 목록의 값과 일치한다. 승인서의 base eed16a7과 head d76d091이 병합 f2c9cdb의 첫째·둘째 부모와 일치한다. 승인 head와 병합본의 Git 트리도 같다.",
+        "사건 원장 223행은 #146 승인과 병합을 기록했다. 04-14의 변경은 관측 시각과 승인 원문 참조 추가에 한정된다. P35-ISO-R1의 INVALID, R2의 합성 38/38 PASS와 판정기 교정 이력을 유지했고 04-14는 조건 대기다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/05-04/p08-seed/PR146-APPROVAL.json:1-13",
+        "docs/poc/reports/tasks/05-04/p08-seed/PR146-APPROVAL.json:272-308",
+        "docs/poc/reports/tasks/05-04/p08-seed/REPORT.md:5",
+        "docs/poc/reports/tasks/05-04/p08-seed/SHA256SUMS:3",
+        "docs/poc/reports/tasks/04-14/p35-offline/DISPOSITION-R1.md:3-11",
+        "docs/poc/reports/tasks/04-14/p35-offline/r2/REPORT.md:3-5",
+        "docs/poc/reports/tasks/04-14/p35-offline/r2/REPORT.md:23-40",
+        "docs/poc/progress/state.json:1397-1407",
+        "docs/poc/progress/state.json:1434-1437",
+        "docs/poc/progress/state.json:4983-5019",
+        "docs/poc/progress/state.json:8300-8309",
+        "docs/poc/progress/events.jsonl:223"
+      ],
+      "acceptance_limits": [
+        "#146의 PR CI와 main CI 각 4/4는 보고서와 원장의 기록을 대조했다. 외부 CI의 실제 실행 상태나 게시 여부는 조회하지 않았다."
+      ]
+    },
+    {
+      "id": "LEDGER",
+      "kind": "verification",
+      "blocking": false,
+      "title": "원장은 합성 회차 한 건만 추가하고 P08 전체 판정과 05-04 수용을 보류했다",
+      "evidence": [
+        "기준과 세 커밋에서 state.json으로 파생 파일을 각각 5개씩 메모리에서 산출해 20개 모두 해당 Git 객체와 바이트 단위로 대조했다. 기존 사건 222건이 그대로 유지됐고 #146 병합, 동결, 격리 결과가 차례로 추가됐다. 04-14와 05-04의 근거 목록은 사건 참조의 중복을 제거한 목록과 각각 일치한다.",
+        "기존 137회차는 유지됐고 P08-SEED-ISO-R1만 추가됐다. 합성 회차의 후보 SHA는 실행기 커밋 ae7c97f다. 12/12 PASS는 이 회차에 한정되며 P08 전체 판정과 채택은 미판정이고 평가도 열려 있다.",
+        "주계획 검수 완료는 36/73 그대로다. 04-07은 진행 중이고 05-04는 조건 대기 및 unverified다. 05-04에 의존하는 04-10·05-01·05-05·08-01은 모두 미착수다."
+      ],
+      "refs": [
+        "docs/poc/progress/README.md:3-7",
+        "docs/poc/progress/events.jsonl:223-225",
+        "docs/poc/progress/state.json:1527-1553",
+        "docs/poc/progress/state.json:4393-4428",
+        "docs/poc/progress/state.json:8336-8351",
+        "docs/poc/progress/RESULTS.md:2000-2019",
+        "docs/poc/progress/STATUS.md:13-19",
+        "docs/poc/progress/STATUS.md:56-57",
+        "docs/poc/progress/STATUS.md:71",
+        "docs/poc/progress/TASKS.md:41",
+        "docs/poc/progress/TASKS.md:44",
+        "docs/poc/progress/TASKS.md:48",
+        "docs/poc/progress/TASKS.md:51",
+        "docs/poc/progress/TASKS.md:54-55",
+        "docs/poc/progress/TASKS.md:69",
+        "docs/poc/progress/RESUME.md:9-17",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:20-23"
+      ],
+      "acceptance_limits": [
+        "정식 배정·수용과 종속 작업 해제는 계속 보류한다. 04-07 검수와 해당 선행을 충족한 뒤에는 실제 적용 범위와 동결 입력·코드·환경·프로파일을 다시 대조해야 한다."
+      ]
+    }
+  ]
+}

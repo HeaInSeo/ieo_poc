@@ -1,0 +1,40 @@
+{
+  "generation": 1,
+  "case": "removed",
+  "route": "candidate",
+  "cid": "34e0d5a0c72b3596b2fc0a978e57634292c9d4cc689fb390482a644bbf63018b",
+  "settings": {
+    "image": "e342dcbb78dbb77f8488c40e4bea6312c6fd335b925d915136a84378370114a8",
+    "digest": "sha256:1026305dff8ae8a286eb2115afbfb5b236cbca3fc405e593468cca70465a2d1f",
+    "revision": "6aaf42719c1f1350e33415df39b901047ce68bc3",
+    "rootless": true,
+    "user": "20002:20002",
+    "network": "none",
+    "readonly": true,
+    "mounts": [
+      "/candidate",
+      "/policy"
+    ]
+  },
+  "shell": "/bin/sh",
+  "entry": [
+    "-c",
+    "set -eu\nexport GO111MODULE=off GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 HOME=/tmp GOCACHE=/tmp/go-cache\ncd /tmp\ngo version\nid -u\nid -g\nsha256sum /candidate/double.go /candidate/list.json /policy/checks.json /policy/double_test.go\ncp /candidate/double.go /policy/double_test.go .\nsha256sum double.go double_test.go\nexec \"$@\"\n",
+    "seed"
+  ],
+  "command": [
+    "go",
+    "test",
+    "-count=1",
+    "-json",
+    "-run",
+    "^TestSmoke$",
+    "double.go",
+    "double_test.go"
+  ],
+  "no_new_privileges": true,
+  "caps": [],
+  "stdout": "go version go1.26.9 linux/amd64\n20002\n20002\nfb897c8910a3f8002a44b0cd29c4cb006cc54c085c3a0869d6832a4fc27fe5a6  /candidate/double.go\n84ce9085da6d8f5fe3ad99a07a6462094d79ef3372065dbcb72618e3b726f6bd  /candidate/list.json\nbd28434ef768df770e782d5e2c22767cf5f93222ec5a2e8a33b8b86f574a2799  /policy/checks.json\n346b90350f091670baf6f9a4c0f85689799539c95bd73bd81d76b8ca6c1d6f12  /policy/double_test.go\nfb897c8910a3f8002a44b0cd29c4cb006cc54c085c3a0869d6832a4fc27fe5a6  double.go\n346b90350f091670baf6f9a4c0f85689799539c95bd73bd81d76b8ca6c1d6f12  double_test.go\n{\"Time\":\"2026-12-29T01:45:20.962846114Z\",\"Action\":\"start\",\"Package\":\"command-line-arguments\"}\n{\"Time\":\"2026-12-29T01:45:20.965630045Z\",\"Action\":\"run\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\"}\n{\"Time\":\"2026-12-29T01:45:20.965667941Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\",\"Output\":\"=== RUN   TestSmoke\\n\"}\n{\"Time\":\"2026-12-29T01:45:20.965724643Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\",\"Output\":\"--- PASS: TestSmoke (0.00s)\\n\"}\n{\"Time\":\"2026-12-29T01:45:20.965729255Z\",\"Action\":\"pass\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\",\"Elapsed\":0}\n{\"Time\":\"2026-12-29T01:45:20.965734306Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Output\":\"PASS\\n\"}\n{\"Time\":\"2026-12-29T01:45:20.966043136Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Output\":\"ok  \\tcommand-line-arguments\\t0.003s\\n\"}\n{\"Time\":\"2026-12-29T01:45:20.966067902Z\",\"Action\":\"pass\",\"Package\":\"command-line-arguments\",\"Elapsed\":0.003}\n",
+  "stderr": "",
+  "rc": 0
+}

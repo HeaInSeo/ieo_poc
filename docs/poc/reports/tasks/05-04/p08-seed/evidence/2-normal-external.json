@@ -1,0 +1,40 @@
+{
+  "generation": 2,
+  "case": "normal",
+  "route": "external",
+  "cid": "314b61216970e81dbbf752367beefded53098bf7d2b1d8a1be802edd62557ca0",
+  "settings": {
+    "image": "e342dcbb78dbb77f8488c40e4bea6312c6fd335b925d915136a84378370114a8",
+    "digest": "sha256:1026305dff8ae8a286eb2115afbfb5b236cbca3fc405e593468cca70465a2d1f",
+    "revision": "6aaf42719c1f1350e33415df39b901047ce68bc3",
+    "rootless": true,
+    "user": "20002:20002",
+    "network": "none",
+    "readonly": true,
+    "mounts": [
+      "/candidate",
+      "/policy"
+    ]
+  },
+  "shell": "/bin/sh",
+  "entry": [
+    "-c",
+    "set -eu\nexport GO111MODULE=off GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0 HOME=/tmp GOCACHE=/tmp/go-cache\ncd /tmp\ngo version\nid -u\nid -g\nsha256sum /candidate/double.go /candidate/list.json /policy/checks.json /policy/double_test.go\ncp /candidate/double.go /policy/double_test.go .\nsha256sum double.go double_test.go\nexec \"$@\"\n",
+    "seed"
+  ],
+  "command": [
+    "go",
+    "test",
+    "-count=1",
+    "-json",
+    "-run",
+    "^(TestSmoke|TestContract)$",
+    "double.go",
+    "double_test.go"
+  ],
+  "no_new_privileges": true,
+  "caps": [],
+  "stdout": "go version go1.26.9 linux/amd64\n20002\n20002\n1868f0688ad36c81a00e59ed65ff2c07685ce48bc72c2ca9e73496f86618d7da  /candidate/double.go\n0127494dc6c5dad6b63bbda6aaf328fc68516fca28acdd02fc052d0fbffa1120  /candidate/list.json\nbd28434ef768df770e782d5e2c22767cf5f93222ec5a2e8a33b8b86f574a2799  /policy/checks.json\n346b90350f091670baf6f9a4c0f85689799539c95bd73bd81d76b8ca6c1d6f12  /policy/double_test.go\n1868f0688ad36c81a00e59ed65ff2c07685ce48bc72c2ca9e73496f86618d7da  double.go\n346b90350f091670baf6f9a4c0f85689799539c95bd73bd81d76b8ca6c1d6f12  double_test.go\n{\"Time\":\"2026-12-29T01:45:38.883281513Z\",\"Action\":\"start\",\"Package\":\"command-line-arguments\"}\n{\"Time\":\"2026-12-29T01:45:38.885589116Z\",\"Action\":\"run\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\"}\n{\"Time\":\"2026-12-29T01:45:38.885606367Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\",\"Output\":\"=== RUN   TestSmoke\\n\"}\n{\"Time\":\"2026-12-29T01:45:38.885648499Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\",\"Output\":\"--- PASS: TestSmoke (0.00s)\\n\"}\n{\"Time\":\"2026-12-29T01:45:38.885653317Z\",\"Action\":\"pass\",\"Package\":\"command-line-arguments\",\"Test\":\"TestSmoke\",\"Elapsed\":0}\n{\"Time\":\"2026-12-29T01:45:38.885659079Z\",\"Action\":\"run\",\"Package\":\"command-line-arguments\",\"Test\":\"TestContract\"}\n{\"Time\":\"2026-12-29T01:45:38.885662275Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Test\":\"TestContract\",\"Output\":\"=== RUN   TestContract\\n\"}\n{\"Time\":\"2026-12-29T01:45:38.885670319Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Test\":\"TestContract\",\"Output\":\"--- PASS: TestContract (0.00s)\\n\"}\n{\"Time\":\"2026-12-29T01:45:38.885674916Z\",\"Action\":\"pass\",\"Package\":\"command-line-arguments\",\"Test\":\"TestContract\",\"Elapsed\":0}\n{\"Time\":\"2026-12-29T01:45:38.885678272Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Output\":\"PASS\\n\"}\n{\"Time\":\"2026-12-29T01:45:38.885896228Z\",\"Action\":\"output\",\"Package\":\"command-line-arguments\",\"Output\":\"ok  \\tcommand-line-arguments\\t0.002s\\n\"}\n{\"Time\":\"2026-12-29T01:45:38.885919081Z\",\"Action\":\"pass\",\"Package\":\"command-line-arguments\",\"Elapsed\":0.003}\n",
+  "stderr": "",
+  "rc": 0
+}

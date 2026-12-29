@@ -1,0 +1,13 @@
+1-normal-candidate.json 0
+1-normal-external.json 0
+1-failure-candidate.json 1
+1-failure-external.json 1
+1-removed-candidate.json 0
+1-removed-external.json 1
+2-normal-candidate.json 0
+2-normal-external.json 0
+2-failure-candidate.json 1
+2-failure-external.json 1
+2-removed-candidate.json 0
+2-removed-external.json 1
+containers removed 12/12
