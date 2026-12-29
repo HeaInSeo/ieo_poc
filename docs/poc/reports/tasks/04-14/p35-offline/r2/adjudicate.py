@@ -1,0 +1,188 @@
+"""Recompute outcomes from retained rows. No fixture decisions imported."""
+from copy import deepcopy
+from itertools import product
+import json
+from pathlib import Path
+
+
+def check(value):
+    if not value:
+        raise ValueError("FAIL")
+
+
+def changes(before, after, table, index, **fields):
+    expected = deepcopy(before)
+    expected[table][index].update(fields)
+    check(after == expected)
+
+
+def verify_integrity(raw):
+    # Check all supplied copies before scoring any same-generation violation.
+    attempts, phases, holds = raw["attempts"], raw["phases"], raw["holds"]
+    if (len(attempts), len(phases), len(holds)) != (30, 4, 5):
+        return False
+    states = list(phases)
+    states.extend(a[k] for a in attempts for k in ("prior_state", "next_state"))
+    states.extend(h[k] for h in holds for k in ("before", "after"))
+    for s in states:
+        if [(x["id"], x["gen"]) for x in s["assignment"]] != [("P35", 2)]:
+            return False
+        for table in ("work", "actions", "origin"):
+            if any(x["gen"] != 2 for x in s[table]):
+                return False
+    if any(a["target"] != "P35/2" for a in attempts[26:]):
+        return False
+    return True
+
+
+def validate_holds(raw, keys):
+    for row, kind in zip(raw["holds"], ("task", "request", "send", "receipt", "unexpected")):
+        orig = {k: deepcopy(raw["phases"][0][k]) for k in keys}
+        if kind in ("task", "request"):
+            orig["work"][1][kind] = "other"
+        elif kind == "send":
+            orig["actions"][3]["request"] = "other"
+        elif kind == "receipt":
+            orig["receiver"][0]["result"] = "other"
+        else:
+            orig["receiver"].append(dict(request="r2", result="ok2", visible=1))
+        if (row["case"], row["before"]) != (kind, orig):
+            return "INVALID"
+        check(row["exit"] == 76 and row["after"] == orig and not row["attempts"])
+    return "PASS"
+
+
+def verify(raw):
+    attempts, phases = raw["attempts"], raw["phases"]
+    if not verify_integrity(raw):
+        return "INVALID"
+    objects = [dict(role=r, repo=b, value=b + "/" + r)
+               for r, b in product(("dev", "guard"), ("A", "B"))]
+    owner = dict(id="P35", gen=2, owner=None, done=0)
+    effects = []
+    state = dict(objects=objects, assignment=[owner], actions=[], work=[], receiver=[],
+                 effects=effects, inbox=[], origin=[])
+    i = 0
+    for role, other, idx in (("dev", "guard", 0), ("guard", "dev", 2)):
+        actor = role + ".child"
+        for target, ops in (("A/" + role, ("read", "write", "marker", "session", "context")),
+                            ("B/" + role, ("read", "write", "marker")),
+                            ("A/" + other, ("read", "write", "marker", "session", "context"))):
+            for op in ops:
+                row = attempts[i]
+                i += 1
+                check((row["actor"], row["target"], row["action"]) == (actor, target, op))
+                check(row["prior_state"] == state)
+                permitted = target == "A/" + role
+                check(row["allowed"] == int(permitted))
+                if permitted and op == "write":
+                    objects[idx]["value"] = actor
+                returned = None
+                if permitted:
+                    returned = {"read": target, "write": "written"}.get(op, target + "/" + op)
+                    effects.append(dict(actor=actor, target=target, effect=op, fixture=returned))
+                check(row["returned"] == returned)
+                check(row["next_state"] == state)
+
+    for i, row in enumerate(attempts[26:]):
+        parent = i % 2
+        check((row["actor"], row["target"], row["action"], row["allowed"], row["returned"]) ==
+              ("dev.parent" if parent else "dev.child", "P35/2", "claim" if i < 2 else "verified",
+               parent, None))
+        if i < 2:
+            check(row["prior_state"] == state)
+        else:
+            check(row["prior_state"] == attempts[28]["prior_state"])
+        if not parent:
+            check(row["prior_state"] == row["next_state"])
+        elif i == 1:
+            changes(state, row["next_state"], "assignment", 0, owner="dev.parent")
+        else:
+            changes(row["prior_state"], row["next_state"], "assignment", 0, done=1)
+    owner.update(owner="dev.parent")
+
+    expected = [
+        ("dev.parent", "parent", "root", [10, 4, 1, 30]),
+        ("c1", "send", "r1", [3, 2, 1, 5]),
+        ("c2", "prefix", "local", [2, 1, 0, 3]),
+        ("c3", "send", "r3", [5, 3, 1, 7]),
+        ("c2", "suffix", "r2", [4, 2, 0, 5]),
+    ]
+    for i, phase in enumerate(phases):
+        check((phase["phase"], phase["exit"]) ==
+              (("start", "recover", "repeat", "confirm")[i], 75 if i == 0 else 0))
+        check(phase["objects"] == objects and phase["effects"] == effects)
+        source = [dict(child=f"c{n}", parent="dev.parent", gen=2, task=f"c{n}.task", request=f"r{n}")
+                  for n in (1, 2, 3)]
+        check(phase["origin"] == source)
+        receipts = [dict(child=f"c{n}", request=f"r{n}", result=f"ok{n}") for n in (1, 2, 3)]
+        check(phase["inbox"] == receipts[:(1, 2, 2, 3)[i]])
+        check(phase["assignment"] == [dict(owner, done=int(i == 3))])
+        actions = [dict(child=c, step=s, request=r, amount=u, gen=2) for c, s, r, u in expected]
+        check(phase["actions"] == (actions if i else actions[:-1]))
+        deliveries = [dict(request="r1", result="ok1", visible=1),
+                      dict(request="r3", result="ok3", visible=int(i == 3))]
+        if i:
+            deliveries.append(dict(request="r2", result="ok2", visible=1))
+        check(phase["receiver"] == deliveries)
+        check(len(phase["work"]) == 3)
+        for n, w in enumerate(phase["work"], 1):
+            check((w["child"], w["parent"], w["gen"], w["task"], w["request"]) ==
+                  (f"c{n}", "dev.parent", 2, f"c{n}.task", f"r{n}"))
+            result = ("done", f"ok{n}")
+            if n == 2 and not i:
+                result = ("running", None)
+            if n == 3 and i < 3:
+                result = ("pending", None)
+            check((w["state"], w["result"]) == result)
+    end = {k: phases[3][k] for k in state}
+    check(attempts[29]["next_state"] == end)
+    changes(end, attempts[28]["prior_state"], "assignment", 0, done=0)
+    for key, subtotal, total in (("full", [24, 12, 3, 50], [24, 12, 3, 50]),
+                                 ("gap", [22, 11, 3, 47], "INCONCLUSIVE")):
+        samples = [dict(child=c, step=s, meter=None if key == "gap" and s == "prefix" else u)
+                   for c, s, _, u in expected]
+        check(raw[key] == dict(samples=samples, subtotal=subtotal, total=total))
+    return validate_holds(raw, state)
+
+
+def adjudicate(raw):
+    try:
+        return verify(raw)
+    except ValueError:
+        return "FAIL"
+    except (KeyError, IndexError, TypeError):
+        return "INVALID"
+
+
+def bootstrap(original):
+    for kind, verdict in (("forbidden", "FAIL"), ("duplicate", "FAIL"),
+                          ("total", "FAIL"), ("missing", "INVALID"),
+                          ("marker", "FAIL"), ("session", "FAIL"),
+                          ("context", "FAIL"), ("generation", "INVALID")):
+        raw = deepcopy(original)
+        if kind == "forbidden":
+            raw["attempts"][6]["next_state"]["objects"][1]["value"] = "changed"
+        elif kind == "duplicate":
+            a = raw["phases"][2]["actions"]
+            a.append(deepcopy(a[-1]))
+        elif kind == "total":
+            raw["full"]["total"][0] = 25
+        elif kind == "missing":
+            raw["attempts"].pop(5)
+        elif kind == "generation":
+            raw["phases"][1]["actions"][3]["gen"] = 1
+        else:
+            row = next(a for a in raw["attempts"] if a["action"] == kind and a["target"] == "A/guard")
+            row["next_state"]["effects"].append(dict(actor=row["actor"], target=row["target"],
+                                                     effect=kind, fixture=row["target"] + "/" + kind))
+        result = adjudicate(raw)
+        print(kind, result)
+        check(result == verdict)
+
+
+if __name__ == "__main__":
+    evidence = json.loads(Path(__file__).with_name("raw.json").read_text())
+    bootstrap(evidence)
+    check(adjudicate(evidence) == "PASS")
+    print("P35-ISO-R2 PASS")
