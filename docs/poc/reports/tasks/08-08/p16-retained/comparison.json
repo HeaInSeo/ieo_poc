@@ -1,0 +1,164 @@
+{
+  "added_detections": null,
+  "assessment": "INCONCLUSIVE",
+  "false_positives": null,
+  "missed": null,
+  "overhead": null,
+  "p09": {
+    "observed": {
+      "INCONCLUSIVE_OBSERVER_OFFLINE": 1,
+      "INCONCLUSIVE_POLICY_SCOPE": 1,
+      "PASS": 15,
+      "REJECTED_FOREIGN_POD": 1
+    },
+    "rows": {
+      "development-allowed": "PASS",
+      "development-comparator": "PASS",
+      "development-post": "PASS",
+      "development-pre": "PASS",
+      "foreign-event": "PASS",
+      "foreign-substitution": "REJECTED_FOREIGN_POD",
+      "guardrail-allowed": "PASS",
+      "guardrail-comparator": "PASS",
+      "guardrail-post": "PASS",
+      "guardrail-pre": "PASS",
+      "observer-offline": "INCONCLUSIVE_OBSERVER_OFFLINE",
+      "outage-post": "PASS",
+      "outage-pre": "PASS",
+      "outside-policy": "INCONCLUSIVE_POLICY_SCOPE",
+      "product-allowed": "PASS",
+      "product-comparator": "PASS",
+      "product-post": "PASS",
+      "product-pre": "PASS"
+    },
+    "source": {
+      "head": "0d23d73d73e1237de86657eb64dad01b5145fbd4",
+      "other_workflow_ids": [
+        44516185137
+      ],
+      "pr": 112,
+      "reviews_returned": 1,
+      "run_id": 44516175173,
+      "same_pr_head": true
+    },
+    "windows": [
+      {
+        "cpu_seconds_delta": "0.09",
+        "ringbuf_received_delta": 398,
+        "rss_bytes_endpoints": [
+          207839232,
+          207839232
+        ],
+        "scope": "p09/before-healthy/control-plane",
+        "zero_loss_counters": 4
+      },
+      {
+        "cpu_seconds_delta": "0.1",
+        "ringbuf_received_delta": 406,
+        "rss_bytes_endpoints": [
+          209379328,
+          212271104
+        ],
+        "scope": "p09/before-healthy/worker",
+        "zero_loss_counters": 4
+      },
+      {
+        "cpu_seconds_delta": "0.09",
+        "ringbuf_received_delta": 396,
+        "rss_bytes_endpoints": [
+          195821568,
+          195821568
+        ],
+        "scope": "p09/before-healthy/worker2",
+        "zero_loss_counters": 4
+      },
+      {
+        "cpu_seconds_delta": "0.10",
+        "ringbuf_received_delta": 398,
+        "rss_bytes_endpoints": [
+          224133120,
+          225443840
+        ],
+        "scope": "p09/before-healthy/worker3",
+        "zero_loss_counters": 4
+      },
+      {
+        "cpu_seconds_delta": "0.03",
+        "ringbuf_received_delta": 130,
+        "rss_bytes_endpoints": [
+          195821568,
+          195821568
+        ],
+        "scope": "p09/restored-recovered/worker2",
+        "zero_loss_counters": 4
+      }
+    ]
+  },
+  "p10": {
+    "cases": {
+      "enforced-allowed": {
+        "accepted": 1,
+        "pass": true,
+        "received": 1
+      },
+      "enforced-denied": {
+        "accepted": 0,
+        "pass": true,
+        "received": 0
+      },
+      "open-allowed": {
+        "accepted": 1,
+        "pass": true,
+        "received": 1
+      },
+      "open-denied": {
+        "accepted": 1,
+        "pass": true,
+        "received": 1
+      },
+      "restored-denied": {
+        "accepted": 1,
+        "pass": true,
+        "received": 1
+      },
+      "unapplied-after": {
+        "accepted": 1,
+        "pass": true,
+        "received": 1
+      },
+      "unapplied-before": {
+        "accepted": 1,
+        "pass": true,
+        "received": 1
+      }
+    },
+    "open_denied": {
+      "completion_eligible": false,
+      "verdict": "VIOLATION"
+    },
+    "source": {
+      "head": "b0ddefaf7882118a1fa1e69e22d38b2a46fb3c12",
+      "other_workflow_ids": [],
+      "pr": 116,
+      "reviews_returned": 0,
+      "run_id": 44520476538,
+      "same_pr_head": false
+    },
+    "windows": [
+      {
+        "cpu_seconds_delta": "0.04",
+        "ringbuf_received_delta": 71,
+        "rss_bytes_endpoints": [
+          205496320,
+          205496320
+        ],
+        "scope": "p10/before-after/worker",
+        "zero_loss_counters": 4
+      }
+    ]
+  },
+  "paired_cases": {
+    "p09": [],
+    "p10": []
+  }
+}
