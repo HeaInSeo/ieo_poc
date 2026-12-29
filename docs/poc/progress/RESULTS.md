@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `05-04-p08-seed-iso-r1-freeze-20261229` · 원장 SHA-256 `af4ea7f6488fa95c18086ba835c257b7f41841005e33b0ce14f6f344638650d4`
+계획 v1.3.3 · snapshot `05-04-p08-seed-iso-r1-20261229` · 원장 SHA-256 `fcf384c66dde96e164a47f048bd8ce3fc3708605cdeeda84d180ad7e390dbc41`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -1999,11 +1999,24 @@
 
 ### P08 · 이미지와 품질 프로파일의 재현성
 
-연결 작업: ["03-07","05-04"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["03-07","05-04"] · 실행 SEED 한정 12/12, 재생성 6/6, 변이 5/5 검출. P08 전체 판정·05-04 수용·승격 보류. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/05-04/p08-seed/REPORT.md)
 
-회차 없음 · 미실행
+#### 회차 P08-SEED-ISO-R1 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P08-SEED-ISO-R1 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-29T10:46:04+09:00 |
+| verdict | PASS |
+| checks | 12/12 |
+| candidate_sha | ae7c97f39b46bb577ab48cff6630199873d0afa5 |
+| latest_report | [보고](../reports/tasks/05-04/p08-seed/REPORT.md) |
+| verification_scope | T06 고정 이미지의 합성 프로파일 격리 재현만. COMMON·PRODUCT와 별개. |
+| evidence | ["reports/tasks/05-04/p08-seed/REPORT.md","reports/tasks/05-04/p08-seed/FREEZE.md","reports/tasks/05-04/p08-seed/SHA256SUMS","reports/tasks/05-04/p08-seed/INPUTS.sha256","reports/tasks/05-04/p08-seed/run.log","reports/tasks/05-04/p08-seed/verdict.log","reports/tasks/05-04/p08-seed/replay.py","reports/tasks/05-04/p08-seed/verify.py","reports/tasks/05-04/p08-seed/seed.py"] |
 
 ### P09 · eBPF 관측과 출처 확인
 
