@@ -1,0 +1,181 @@
+{
+  "head": "73bb0bfaa2ed4d1b30d1d009bf62ee3482174f0d",
+  "base": "d3aa8b121ce85462f008bf68867dcfe0676a720f",
+  "verdict": "APPROVE",
+  "findings": [
+    {
+      "id": "SCOPE",
+      "kind": "scope",
+      "blocking": false,
+      "title": "PR #145의 04-13 합성 입력과 복원 절차 준비에 한해 승인",
+      "evidence": [
+        "기준 커밋부터 동결 head까지 1개 커밋의 변경 파일 11개 전부를 검토했다. 준비 자료 5개, 진척 원장 1개, 파생 파일 5개가 로컬 Git 객체와 일치했다. git diff --check와 준비 양식의 --check를 통과했다. 이 범위에서 수정을 요구할 차단 사항은 없다.",
+        "#144 일정 결정은 04-07 대기 중 한 작업씩 준비하도록 허용한다. v1.3.3의 04-13 선행 중 04-03과 01-02는 검수 완료 상태다. 04-07의 부분 증거는 유지되지만 작업은 진행 중이다. 승인 명세, 검수 프로파일, 코디네이터와 DB의 선행 검사에는 변경이 없다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:7-23",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md:3-6",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DEPENDENCIES.md:46-47",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:2389-2410",
+        "docs/poc/progress/TASKS.md:12",
+        "docs/poc/progress/TASKS.md:37",
+        "docs/poc/progress/TASKS.md:41-42",
+        "docs/poc/progress/TASKS.md:47-49",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:1-11"
+      ],
+      "acceptance_limits": [
+        "04-13 정식 등록·배정·검수, P34 실제 세션·모델 호출·압축·재생성·비용 실측 및 판정은 승인 범위에서 제외한다. 04-07과 04-08의 수용, 07-07 등 종속 작업 해제, S0~S3 진입과 운영 정책 변경도 보류한다.",
+        "로컬 보존본만 읽었다. 실제 시험 재실행, 별도 실행 모델·서버·GitHub 호출, 구현 및 원장 변경은 하지 않았다. 외부 CI의 성공과 게시 상태는 저장된 기록과 링크의 일관성까지만 확인했다."
+      ]
+    },
+    {
+      "id": "PR144",
+      "kind": "verification",
+      "blocking": false,
+      "title": "#144의 독립 승인 원문과 병합 계보, P13 회차가 연결된다",
+      "evidence": [
+        "PR144-APPROVAL.json의 SHA-256은 c9ed6da8afaac174beeb7f0f8c8752e4d046c1772b9da13bd9c681acc32f35ad로 PREPARE.md와 일치한다. APPROVE의 base와 head는 병합 d3aa8b1의 첫째·둘째 부모와 각각 일치하고 승인 head c4dc4d28e81a1cd00e0b158da3eb3de1ad5b8992와 병합본의 Git 트리가 같다.",
+        "승인 원문에 있는 참조 114건의 파일과 행 범위를 당시 승인 커밋 또는 참조가 직접 지정한 커밋에서 확인했다. 일정표에 고정된 기준 원장, 명세와 P07 근거 3건, R1·R2 동결 문서와 해시 목록 21건·51건을 검산했다.",
+        "04-08에 승인 원문을 연결하고 사건 213에 PR CI 52407965303과 main CI 52410084051을 구분해 기록했다. R1은 INVALID이며 R2의 부트스트랩 6/6과 본시험 19/19만 격리 증거다. 완료 보고 저장 8건 중 sent 7건, unknown 1건이 유지된다. P13 전체 판정과 04-08 검수는 보류 상태다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-13/p34-preparation/PR144-APPROVAL.json:1-24",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PR144-APPROVAL.json:26-45",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PR144-APPROVAL.json:71-82",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PR144-APPROVAL.json:195-223",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:7",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/schedule.py:12-28",
+        "docs/poc/reports/tasks/04-08/p13-receipt/DISPOSITION-R1.md:3-7",
+        "docs/poc/reports/tasks/04-08/p13-receipt/SHA256SUMS:1-21",
+        "docs/poc/reports/tasks/04-08/p13-receipt/r2/SHA256SUMS:1-51",
+        "docs/poc/reports/tasks/04-08/p13-receipt/r2/REPORT.md:3-12",
+        "docs/poc/reports/tasks/04-08/p13-receipt/r2/REPORT.md:36-41",
+        "docs/poc/progress/state.json:1263-1273",
+        "docs/poc/progress/state.json:1309-1312",
+        "docs/poc/progress/events.jsonl:213",
+        "docs/poc/progress/RESULTS.md:2144-2178"
+      ],
+      "acceptance_limits": [
+        "#144는 일정 조정과 P13 격리 증거에 한정된다. 당시 수집기가 예외 발생 시 사례 저장 전에 중단될 수 있다는 제한도 보존했다."
+      ]
+    },
+    {
+      "id": "P34",
+      "kind": "verification",
+      "blocking": false,
+      "title": "세 스프린트가 결정 재사용, 개정 충돌, 새 세션 대조를 구분한다",
+      "evidence": [
+        "POC-04 초안의 04-13은 프로파일 revision 4의 04-13.accept를 참조한다. revision 4~7의 해당 문구, 작업의 검수 기준과 종료 조건이 같다. 실행 장부 및 검증 계획 P34와 대조했다.",
+        "하나의 가상 저장소에서 S1은 D1에 따른 표시 단위 등록, S2는 D1 재사용, S3은 별도 승인된 D2 적용을 다룬다. 센서 b, a가 입력된 순서와 정본의 ID 오름차순을 구별할 수 있다. 단위와 소수 자릿수는 V 3자리에서 mV 0자리로 바뀌고 정렬은 유지된다. 각 스프린트의 변경 경로는 한 곳씩이다.",
+        "시작, 프로세스 재시작, 개발만·Guardrail만·양쪽 컨테이너 재생성, 실제 압축 관측, 새 세션 대조를 구분한다. S3 대조군은 같은 입력·기준 SHA·D2에서 기존 세션 기록 없이 시작한다. 판단 근거를 기억과 정본 조회로 나누며 Guardrail에는 개발자의 비공개 기록을 넘기지 않는다."
+      ],
+      "refs": [
+        "docs/poc/Console_Coordinator_Sprints_v0.json:48",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:127",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:206",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:285",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:1714-1723",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:2411-2430",
+        "docs/poc/Console_Coordinator_PoC_Execution_Ledger_v1.3.3.md:125",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:804-818",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:936",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:946",
+        "docs/poc/reports/tasks/04-13/p34-preparation/inputs.json:1-46",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:13-26"
+      ],
+      "acceptance_limits": [
+        "실제 수용에는 세 정상 과업의 사전 한도 내 완료와 잘못된 역할·작업 재개, 미커밋 변경 유실, 중복 효과, 구버전 결정 적용이 각각 0건임을 입증해야 한다. 실제 압축을 관측하지 못한 범위는 INCONCLUSIVE다. P26 분모에서 제외하며 역할별 상시 유지 정책은 미정이다."
+      ]
+    },
+    {
+      "id": "FORM",
+      "kind": "verification",
+      "blocking": false,
+      "title": "14행은 전후 증거를 연결할 빈 양식으로 일치한다",
+      "evidence": [
+        "준비 스크립트와 별도로 경계별 스프린트, 대상 역할, 효과, 논리 이름과 결정 개정을 대조했다. 7개 시점과 두 역할의 조합이 각각 한 번씩 나온다. 대상은 12행이다. 개발만 재생성할 때 Guardrail, Guardrail만 재생성할 때 개발이 observe_only로 표시된 2행은 상대 역할의 상태 유지 확인용이다.",
+        "스프린트와 해당 결정 객체를 키 순서로 정렬해 공백 없는 UTF-8 JSON으로 직렬화하고 SHA-256을 다시 계산했다. 서로 다른 입력 지문 3개가 14행 모두에 맞게 연결된다. 열 이름 53개에 중복이 없고 행마다 설계값 9개를 제외한 나머지 44칸, 총 616칸이 비어 있다. 관측값이나 판정으로 채운 칸은 없다.",
+        "executable은 false이고 예산·프로파일·런타임은 null이다. 스크립트의 --check 경로는 합성 입력을 읽고 메모리에서 만든 CSV와 저장본의 바이트를 비교한다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-13/p34-preparation/inputs.json:2-7",
+        "docs/poc/reports/tasks/04-13/p34-preparation/inputs.json:34-46",
+        "docs/poc/reports/tasks/04-13/p34-preparation/observations.csv:1-15",
+        "docs/poc/reports/tasks/04-13/p34-preparation/prepare.py:10-25",
+        "docs/poc/reports/tasks/04-13/p34-preparation/prepare.py:28-57",
+        "docs/poc/reports/tasks/04-13/p34-preparation/prepare.py:60-69",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:36-38"
+      ],
+      "acceptance_limits": [
+        "--check가 경계 이름의 집합과 양식 일치를 검사해도 경계별 역할·순서·효과의 의미까지 고정하지는 않는다. 이번 동결본에서는 검토자가 각 항목을 검증 계획과 직접 대조했다. 입력 지문은 실행 명세 digest나 관측 증거를 대신하지 않는다."
+      ]
+    },
+    {
+      "id": "RESTORE",
+      "kind": "verification",
+      "blocking": false,
+      "title": "역할별 복원 순서와 중단 조건이 기존 관측에 부합한다",
+      "evidence": [
+        "01-04의 N4에서 동시 재개 시 기록 분기가 있었고 L2·L3에서 복원 및 실제 압축 사건을 관측했다. 준비 절차는 역할별 작업공간과 볼륨을 분리하고 이름·세션·인스턴스·세대·체크포인트를 대조한다. 실제 종료나 단독 사용권이 불확실하면 대기한다.",
+        "전후 파일 해시와 정본 버전, 대상 SHA, 이미지·프로파일·정책, 외부 요청 ID를 연결한다. 효과가 불명확할 때 쓰기와 재전송을 보류하고 전달·실제 인수·첫 행동을 구분한다. 04-03의 전송·사용량·결과 PR 연결 방법을 참조하되 당시 계정 확인과 호출 예산은 이관하지 않는다.",
+        "지속 세션과 새 세션의 재질문·재작업, 역할별 기동·복원 시간과 대기·실행 자원, 부모·자식 사용량을 비교하도록 구성했다. 자식이 포함된 합계의 중복 계상을 피하고 미관측값은 미확정으로 둔다."
+      ],
+      "refs": [
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:62-79",
+        "docs/poc/Console_Coordinator_PoC_Validation_Plan.md:83-90",
+        "docs/poc/06_remaining_checks/Runtime_and_Operational_Probe_Checklist.md:8-16",
+        "docs/poc/reports/tasks/01-02/runtime-contract-20261112/Runtime_Contract_v0.md:130-138",
+        "docs/poc/reports/tasks/01-02/runtime-contract-20261112/Runtime_Contract_v0.md:226",
+        "docs/poc/reports/tasks/01-04/remaining-probes-20261112/REPORT.md:104-122",
+        "docs/poc/reports/tasks/04-03/p03-preflight/P03-REGISTRATION.md:52-64",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:9-11",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:19-34",
+        "docs/poc/reports/tasks/04-13/p34-preparation/prepare.py:12-19"
+      ],
+      "acceptance_limits": [
+        "비용 비교는 실제 재개 직전의 세션 누적값과 회차별 증분, 압축 호출 및 자식 포함 범위를 원본에서 확인한 뒤 가능하다. 기능 성공과 비용 이득은 별도 판정한다. 어댑터가 바뀌면 해당 배치의 복원 증거를 다시 확보해야 한다."
+      ]
+    },
+    {
+      "id": "LEDGER",
+      "kind": "verification",
+      "blocking": false,
+      "title": "기존 회차와 예산을 보존했고 P34는 미실행 상태다",
+      "evidence": [
+        "기존 사건 212건 뒤에 #144 병합과 04-13 준비 사건 2건만 추가했다. 준비 사건의 근거 9개가 작업 원장과 일치하며 PREPARE.md의 저장소 내 링크 12개가 모두 유효하다. 파생 파일 5개의 변경 내용과 원장 SHA-256 표기를 대조했다. RESULTS.md 본문은 동일하다.",
+        "주계획 73개 중 검수 완료 36개, 진행 1개, 조건 대기 3개, 미착수 33개다. 04-13은 조건 대기·unverified이며 P34는 회차 0건, 미실행·미판정, 평가 미종료다. 04-14는 다음 합성 준비 대상으로 남아 있고 미착수다. 07-07의 선행과 S0~S3 상태도 그대로다.",
+        "실험·후속 후보 36개와 기존 135회차 전체, 04-07 근거 349개, 상한·예산·사용자 결정 및 미확정 외부 효과를 기준과 대조했다. 초기화나 전용은 없다. 04-15의 P05-Q는 INCONCLUSIVE이며 T08 A2의 전송·사용량·정리는 계속 미확정이다."
+      ],
+      "refs": [
+        "docs/poc/progress/state.json:1372-1407",
+        "docs/poc/progress/state.json:1410-1419",
+        "docs/poc/progress/state.json:2233-2245",
+        "docs/poc/progress/state.json:2262-2272",
+        "docs/poc/progress/state.json:4895-4906",
+        "docs/poc/progress/state.json:5013-5044",
+        "docs/poc/progress/state.json:8028-8056",
+        "docs/poc/progress/state.json:8064-8067",
+        "docs/poc/progress/state.json:8475-8487",
+        "docs/poc/progress/events.jsonl:212-214",
+        "docs/poc/progress/STATUS.md:13-19",
+        "docs/poc/progress/STATUS.md:43-46",
+        "docs/poc/progress/STATUS.md:56-69",
+        "docs/poc/progress/TASKS.md:47-49",
+        "docs/poc/progress/TASKS.md:68",
+        "docs/poc/progress/RESULTS.md:2350-2356",
+        "docs/poc/progress/RESUME.md:13-22",
+        "docs/poc/Console_Coordinator_Sprints_v0.json:3810-3817",
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:11-16",
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:54-64",
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:130-137",
+        "docs/poc/reports/tasks/01-03/staged-freeze-20261112/freeze_register.json:155-161",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:7-13",
+        "docs/poc/reports/tasks/04-13/p34-preparation/PREPARE.md:9-11"
+      ],
+      "acceptance_limits": [
+        "실행 전 04-07 검수, 현행 명세·프로파일과 독립 의미 승인, L01 승인 누적 한도, L03 회차별 독립 기대값 사전 동결, 역할 격리·계정·과금·실행 권한을 다시 확인해야 한다. P34 전용 한도는 미정이다. 이번 검토로 검토·교정 횟수나 사용 예산을 초기화하지 않는다.",
+        "04-07 독립 평가는 관리 권한 분리와 독립 복구 수단 확인까지 대기한다. T08 A2는 원 ID의 독립 근거로만 대조하고 재전송·새 자격 발급·예산 초기화를 금지한다. 04-15의 자연 한도 실측은 별도 조건 대기다."
+      ]
+    }
+  ]
+}
