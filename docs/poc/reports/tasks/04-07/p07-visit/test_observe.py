@@ -47,7 +47,7 @@ class Comparison(unittest.TestCase):
             self.assertEqual(args, ["virsh", "--readonly", "--connect", "qemu:///system",
                                     "list", "--state-running", "--uuid"])
             return self.data["running"]
-        self.assertEqual(args[:4], ["kubectl", "--context=" + self.data["context"].strip(),
+        self.assertEqual(args[:4], ["kubectl", "--context=" + self.data["context"].split("\n")[0],
                                     "--request-timeout=10s", "get"])
         self.assertIn(args[4], ("nodes", "persistentvolumeclaims", "deployments.apps"))
         self.assertEqual(args[5:-1], [] if args[4] == "nodes" else ["--all-namespaces"])
@@ -137,6 +137,26 @@ class Comparison(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertEqual(code, 2)
             self.assertNotIn("private", out)
+
+    def test_ambiguous_context_stops_before_queries(self):
+        for value in ("fixture-private \n", " fixture-private\n", "fixture-private\t\n",
+                      "fixture-private\n\n", "fixture-private\nother\n", "fixture-private\x00\n"):
+            with self.subTest(context=repr(value)):
+                calls = []
+
+                def switched(args):
+                    calls.append(args)
+                    if args == ["kubectl", "config", "current-context"]:
+                        return value
+                    # The apparently similar, unselected context would return
+                    # the original sample and conceal any real change.
+                    return self.run_fixture(args)
+
+                code, out = capture(switched, "--compare", self.digest)
+                self.assertEqual(code, 2)
+                self.assertIn("NO_COMPARISON", out)
+                self.assertNotIn("SHA256", out)
+                self.assertEqual(calls, [["kubectl", "config", "current-context"]])
 
     def test_bad_reference_before_read(self):
         self.assertEqual(capture(self.fail, "--compare", "wrong")[0], 2)

@@ -64,8 +64,11 @@ def inventory(resource, output):
 
 
 def observe(run):
-    context = run(["kubectl", "config", "current-context"]).strip()
-    if not context or len(context.splitlines()) != 1:
+    # Only the CLI line terminator can be removed. Never resolve a different
+    # cluster by silently trimming a context name.
+    raw = run(["kubectl", "config", "current-context"])
+    context = raw[:-1] if raw.endswith("\n") else raw
+    if not context or context != context.strip() or not context.isprintable():
         raise ValueError
     vms = [uid(s) for s in run(VIRSH).splitlines() if s.strip()]
     if not vms or len(set(vms)) != len(vms):

@@ -109,6 +109,23 @@ def exercise(server, home):
     server.responses["/api/v1/nodes"]["items"][1]["status"]["conditions"][0]["status"] = "Unknown"
     require(capture(isolated, "--compare", digest)[0] == 2)
     require(set(REQUESTS) == set(server.responses))
+    # Two real kubeconfig entries differ only by a trailing space. The CLI
+    # must stop after reading the name, before either inventory is queried.
+    alternate = json.loads(config.read_text())
+    alternate["current-context"] = name + " "
+    alternate["contexts"].append({"name": name + " ", "context": {"cluster": name}})
+    config.write_text(json.dumps(alternate))
+    require(isolated(["kubectl", "config", "current-context"]) == name + " \n")
+    calls = []
+
+    def counted(args):
+        calls.append(args)
+        return isolated(args)
+
+    rc, out = capture(counted, "--compare", digest)
+    require(rc == 2 and "NO_COMPARISON" in out and "SHA256" not in out)
+    require(calls == [["kubectl", "config", "current-context"]])
+    print("AMBIGUOUS_CONTEXT held=1 inventory_commands=0")
     print("SYNTHETIC virsh=test kubectl=loopback initial=1 equal=1 changed=1 incomplete=1")
 
 

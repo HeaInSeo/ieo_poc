@@ -1,0 +1,139 @@
+{
+  "head": "cfd61a48b2840fd3b4cfda041f56dc0f875eab29",
+  "base": "3cfb6f0b2546c6f6ced381f37d580c1b7b899210",
+  "verdict": "REQUEST_CHANGES",
+  "findings": [
+    {
+      "id": "R1-1",
+      "blocking": true,
+      "title": "컨텍스트 이름의 공백을 지워 다른 대상의 표본을 같다고 판정한다",
+      "evidence": [
+        "observe()가 current-context 출력에 strip()을 적용한 뒤 그 값을 세 조회의 대상과 지문에 함께 쓴다. 단위 시험도 기대값에 같은 처리를 한다.",
+        "Python 3.6.8과 3.11.13의 mock에 이름이 'lab'과 'lab '인 두 대상을 두고 전후 모두 'lab \\n'을 반환했다. 선택한 'lab '의 노드 bootID만 바꿨는데 여섯 조회 모두 --context=lab으로 전달돼 SAMPLE_EQUAL(0)이 나왔다. 이어 'lab'의 bootID를 바꾸자 SAMPLE_CHANGED(1)가 나왔다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:67",
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:73",
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:75",
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:112",
+        "docs/poc/reports/tasks/04-07/p07-visit/test_observe.py:50",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:9",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:27"
+      ],
+      "acceptance_limits": [
+        "줄 종결자를 제외한 이름을 그대로 쓰거나 모호하면 대상 조회 전에 NO_COMPARISON(2)으로 중단해야 한다. 공백만 다른 이름을 구별하는 mock 회귀 검사가 필요하다. 실제 환경의 이름은 확인하지 않았다."
+      ]
+    },
+    {
+      "id": "R1-2",
+      "blocking": false,
+      "title": "재개 절차에서 방문 전 복구 시간 안내가 빠졌다",
+      "evidence": [
+        "base RESUME 17행은 현장이 필요한 작업과 복구 예상 시간을 방문 전에 알리도록 했다. head의 같은 행은 도착 통보부터 시작한다.",
+        "보고서에는 재방문 소요 시간과 예상 중단 안내가 있다. 현장 카드 첫 안내에는 준비물과 도착 연락이 있고 사전 복구 시간 안내 시점은 없다."
+      ],
+      "refs": [
+        "docs/poc/progress/RESUME.md:17",
+        "docs/poc/progress/state.json:8938",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:5",
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:3"
+      ],
+      "acceptance_limits": [
+        "방문이 필요한 작업과 예상 복구 시간을 방문 전에 안내하는 순서를 인계에 유지하는 편이 좋다. 재방문 소요 시간으로 복구 시간을 추정하지 않는다."
+      ]
+    },
+    {
+      "id": "VISIT",
+      "blocking": false,
+      "title": "독립 콘솔 복구와 관리 권한 분리가 평가보다 앞선다",
+      "evidence": [
+        "기존 연결을 유지하며 독립 콘솔의 새 로그인과 관리자 권한, 별도 운영자 연결, 원복용 원본을 확인한다. 승인 단위마다 재확인하고 이상이 생기면 중단한다. 원복으로 개발 측 관리 권한이 돌아오면 분리 미충족이다.",
+        "평가 VM·호스트·스토리지·위임 경로를 대조하고 분리 뒤에만 새 표식의 평가 계정 허용과 개발 계정 OS 거부, 정리를 확인한다. 파일 부재와 연결 실패는 거부 근거에서 제외한다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:7",
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:19",
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:25",
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:27",
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:31",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:8",
+        "docs/poc/reports/tasks/04-07/p07/GITHUB-20261228.md:69"
+      ],
+      "acceptance_limits": [
+        "도착·과거 접근 기록·표본 일치로 복구와 분리를 확정할 수 없다. 변경·접속 회수·재부팅·신규 실행 승인은 없고 실제 블라인드 평가와 04-07 검수는 남아 있다."
+      ]
+    },
+    {
+      "id": "OBSERVE",
+      "blocking": false,
+      "title": "일반적인 교체와 조회 실패를 구분하며 예행은 합성 표본에 한정된다",
+      "evidence": [
+        "두 Python 버전에서 주입식 단위 시험이 각각 8/8 통과했다. 순서만 바꾸면 일치했고 같은 수량에서 식별자, 부팅 ID, 볼륨 또는 복제 수가 바뀌면 차이를 감지했다.",
+        "각 버전에서 다섯 조회 위치에 권한 오류·시간 초과·비정상 종료·디코딩 오류를 주입한 20건 모두 즉시 2로 중단했고 오류 원문과 지문을 출력하지 않았다.",
+        "예행 코드의 최초·동일·부팅 ID 변경·Ready 미확인 네 경우에 mock 응답을 주입해 0·0·1·2를 확인했다. 과거 수량 차이는 참고 표시이고 준비 복제 수 누락은 미확인으로 집계한다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:39",
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:78",
+        "docs/poc/reports/tasks/04-07/p07-visit/observe.py:93",
+        "docs/poc/reports/tasks/04-07/p07-visit/test_observe.py:69",
+        "docs/poc/reports/tasks/04-07/p07-visit/rehearse.py:89",
+        "docs/poc/reports/tasks/04-07/p07-visit/rehearse.py:99",
+        "docs/poc/reports/tasks/04-07/p07-visit/validation.txt:15",
+        "docs/poc/reports/tasks/04-07/p07-visit/validation.txt:31",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:29"
+      ],
+      "acceptance_limits": [
+        "실제 CLI와 수신기 예행은 소스와 보존 로그로만 검토했다. 순차 표본은 짧은 중단, VM과 노드의 귀속, 데이터 보전이나 서비스 건전성을 입증하지 않는다."
+      ]
+    },
+    {
+      "id": "HISTORY",
+      "blocking": false,
+      "title": "과거 집계와 승인 기록이 로컬 Git 객체와 일치한다",
+      "evidence": [
+        "head의 유일한 부모는 지정 base다. 변경 파일 15개가 head와 일치했고 git diff --check와 지문 7건 검산이 통과했다. 보고서의 도구 지문도 같다.",
+        "X06-SOURCE.json은 31e0d80의 집계 원본과 바이트 단위로 같다. 12월 26일의 VM 3대·Ready 3대·Bound 9개와 기존 미준비 배포, 별도 시험 157쌍 및 임시 위임 회수 기록이 일치한다.",
+        "#144와 #148 승인서의 base·head가 각각 병합의 두 부모와 일치하고 승인 트리와 병합 트리도 같았다. #144 일정표의 고정 입력 5개를 검산했다. #148의 첫 CI 실패와 재실행 기록도 남아 있다."
+      ],
+      "refs": [
+        "docs/poc/reports/tasks/04-07/p07-visit/SHA256SUMS:1",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:14",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:33",
+        "docs/poc/reports/tasks/04-07/p07-visit/REPORT.md:35",
+        "docs/poc/reports/tasks/04-07/p07-visit/X06-SOURCE.json:15",
+        "docs/poc/reports/tasks/04-07/p07-visit/X06-SOURCE.json:40",
+        "docs/poc/reports/tasks/04-07/p07-visit/X06-SOURCE.json:62",
+        "docs/poc/reports/tasks/04-07/p07-visit/PR148-APPROVAL.json:2",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/schedule.py:16",
+        "docs/poc/progress/events.jsonl:231"
+      ],
+      "acceptance_limits": [
+        "과거 수치는 당일 기준을 대체하지 않는다. 외부 CI 결과와 게시 상태는 저장소 기록 사이의 일치만 확인했다."
+      ]
+    },
+    {
+      "id": "LEDGER",
+      "blocking": false,
+      "title": "병합과 준비를 기록하고 기존 검수 및 보류 상태를 유지했다",
+      "evidence": [
+        "두 커밋의 원장에서 각각 파생 파일 5개를 메모리에서 재생성해 Git 객체와 대조했다. 기존 사건 230건 뒤에 #148 병합과 현장 준비 2건이 추가됐다. 실험 138회차와 예산·사용자 결정은 그대로다.",
+        "주계획 73건 중 검수 완료 36건, 진행 1건, 조건 대기 6건, 미착수 30건이다. 04-07은 진행 중이고 P07은 미판정이다. 04-08 등 준비 5건과 04-15는 조건 대기다."
+      ],
+      "refs": [
+        "docs/poc/progress/events.jsonl:232",
+        "docs/poc/progress/state.json:2346",
+        "docs/poc/progress/STATUS.md:18",
+        "docs/poc/progress/STATUS.md:56",
+        "docs/poc/progress/STATUS.md:70",
+        "docs/poc/progress/RESUME.md:13",
+        "docs/poc/progress/RESUME.md:17",
+        "docs/poc/reports/tasks/04-07/p07-sequencing/DECISION.md:23",
+        "docs/poc/reports/tasks/04-07/p07-visit/VISIT.md:32"
+      ],
+      "acceptance_limits": [
+        "T08 A2는 HOLD=NO_RETRY다. 원 시도의 실행·사용량·정리는 독립 감사 자료로만 확인하며 새 자격·재전송·예산 초기화는 금지된다. 04-08은 04-07 검수 뒤 적용 범위를 대조한다. 04-15는 별도 승인 회차의 자연 한도 사건을 기다리며 별도 실행기 전환 실측도 보류한다."
+      ]
+    }
+  ]
+}
