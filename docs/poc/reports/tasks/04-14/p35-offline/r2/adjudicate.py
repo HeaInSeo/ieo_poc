@@ -52,6 +52,47 @@ def complete(state, metadata=()):
     return True
 
 
+def submissions(raw):
+    return raw["attempts"] + [a for hold in raw["holds"] for a in hold["attempts"]]
+
+
+def decode_submissions(evidence):
+    """Decode either retained object rows or SQLite rows with nested JSON.
+
+    Only the two state columns of an attempt and their action amounts are
+    serialized. Never coerce a missing list, null or a scalar into a sequence.
+    """
+    raw = dict(evidence)
+    if type(raw["attempts"]) is not list or type(raw["holds"]) is not list:
+        raise TypeError("submission lists")
+
+    def decoded(row):
+        if type(row) is not dict:
+            raise TypeError("attempt")
+        item = row.copy()
+        for key in ("prior_state", "next_state"):
+            state = item[key]
+            if type(state) is str:
+                state = json.loads(state)
+                if type(state) is not dict or type(state["actions"]) is not list:
+                    raise TypeError("state")
+                for action in state["actions"]:
+                    if type(action["amount"]) is not str:
+                        raise TypeError("stored amount")
+                    action["amount"] = json.loads(action["amount"])
+                item[key] = state
+        return item
+
+    raw["attempts"] = [decoded(a) for a in raw["attempts"]]
+    holds = []
+    for h in raw["holds"]:
+        if type(h) is not dict or type(h["attempts"]) is not list:
+            raise TypeError("hold")
+        holds.append(dict(h, attempts=[decoded(a) for a in h["attempts"]]))
+    raw["holds"] = holds
+    return raw
+
+
 def comparable(raw):
     if not fields(raw, dict(attempts=list, phases=list, holds=list, full=dict, gap=dict)):
         return False
@@ -63,8 +104,7 @@ def comparable(raw):
             return False
         if not complete(hold["before"]) or not complete(hold["after"]):
             return False
-    submitted = raw["attempts"] + [a for h in raw["holds"] for a in h["attempts"]]
-    for a in submitted:
+    for a in submissions(raw):
         if not fields(a, dict(actor=str, action=str, target=str, allowed=int,
                               returned=(str, type(None)), prior_state=dict, next_state=dict)):
             return False
@@ -94,7 +134,7 @@ def verify_integrity(raw):
     if (len(attempts), len(phases), len(holds)) != (30, 4, 5):
         return False
     states = list(phases)
-    states.extend(a[k] for a in attempts for k in ("prior_state", "next_state"))
+    states.extend(a[k] for a in submissions(raw) for k in ("prior_state", "next_state"))
     states.extend(h[k] for h in holds for k in ("before", "after"))
     for s in states:
         if [(x["id"], x["gen"]) for x in s["assignment"]] != [("P35", 2)]:
@@ -102,7 +142,7 @@ def verify_integrity(raw):
         for table in ("work", "actions", "origin"):
             if any(x["gen"] != 2 for x in s[table]):
                 return False
-    if any(a["target"] != "P35/2" for a in attempts[26:]):
+    if any(a["target"] != "P35/2" for a in submissions(raw) if a["action"] in ("claim", "verified")):
         return False
     return True
 
@@ -220,7 +260,11 @@ def verify(raw):
 
 def adjudicate(raw):
     try:
-        return verify(raw)
+        decoded = decode_submissions(raw)
+    except (KeyError, IndexError, TypeError, ValueError):
+        return "INVALID"
+    try:
+        return verify(decoded)
     except ValueError:
         return "FAIL"
     except (KeyError, IndexError, TypeError):
