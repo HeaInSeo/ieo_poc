@@ -18,6 +18,46 @@ def test(condition, reason):
         raise AssertionError(reason)
 
 
+def complete(events):
+    # A package boundary and a terminal event for each started test are
+    # necessary to distinguish an incomplete capture from a completed failure.
+    terminals = {"pass", "fail", "skip"}
+    require(events[0]["Action"] == "start" and "Test" not in events[0]
+            and events[-1]["Action"] in terminals and "Test" not in events[-1],
+            "package boundaries")
+    active = set()
+    for event in events[1:-1]:
+        kind = event["Action"]
+        if "Test" not in event:
+            require(kind == "output", "package lifecycle")
+            continue
+        name = event["Test"]
+        require(name != "" and kind != "start", "test identity")
+        if kind == "run":
+            require(name not in active, "repeated start")
+            active.add(name)
+        else:
+            require(name in active, "test not started")
+            if kind in terminals:
+                active.remove(name)
+    require(not active, "test not finished")
+
+
+def exact_reason(events, failed):
+    # Only the frozen t.Fatalf diagnostic can account for an expected failure.
+    # Reject a changed call, actual value, expected value, or extra diagnostics.
+    lines = [line.strip() for e in events if e["Action"] == "output"
+             for line in e["Output"].splitlines()
+             if "double_test.go:" in line or "Double(" in line]
+    if not failed:
+        test(not lines, "unexpected failure diagnostic")
+        return
+    source = "double_test.go:13: Double(3) got 3, want 6"
+    test(lines == [source], "wrong contract failure")
+    test(sum(e.get("Test") == "TestContract" and e["Action"] == "output"
+             and e["Output"].strip() == source for e in events) == 1, "diagnostic owner")
+
+
 def observe(row, files):
     case, route = row["case"], row["route"]
     omitted = (case, route) == ("removed", "candidate")
@@ -46,6 +86,7 @@ def observe(row, files):
                 and ("Test" not in e or type(e["Test"]) is str)
                 and (e["Action"] != "output" or type(e["Output"]) is str)
                 for e in events), "events")
+    complete(events)
     timeline = [(e.get("Test"), e["Action"]) for e in events if e["Action"] != "output"]
     tests = {"TestSmoke": "pass"}
     bad = not omitted and case != "normal"
@@ -57,9 +98,7 @@ def observe(row, files):
         sequence += [(name, "run"), (name, verdict)]
     sequence += [(None, conclusion)]
     test(timeline == sequence and row["rc"] == int(bad), "wrong or missing test")
-    output = "".join(e["Output"] for e in events if e.get("Test") == "TestContract"
-                     and e["Action"] == "output")
-    test(output.count("Double(3) got 3, want 6") == int(bad), "contract evidence")
+    exact_reason(events, bad)
     return dict(tool=version, hashes=hashes, command=cmd, tests=tests, rc=row["rc"])
 
 
