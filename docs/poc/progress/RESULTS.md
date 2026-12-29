@@ -1,6 +1,6 @@
 # 실험·후속 후보 결과
 
-계획 v1.3.3 · snapshot `04-14-p35-iso-r1-freeze-20261229` · 원장 SHA-256 `65a128077cef743bb884f580dbf8b69604666ea9802d9e4d15062c81687fa60c`
+계획 v1.3.3 · snapshot `04-14-p35-iso-r1-20261229` · 원장 SHA-256 `ac7e12518e0a37adfbb316b22b47027bc6342bf77d6005990635783f9bd9c3b6`
 
 자동 생성 화면 · 원본은 state.json · 손편집 금지
 
@@ -2357,11 +2357,24 @@
 
 ### P35 · 자식 에이전트의 역할·보고·복원 경계
 
-연결 작업: ["04-14"] · 실행 미실행 · 판정 미판정 · 평가 종료 False · 처분 미판정
+연결 작업: ["04-14"] · 실행 P35-ISO-R1 합성 접근 20·배정 4·복원 9·사용량 2 대조 일치, 변이 4/4 검출. 실제 계측·검수 보류. · 판정 미판정 · 평가 종료 False · 처분 미판정
 
-최근 보고: 없음 · 미실행
+최근 보고: [보고](../reports/tasks/04-14/p35-offline/REPORT.md)
 
-회차 없음 · 미실행
+#### 회차 P35-ISO-R1 / revision 1
+
+| 필드 | 실제 기록 |
+| --- | --- |
+| run_id | P35-ISO-R1 |
+| revision | 1 |
+| execution_kind | synthetic |
+| observed_at | 2026-12-29T09:32:53+09:00 |
+| verdict | PASS |
+| checks | 35/35 |
+| candidate_sha | 363e154c373cc1f264163adf16e292beaec84f51 |
+| latest_report | [보고](../reports/tasks/04-14/p35-offline/REPORT.md) |
+| verification_scope | SQLite 합성 역할과 부모 프로세스 복원. 계측 누락은 INCONCLUSIVE. 실제 권한·공급자·04-14 수용 제외. |
+| evidence | ["reports/tasks/04-14/p35-offline/REPORT.md","reports/tasks/04-14/p35-offline/FREEZE.md","reports/tasks/04-14/p35-offline/SHA256SUMS","reports/tasks/04-14/p35-offline/raw.json","reports/tasks/04-14/p35-offline/fixture.py","reports/tasks/04-14/p35-offline/adjudicate.py","reports/tasks/04-14/p35-offline/run.log"] |
 
 ### P36 · 표준 형식의 작성과 결정 지원
 

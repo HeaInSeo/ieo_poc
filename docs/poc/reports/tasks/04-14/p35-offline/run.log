@@ -1,0 +1,5 @@
+forbidden FAIL
+duplicate FAIL
+subtotal FAIL
+missing INVALID
+scope=20/20 assignment=4/4 restored=9/9 costs=2/2 total=89 gap=INCONCLUSIVE
