@@ -16,7 +16,79 @@ def changes(before, after, table, index, **fields):
     check(after == expected)
 
 
+TABLES = {
+    "objects": {"repo": str, "role": str, "value": str},
+    "assignment": {"id": str, "gen": int, "owner": (str, type(None)), "done": int},
+    "origin": {"child": str, "parent": str, "gen": int, "task": str, "request": str},
+    "actions": {"child": str, "step": str, "request": str, "amount": list, "gen": int},
+    "receiver": {"request": str, "result": str, "visible": int},
+    "effects": {"actor": str, "target": str, "effect": str, "fixture": str},
+    "inbox": {"child": str, "request": str, "result": str},
+}
+TABLES["work"] = dict(TABLES["origin"], state=str, result=(str, type(None)))
+
+
+def fields(row, required):
+    return type(row) is dict and all(
+        type(row[k]) in (t if type(t) is tuple else (t,)) for k, t in required.items()
+    )
+
+
+def vector(value):
+    return type(value) is list and len(value) == 4 and all(type(x) is int and x >= 0 for x in value)
+
+
+def complete(state, metadata=()):
+    if type(state) is not dict or set(state) != set(TABLES).union(metadata):
+        return False
+    for name, types in TABLES.items():
+        if type(state[name]) is not list:
+            return False
+        for row in state[name]:
+            if not fields(row, types) or set(row) != set(types):
+                return False
+            if name == "actions" and not vector(row["amount"]):
+                return False
+    return True
+
+
+def comparable(raw):
+    if not fields(raw, dict(attempts=list, phases=list, holds=list, full=dict, gap=dict)):
+        return False
+    if any(not fields(p, dict(phase=str, exit=int)) or not complete(p, ("phase", "exit"))
+           for p in raw["phases"]):
+        return False
+    for hold in raw["holds"]:
+        if not fields(hold, dict(case=str, before=dict, after=dict, attempts=list, exit=int)):
+            return False
+        if not complete(hold["before"]) or not complete(hold["after"]):
+            return False
+    submitted = raw["attempts"] + [a for h in raw["holds"] for a in h["attempts"]]
+    for a in submitted:
+        if not fields(a, dict(actor=str, action=str, target=str, allowed=int,
+                              returned=(str, type(None)), prior_state=dict, next_state=dict)):
+            return False
+        if not complete(a["prior_state"]) or not complete(a["next_state"]):
+            return False
+    for case in ("gap", "full"):
+        item = raw[case]
+        if not fields(item, dict(samples=list, subtotal=list, total=(str, list))):
+            return False
+        if not vector(item["subtotal"]) or (type(item["total"]) is list and not vector(item["total"])):
+            return False
+        if len(item["samples"]) != 5:
+            return False
+        for sample in item["samples"]:
+            if not fields(sample, dict(child=str, step=str, meter=(list, type(None)))):
+                return False
+            if sample["meter"] is not None and not vector(sample["meter"]):
+                return False
+    return True
+
+
 def verify_integrity(raw):
+    if not comparable(raw):
+        return False
     # Check all supplied copies before scoring any same-generation violation.
     attempts, phases, holds = raw["attempts"], raw["phases"], raw["holds"]
     if (len(attempts), len(phases), len(holds)) != (30, 4, 5):
@@ -48,7 +120,7 @@ def validate_holds(raw, keys):
             orig["receiver"].append(dict(request="r2", result="ok2", visible=1))
         if (row["case"], row["before"]) != (kind, orig):
             return "INVALID"
-        check(row["exit"] == 76 and row["after"] == orig and not row["attempts"])
+        check(row["exit"] == 76 and row["after"] == orig and row["attempts"] == [])
     return "PASS"
 
 
